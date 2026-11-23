@@ -33,10 +33,9 @@ class Driver
     private function getSelectColumns(): string
     {
         return "
-            ID,
+            CODE,
             EMPLOYEE_TYPE,
             EMPLOYEE_CODE,
-            RFID,
             TITLE_NAME,
             FNAME,
             LNAME,
@@ -44,28 +43,20 @@ class Driver
             EnglishFirstname,
             EnglishLastname,
             POSIT,
-            REGISTOR,
-            RESIGN,
-            IDCARD_EXP,
             TEL,
-            ADDRESS,
-            DISTRICTS,
-            AMPHURES,
-            PROVINCES,
-            ZIPCODE,
             DRIVER_LC_NO,
             DRIVER_LC_TYPE,
-            DRIVER_LC_ISSUE,
-            DRIVER_LC_ISSUE_LOCA,
             DRIVER_LC_EXP,
-            HEALTHCHECKUP_NAME,
             HEALTHCHECKUP_DATE,
-            CRIMINALRECORD_NAME,
+            IDCARD_EXP,
+            RESIGN,
+            M_CUSTOMER,
+            UDATE
             PROFILEIMAGE_NAME,
             IDCARD_NAME,
             DRIVINGLICENSE_NAME,
-            M_CUSTOMER,
-            UDATE
+            HEALTHCHECKUP_NAME,
+            CRIMINALRECORD_NAME,
         ";
     }
 
