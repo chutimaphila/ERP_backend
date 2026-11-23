@@ -18,7 +18,7 @@ try {
     }
 
     $pageInput = $_GET['page'] ?? '1';
-    $limitInput = $_GET['limit'] ?? '20';
+    $limitInput = $_GET['limit'] ?? '1000';
 
     if (
         !is_string($pageInput) ||
@@ -37,7 +37,7 @@ try {
     }
 
     $page = (int) $pageInput;
-    $limit = min((int) $limitInput, 100);
+    $limit = max(1, min((int) $limitInput, 1000));
     $offset = ($page - 1) * $limit;
 
     if ($offset < 0 || $offset > PHP_INT_MAX - $limit) {
@@ -49,7 +49,7 @@ try {
 
     $total = $driver->count($keyword);
     $drivers = $driver->search($keyword, $limit, $offset);
-    $totalPages = (int) ceil($total / $limit);
+    $totalPages = $total > 0 ? (int) ceil($total / $limit) : 0;
 
     http_response_code(200);
     echo json_encode([

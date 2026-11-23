@@ -51,12 +51,12 @@ class Driver
             IDCARD_EXP,
             RESIGN,
             M_CUSTOMER,
-            UDATE
+            UDATE,
             PROFILEIMAGE_NAME,
             IDCARD_NAME,
             DRIVINGLICENSE_NAME,
             HEALTHCHECKUP_NAME,
-            CRIMINALRECORD_NAME,
+            CRIMINALRECORD_NAME
         ";
     }
 

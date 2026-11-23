@@ -23,8 +23,8 @@ try {
         sendResponse(400, 'error', 'Employee code is required.');
     }
 
-    if (strlen($employeeCode) > 6) {
-        sendResponse(400, 'error', 'Employee code must not exceed 6 characters.');
+    if (strlen($employeeCode) > 20) {
+        sendResponse(400, 'error', 'Employee code must not exceed 20 characters.');
     }
 
     $db = Database::connect('kpattgroup_admin');
