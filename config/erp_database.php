@@ -14,7 +14,6 @@ class Database
         'kpattgroup_op',
         'kpattgroup_user',
         'kpattgroup_vehicles',
-        'kpattgroup_safety',
     ];
 
     public static function connect(string $database): PDO

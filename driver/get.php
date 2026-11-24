@@ -11,25 +11,25 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 }
 
 try {
-    $employeeCode = $_GET['employee_code'] ?? '';
+    $code = $_GET['code'] ?? '';
 
-    if (!is_string($employeeCode)) {
-        sendResponse(400, 'error', 'Invalid employee_code.');
+    if (!is_string($code)) {
+        sendResponse(400, 'error', 'Invalid driver code.');
     }
 
-    $employeeCode = trim($employeeCode);
+    $code = trim($code);
 
-    if ($employeeCode === '') {
-        sendResponse(400, 'error', 'Employee code is required.');
+    if ($code === '') {
+        sendResponse(400, 'error', 'Driver code is required.');
     }
 
-    if (strlen($employeeCode) > 20) {
-        sendResponse(400, 'error', 'Employee code must not exceed 20 characters.');
+    if (strlen($code) > 64 || !preg_match('/^[a-zA-Z0-9\-_]+$/', $code)) {
+        sendResponse(400, 'error', 'Invalid driver UUID/GUID format.');
     }
 
     $db = Database::connect('kpattgroup_admin');
     $driver = new Driver($db);
-    $result = $driver->getByCode($employeeCode);
+    $result = $driver->getByCode($code);
 
     if ($result === false) {
         sendResponse(404, 'error', 'Driver not found.');

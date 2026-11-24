@@ -67,5 +67,5 @@ try {
     exit;
 } catch (Throwable $e) {
     error_log('[Driver Search API Error] ' . $e->getMessage());
-    sendResponse(500, 'error', 'Unable to retrieve driver information.');
+    sendResponse(500, 'error', $e->getMessage()); // เปลี่ยนชั่วคราวเพื่อดูสาเหตุจริง
 }

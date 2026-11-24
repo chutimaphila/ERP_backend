@@ -33,9 +33,10 @@ class Driver
     private function getSelectColumns(): string
     {
         return "
-            CODE,
+            ID,
             EMPLOYEE_TYPE,
             EMPLOYEE_CODE,
+            RFID,
             TITLE_NAME,
             FNAME,
             LNAME,
@@ -43,20 +44,28 @@ class Driver
             EnglishFirstname,
             EnglishLastname,
             POSIT,
+            REGISTOR,
+            RESIGN,
+            IDCARD_EXP,
             TEL,
+            ADDRESS,
+            DISTRICTS,
+            AMPHURES,
+            PROVINCES,
+            ZIPCODE,
             DRIVER_LC_NO,
             DRIVER_LC_TYPE,
+            DRIVER_LC_ISSUE,
+            DRIVER_LC_ISSUE_LOCA,
             DRIVER_LC_EXP,
+            HEALTHCHECKUP_NAME,
             HEALTHCHECKUP_DATE,
-            IDCARD_EXP,
-            RESIGN,
-            M_CUSTOMER,
-            UDATE,
+            CRIMINALRECORD_NAME,
             PROFILEIMAGE_NAME,
             IDCARD_NAME,
             DRIVINGLICENSE_NAME,
-            HEALTHCHECKUP_NAME,
-            CRIMINALRECORD_NAME
+            M_CUSTOMER,
+            UDATE
         ";
     }
 
@@ -127,18 +136,18 @@ class Driver
         return $stmt->fetchAll();
     }
 
-    public function getByCode(string $employeeCode)
+    public function getByCode(string $code)
     {
         $query = "
             SELECT " . $this->getSelectColumns() . "
             FROM " . $this->employeeTable . "
         " . $this->getBaseWhereClause() . "
-            AND TRIM(EMPLOYEE_CODE) = :code
+            AND TRIM(CODE) = :code
             LIMIT 1
         ";
 
         $stmt = $this->conn->prepare($query);
-        $stmt->bindValue(':code', trim($employeeCode), PDO::PARAM_STR);
+        $stmt->bindValue(':code', trim($code), PDO::PARAM_STR);
         $stmt->execute();
 
         return $stmt->fetch();
