@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/erp_api.php';
+require_once __DIR__ . '/auth.php';
 
 // CORS Configuration
 $allowedOrigin = ErpApiConfig::getFrontendUrl();
@@ -30,29 +31,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     exit;
 }
 
-// Session Configuration
-session_name(ErpApiConfig::getSessionName());
-
-$sessionLifetime = ErpApiConfig::getSessionLifetime();
-
-$isHttps = (
-    isset($_SERVER['HTTPS']) &&
-    $_SERVER['HTTPS'] !== 'off'
-);
-
-ini_set('session.use_strict_mode', '1');
-ini_set('session.use_only_cookies', '1');
-ini_set('session.gc_maxlifetime', (string) $sessionLifetime);
-
-session_set_cookie_params([
-    'lifetime' => 0,
-    'path' => '/',
-    'secure' => $isHttps,
-    'httponly' => true,
-    'samesite' => 'Lax'
-]);
-
-session_start();
+// Shared session settings are applied before session_start() by AuthConfig.
+AuthConfig::startSession();
 
 // Standard API Response
 function sendResponse(

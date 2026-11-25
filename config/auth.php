@@ -103,6 +103,40 @@ final class AuthConfig
         ];
     }
 
+    /** Configure and start the shared PHP session once for this request. */
+    public static function startSession(): void
+    {
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            return;
+        }
+
+        if (session_status() !== PHP_SESSION_NONE) {
+            throw new RuntimeException('PHP sessions are not available.');
+        }
+
+        if (headers_sent()) {
+            throw new RuntimeException('Session cannot start after response output.');
+        }
+
+        session_name(self::sessionName());
+        ini_set('session.use_strict_mode', '1');
+        ini_set('session.use_only_cookies', '1');
+        ini_set('session.use_trans_sid', '0');
+        ini_set('session.gc_maxlifetime', (string) self::sessionGcMaxLifetime());
+
+        if (ini_get('session.use_cookies') !== '1') {
+            throw new RuntimeException('Session cookies are not enabled.');
+        }
+
+        if (!session_set_cookie_params(self::cookieOptions())) {
+            throw new RuntimeException('Unable to configure authentication cookie.');
+        }
+
+        if (!session_start()) {
+            throw new RuntimeException('Unable to start authentication session.');
+        }
+    }
+
     public static function csrfHeaderName(): string
     {
         $name = self::env('AUTH_CSRF_HEADER', 'X-CSRF-Token');
