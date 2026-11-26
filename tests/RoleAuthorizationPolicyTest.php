@@ -1,0 +1,344 @@
+<?php
+
+declare(strict_types=1);
+
+$initialSessionStatus = session_status();
+$initialSessionId = session_id();
+$initialSessionData = $_SESSION ?? null;
+$initialComposerAutoloadLoaded = class_exists('Composer\\Autoload\\ClassLoader', false);
+$initialDotenvLoaded = class_exists('Dotenv\\Dotenv', false);
+$initialDatabaseClassLoaded = class_exists('Database', false);
+$initialErpClientClassLoaded = class_exists('ErpApiClient', false);
+$initialAuthConfigClassLoaded = class_exists('AuthConfig', false);
+$initialCoreResponseFunctionLoaded = function_exists('sendResponse');
+$repositoryEntriesBefore = scandir(dirname(__DIR__));
+rolePolicyAssert(is_array($repositoryEntriesBefore), 'Unable to snapshot repository root entries.');
+
+require_once __DIR__ . '/../objects/Permission.php';
+require_once __DIR__ . '/../objects/RoleAuthorizationPolicy.php';
+
+function rolePolicyAssert(bool $condition, string $message): void
+{
+    if (!$condition) {
+        throw new RuntimeException($message);
+    }
+}
+
+function rolePolicyExpectInvalid(array $policy, array $forbiddenValues = []): void
+{
+    try {
+        RoleAuthorizationPolicy::fromArray($policy);
+    } catch (InvalidArgumentException $exception) {
+        rolePolicyAssert(
+            $exception->getMessage() === 'Invalid role authorization policy configuration.',
+            'Unexpected or unsanitized policy exception.'
+        );
+        foreach ($forbiddenValues as $forbiddenValue) {
+            if ($forbiddenValue !== '') {
+                rolePolicyAssert(
+                    !str_contains($exception->getMessage(), $forbiddenValue),
+                    'Policy exception exposed an invalid value.'
+                );
+            }
+        }
+        return;
+    }
+
+    throw new RuntimeException('Expected invalid policy to be rejected.');
+}
+
+$knownPermissions = [
+    Permission::SAFEOP_LOGIN,
+    Permission::DRIVER_SEARCH,
+    Permission::DRIVER_READ,
+    Permission::DRIVER_EXPORT,
+];
+foreach ($knownPermissions as $permission) {
+    rolePolicyAssert(Permission::isKnown($permission), 'Known permission was rejected.');
+}
+
+$resource = fopen('php://memory', 'r');
+rolePolicyAssert(is_resource($resource), 'Synthetic resource fixture could not be created.');
+try {
+    $unknownPermissions = [
+        'driver.delete',
+        '*',
+        '',
+        ' ',
+        'DRIVER.READ',
+        ' driver.read',
+        'driver.read ',
+        1,
+        1.5,
+        true,
+        false,
+        null,
+        [],
+        new stdClass(),
+        $resource,
+    ];
+    foreach ($unknownPermissions as $permission) {
+        rolePolicyAssert(!Permission::isKnown($permission), 'Unknown or malformed permission was accepted.');
+    }
+} finally {
+    fclose($resource);
+}
+
+$validPolicy = RoleAuthorizationPolicy::fromArray([
+    'Synthetic Safety' => [Permission::SAFEOP_LOGIN, Permission::DRIVER_SEARCH],
+    'Empty Grant Role' => [],
+]);
+rolePolicyAssert($validPolicy->allows('Synthetic Safety', Permission::SAFEOP_LOGIN), 'Valid role with internal spaces was rejected.');
+rolePolicyAssert(!$validPolicy->allows('Empty Grant Role', Permission::DRIVER_SEARCH), 'Empty permission list granted access.');
+rolePolicyAssert(RoleAuthorizationPolicy::fromArray([]) instanceof RoleAuthorizationPolicy, 'Empty policy was rejected.');
+
+$invalidRoleNames = [
+    '',
+    ' ',
+    "\t",
+    ' Leading',
+    'Trailing ',
+    "\u{00A0}Leading Unicode Space",
+    "Trailing Unicode Space\u{2003}",
+    "Control\x01Character",
+    "Invalid UTF-8 \xC3\x28",
+    '12345',
+    '1e3',
+];
+foreach ($invalidRoleNames as $invalidRole) {
+    rolePolicyExpectInvalid([$invalidRole => [Permission::DRIVER_SEARCH]]);
+}
+rolePolicyExpectInvalid(["SECRET_ROLE_MARKER\n" => [Permission::DRIVER_SEARCH]], ['SECRET_ROLE_MARKER']);
+rolePolicyExpectInvalid([123 => [Permission::DRIVER_SEARCH]]);
+rolePolicyExpectInvalid(['123' => [Permission::DRIVER_SEARCH]]);
+rolePolicyExpectInvalid(['00123' => [Permission::DRIVER_SEARCH]], ['00123']);
+
+$invalidPolicyConfigurations = [
+    ['Role' => 'driver.search'],
+    ['Role' => null],
+    ['Role' => new stdClass()],
+    ['Role' => ['permission' => Permission::DRIVER_SEARCH]],
+    ['Role' => [1 => Permission::DRIVER_SEARCH]],
+    ['Role' => [Permission::DRIVER_SEARCH, 2 => Permission::DRIVER_READ]],
+    ['Role' => [123]],
+    ['Role' => [true]],
+    ['Role' => [null]],
+    ['Role' => [[]]],
+    ['Role' => [new stdClass()]],
+    ['Role' => [Permission::DRIVER_SEARCH, 'driver.delete']],
+    ['Role' => [Permission::DRIVER_SEARCH, Permission::DRIVER_SEARCH]],
+    ['Role' => ['*']],
+    [123 => [Permission::DRIVER_SEARCH]],
+];
+foreach ($invalidPolicyConfigurations as $invalidPolicy) {
+    rolePolicyExpectInvalid($invalidPolicy, ['driver.delete', '*']);
+}
+
+$mixedValidAndInvalidPolicy = [
+    'Valid Synthetic Role' => [Permission::DRIVER_SEARCH],
+    'Invalid Synthetic Role' => ['driver.unknown'],
+];
+rolePolicyExpectInvalid($mixedValidAndInvalidPolicy, ['driver.unknown']);
+
+$syntheticSafetyPolicy = RoleAuthorizationPolicy::fromArray([
+    'SyntheticSafety' => [
+        Permission::SAFEOP_LOGIN,
+        Permission::DRIVER_SEARCH,
+        Permission::DRIVER_READ,
+        Permission::DRIVER_EXPORT,
+    ],
+]);
+foreach ($knownPermissions as $permission) {
+    rolePolicyAssert($syntheticSafetyPolicy->allows('SyntheticSafety', $permission), 'Synthetic Safety grant missing.');
+}
+
+$unconfiguredRoles = [
+    'Safety',
+    'Managing Director',
+    'Admin',
+    'AdminHR',
+    'Operation',
+    'Marketing',
+    'Account',
+    'Unknown Role',
+];
+foreach ($unconfiguredRoles as $role) {
+    foreach ($knownPermissions as $permission) {
+        rolePolicyAssert(!$syntheticSafetyPolicy->allows($role, $permission), 'Unconfigured role received access.');
+    }
+}
+
+$independentPermissions = RoleAuthorizationPolicy::fromArray([
+    'ExportOnly' => [Permission::DRIVER_EXPORT],
+]);
+rolePolicyAssert($independentPermissions->allows('ExportOnly', Permission::DRIVER_EXPORT), 'Explicit export grant was denied.');
+rolePolicyAssert(!$independentPermissions->allows('ExportOnly', Permission::DRIVER_READ), 'Export permission implicitly granted driver.read.');
+rolePolicyAssert(!$independentPermissions->allows('ExportOnly', Permission::SAFEOP_LOGIN), 'Export permission implicitly granted login.');
+
+$emptyPolicy = RoleAuthorizationPolicy::fromArray([]);
+foreach (['SyntheticSafety', 'Safety', 'Admin', 'Managing Director'] as $role) {
+    foreach ($knownPermissions as $permission) {
+        rolePolicyAssert(!$emptyPolicy->allows($role, $permission), 'Empty production policy granted access.');
+    }
+}
+
+$stringableValue = new class implements Stringable {
+    public function __toString(): string
+    {
+        return 'SyntheticSafety';
+    }
+};
+$invalidRoleResource = fopen('php://memory', 'r');
+$invalidPermissionResource = fopen('php://memory', 'r');
+try {
+    rolePolicyAssert(is_resource($invalidRoleResource) && is_resource($invalidPermissionResource), 'Unable to create invalid-input resource fixtures.');
+    $invalidRoles = [
+        null,
+        false,
+        true,
+        1,
+        1.5,
+        [],
+        new stdClass(),
+        $stringableValue,
+        $invalidRoleResource,
+        '',
+        ' ',
+        "Role\n",
+        "\xFF",
+        '12345',
+        "\u{00A0}SyntheticSafety",
+        "SyntheticSafety\u{2003}",
+        "Synthetic\x01Safety",
+        'syntheticsafety',
+        ' SyntheticSafety',
+        'SyntheticSafety ',
+    ];
+    foreach ($invalidRoles as $role) {
+        rolePolicyAssert(!$syntheticSafetyPolicy->allows($role, Permission::DRIVER_SEARCH), 'Invalid role argument obtained access.');
+    }
+
+    $invalidPermissions = [
+        null,
+        false,
+        true,
+        1,
+        1.5,
+        [],
+        new stdClass(),
+        $stringableValue,
+        $invalidPermissionResource,
+        'driver.unknown',
+        '*',
+        'DRIVER.SEARCH',
+        ' driver.search',
+        'driver.search ',
+    ];
+    foreach ($invalidPermissions as $permission) {
+        rolePolicyAssert(!$syntheticSafetyPolicy->allows('SyntheticSafety', $permission), 'Invalid permission argument obtained access.');
+    }
+} finally {
+    if (is_resource($invalidRoleResource)) {
+        fclose($invalidRoleResource);
+    }
+    if (is_resource($invalidPermissionResource)) {
+        fclose($invalidPermissionResource);
+    }
+}
+
+$weakCallerDirectory = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'safeop-weak-role-test-' . bin2hex(random_bytes(8));
+if (!mkdir($weakCallerDirectory, 0700) || !is_dir($weakCallerDirectory)) {
+    throw new RuntimeException('Unable to create isolated weak-call fixture directory.');
+}
+$weakCallerPath = $weakCallerDirectory . DIRECTORY_SEPARATOR . 'weak_caller.php';
+$weakCallerSource = <<<'PHP'
+<?php
+function safeopWeakRolePolicyCalls($policy): array
+{
+    return [
+        $policy->allows(123, 'driver.search'),
+        $policy->allows(1.5, 'driver.search'),
+        $policy->allows('SyntheticSafety', 1),
+        $policy->allows('SyntheticSafety', 1.5),
+    ];
+}
+PHP;
+try {
+    $writtenBytes = file_put_contents($weakCallerPath, $weakCallerSource, LOCK_EX);
+    if ($writtenBytes !== strlen($weakCallerSource)) {
+        throw new RuntimeException('Unable to write complete weak-call fixture.');
+    }
+
+    require $weakCallerPath;
+    foreach (safeopWeakRolePolicyCalls($syntheticSafetyPolicy) as $result) {
+        rolePolicyAssert($result === false, 'Weakly typed call site obtained access through scalar coercion.');
+    }
+} finally {
+    $cleanupFailures = [];
+    if (is_file($weakCallerPath) && !unlink($weakCallerPath)) {
+        $cleanupFailures[] = 'file';
+    }
+    if (is_dir($weakCallerDirectory) && !rmdir($weakCallerDirectory)) {
+        $cleanupFailures[] = 'directory';
+    }
+    if ($cleanupFailures !== []) {
+        throw new RuntimeException('Unable to clean up weak-call fixture.');
+    }
+}
+rolePolicyAssert(!file_exists($weakCallerDirectory), 'Weak-call fixture cleanup left a runtime path.');
+
+$nonAdminPolicy = RoleAuthorizationPolicy::fromArray([
+    'SyntheticSafety' => [Permission::SAFEOP_LOGIN],
+]);
+rolePolicyAssert(!$nonAdminPolicy->allows('Admin', Permission::SAFEOP_LOGIN), 'Admin received implicit login privilege.');
+rolePolicyAssert(!$nonAdminPolicy->allows('Managing Director', Permission::SAFEOP_LOGIN), 'Managing Director received implicit login privilege.');
+rolePolicyAssert(!$nonAdminPolicy->allows('Safety', Permission::SAFEOP_LOGIN), 'Safety received implicit privilege without an explicit grant.');
+
+$mutableInput = ['Mutable Role' => [Permission::DRIVER_SEARCH]];
+$copiedPolicy = RoleAuthorizationPolicy::fromArray($mutableInput);
+$mutableInput['Mutable Role'][0] = Permission::DRIVER_EXPORT;
+$mutableInput['Mutable Role'][] = Permission::DRIVER_READ;
+rolePolicyAssert($copiedPolicy->allows('Mutable Role', Permission::DRIVER_SEARCH), 'Caller mutation changed the validated policy.');
+rolePolicyAssert(!$copiedPolicy->allows('Mutable Role', Permission::DRIVER_EXPORT), 'Caller mutation added a permission.');
+rolePolicyAssert(!$copiedPolicy->allows('Mutable Role', Permission::DRIVER_READ), 'Caller mutation added a permission.');
+
+$referencedPermission = Permission::DRIVER_SEARCH;
+$referencedInput = ['Reference Role' => [&$referencedPermission]];
+$referenceSafePolicy = RoleAuthorizationPolicy::fromArray($referencedInput);
+$referencedPermission = Permission::DRIVER_EXPORT;
+rolePolicyAssert($referenceSafePolicy->allows('Reference Role', Permission::DRIVER_SEARCH), 'Referenced input mutation changed the policy.');
+rolePolicyAssert(!$referenceSafePolicy->allows('Reference Role', Permission::DRIVER_EXPORT), 'Referenced input mutation added a permission.');
+
+$repeatedResult = $syntheticSafetyPolicy->allows('SyntheticSafety', Permission::DRIVER_READ);
+for ($iteration = 0; $iteration < 10; $iteration++) {
+    rolePolicyAssert($syntheticSafetyPolicy->allows('SyntheticSafety', Permission::DRIVER_READ) === $repeatedResult, 'Repeated authorization evaluation changed result.');
+}
+
+// Mixed parameters preserve the integer type, so an integer cannot match a role string.
+rolePolicyAssert(!$syntheticSafetyPolicy->allows(123, Permission::DRIVER_SEARCH), 'Integer role input obtained access through coercion.');
+
+$repositoryEntriesBeforeConfig = scandir(dirname(__DIR__));
+$productionPolicy = require __DIR__ . '/../config/authorization.php';
+rolePolicyAssert($productionPolicy === [], 'Production policy must remain empty pending IT approval.');
+$productionPolicyObject = RoleAuthorizationPolicy::fromArray($productionPolicy);
+foreach (['Safety', 'SyntheticSafety', 'Admin', 'Managing Director'] as $role) {
+    foreach ($knownPermissions as $permission) {
+        rolePolicyAssert(!$productionPolicyObject->allows($role, $permission), 'Empty production configuration granted access.');
+    }
+}
+rolePolicyAssert($repositoryEntriesBeforeConfig === scandir(dirname(__DIR__)), 'Production configuration created a runtime file.');
+rolePolicyAssert($initialComposerAutoloadLoaded === false, 'Test process began with Composer autoload already loaded.');
+rolePolicyAssert(!class_exists('Composer\\Autoload\\ClassLoader', false), 'Policy loading required Composer autoload.');
+rolePolicyAssert($initialDotenvLoaded === false, 'Test process began with Dotenv already loaded.');
+rolePolicyAssert(!class_exists('Dotenv\\Dotenv', false), 'Policy loading required Dotenv/bootstrap.');
+rolePolicyAssert($initialDatabaseClassLoaded === false && !class_exists('Database', false), 'Policy loading required the database layer.');
+rolePolicyAssert($initialErpClientClassLoaded === false && !class_exists('ErpApiClient', false), 'Policy loading required ERP integration.');
+rolePolicyAssert($initialAuthConfigClassLoaded === false && !class_exists('AuthConfig', false), 'Policy loading required application authentication bootstrap.');
+rolePolicyAssert($initialCoreResponseFunctionLoaded === false && !function_exists('sendResponse'), 'Policy loading required application core bootstrap.');
+
+rolePolicyAssert(session_status() === $initialSessionStatus, 'Session status changed during policy tests.');
+rolePolicyAssert(session_id() === $initialSessionId, 'Session ID changed during policy tests.');
+rolePolicyAssert(($_SESSION ?? null) === $initialSessionData, 'Session data changed during policy tests.');
+rolePolicyAssert($repositoryEntriesBefore === scandir(dirname(__DIR__)), 'Policy tests created a runtime file.');
+
+echo "RoleAuthorizationPolicy tests passed.\n";

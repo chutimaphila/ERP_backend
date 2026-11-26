@@ -2,7 +2,7 @@
 
 ## Scope and stack
 
-This repository contains the SAFE-OP PHP backend: Driver Information, Accident Report, ERP API integration, Microsoft 365 token validation, server-side authentication and authorization. Browser UI and MSAL integration belong to the frontend repository.
+This repository contains the SAFE-OP PHP backend for read-only Driver Information search, detail and CSV export as a module within the existing company ERP system. It includes Microsoft token validation, ERP authentication integration, role authorization and server-side session components. Accident Report is out of SAFE-OP scope. Browser UI and MSAL integration belong to the frontend repository.
 
 Established stack before separation (verify against composer.json and lock file): PHP ^8.1, local PHP CLI 8.4.27, Composer, MariaDB/ERP integration, firebase/php-jwt 7.2.2. Preserve existing dependencies and PHP ^8.1 compatibility; PHP 8.1 runtime execution has not yet been verified.
 
@@ -55,9 +55,11 @@ Established stack before separation (verify against composer.json and lock file)
 
 ## Development checkpoint (update when status changes)
 
-- Driver Information API previously passed tests; preserve existing implementation. Post-separation regression remains to be verified.
-- Phase A.10 accepted with known limitations: MicrosoftIdTokenValidator.php, MicrosoftJwksProvider.php, VerifiedMicrosoftIdentity.php and MicrosoftIdTokenValidatorTest.php. Synthetic regression tests reported passing on PHP 8.4.27 before separation.
-- Current priority: repository separation and regression verification. Resume at Phase B.1 ERP Authentication Adapter Preflight. Inspect ErpApiClient and ErpUserApi (previously empty) before implementation.
-- Phase C: backend POST /api/user/365login, nonce consumption, ERP authentication, session creation, logout and RBAC orchestration. Phase D: frontend integration; Phase E: integration/security tests; Phase F: production handover. Do not treat these as completed.
-- Known limitations: latest Composer advisory audit blocked by Packagist connectivity; exact TTL equality, exact claim set equality and oversized-response test isolation incomplete; symlink/junction behavior, concurrent cache access, PHP 8.1/Linux runtime, production cache location/permissions and real Microsoft/ERP integration not verified. Keep cache outside public webroot with restricted service-account access. Test modularization deferred.
-- Do not reopen completed Phase A without evidence of regression or a material defect. No production readiness approval yet.
+- Project scope is limited to Driver Information search, detail and CSV export. ERP employee data is strictly read-only. Accident Report APIs, permissions, workflows and schemas are outside scope; preserve any legacy files unless a separate cleanup checkpoint is approved.
+- Phase A, Phase B, Phase C.1, Phase C.2 and the C.3 authorization policy work are accepted with known limitations. Preserve Microsoft ID token validation, trusted JWKS handling, ERP adapter, AuthSession and role policy components.
+- Microsoft 365 sign-in is primarily for local development and testing. Production SAFE-OP authentication and trusted user context will integrate through the existing ERP architecture, subject to IT confirmation. Do not assume shared app registrations, shared PHP sessions or another session mechanism; do not trust frontend-supplied identity or roles.
+- Safety is the intended authorized ERP role, with `safeop.login`, `driver.search`, `driver.read` and `driver.export`. ERP role availability, canonical spelling and production permission mapping remain pending IT confirmation. `config/authorization.php` must remain empty until approval, so current production policy denies every role by default.
+- Standalone authentication orchestration, a SAFE-OP login controller and expanded session lifecycle are on hold. Do not execute C.4 through C.6 until the existing ERP integration requirements are confirmed.
+- Next priority: review and complete local Microsoft 365 frontend login, then confirm the production ERP integration contract with IT before resuming backend orchestration.
+- Known limitations: PHP 8.1 and Linux runtime have not been verified; the latest Composer advisory audit was blocked by Packagist connectivity; production role mapping and ERP authentication/session integration remain unconfirmed. Keep JWKS cache outside the public web root with restricted filesystem access. Git ignore rules do not replace HTTP or filesystem access controls.
+- Do not reopen accepted authentication or transport phases without evidence of regression or a material defect. No production readiness approval has been granted.
