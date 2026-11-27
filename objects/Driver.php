@@ -34,6 +34,7 @@ class Driver
     {
         return "
             ID,
+            CODE,
             EMPLOYEE_TYPE,
             EMPLOYEE_CODE,
             RFID,
