@@ -63,3 +63,12 @@ Established stack before separation (verify against composer.json and lock file)
 - Next priority: review and complete local Microsoft 365 frontend login, then confirm the production ERP integration contract with IT before resuming backend orchestration.
 - Known limitations: PHP 8.1 and Linux runtime have not been verified; the latest Composer advisory audit was blocked by Packagist connectivity; production role mapping and ERP authentication/session integration remain unconfirmed. Keep JWKS cache outside the public web root with restricted filesystem access. Git ignore rules do not replace HTTP or filesystem access controls.
 - Do not reopen accepted authentication or transport phases without evidence of regression or a material defect. No production readiness approval has been granted.
+
+## Repository Boundary
+
+- Expected repository root: E:\ERP_backend
+- This repository contains backend code only.
+- Verify the Git repository root before modifying files.
+- Do not modify E:\ERP_frontend or E:\safety-officer.
+- Stop and report if the repository root is incorrect.
+- Never discard existing uncommitted changes.

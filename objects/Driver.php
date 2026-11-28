@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/DriverFieldPolicy.php';
+
 class Driver
 {
     private PDO $conn;
@@ -32,42 +34,7 @@ class Driver
 
     private function getSelectColumns(): string
     {
-        return "
-            ID,
-            CODE,
-            EMPLOYEE_TYPE,
-            EMPLOYEE_CODE,
-            RFID,
-            TITLE_NAME,
-            FNAME,
-            LNAME,
-            EnglishTitlename,
-            EnglishFirstname,
-            EnglishLastname,
-            POSIT,
-            REGISTOR,
-            RESIGN,
-            IDCARD_EXP,
-            TEL,
-            ADDRESS,
-            DISTRICTS,
-            AMPHURES,
-            PROVINCES,
-            ZIPCODE,
-            DRIVER_LC_NO,
-            DRIVER_LC_TYPE,
-            DRIVER_LC_ISSUE,
-            DRIVER_LC_ISSUE_LOCA,
-            DRIVER_LC_EXP,
-            HEALTHCHECKUP_NAME,
-            HEALTHCHECKUP_DATE,
-            CRIMINALRECORD_NAME,
-            PROFILEIMAGE_NAME,
-            IDCARD_NAME,
-            DRIVINGLICENSE_NAME,
-            M_CUSTOMER,
-            UDATE
-        ";
+        return "\n            " . implode(",\n            ", DriverFieldPolicy::employeeFields()) . "\n        ";
     }
 
     private function appendSearchCondition(

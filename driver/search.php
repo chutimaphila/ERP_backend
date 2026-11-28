@@ -5,6 +5,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/../config/core.php';
 require_once __DIR__ . '/../config/erp_database.php';
 require_once __DIR__ . '/../objects/Driver.php';
+require_once __DIR__ . '/../objects/DriverFieldPolicy.php';
+require_once __DIR__ . '/../objects/DriverRelatedData.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     sendResponse(405, 'error', 'Method not allowed.');
@@ -48,7 +50,13 @@ try {
     $driver = new Driver($db);
 
     $total = $driver->count($keyword);
-    $drivers = $driver->search($keyword, $limit, $offset);
+    $drivers = array_map(
+        [DriverFieldPolicy::class, 'toApiResponse'],
+        (new DriverRelatedData(
+            Database::connect('kpattgroup_mk'),
+            $db
+        ))->enrich($driver->search($keyword, $limit, $offset))
+    );
     $totalPages = $total > 0 ? (int) ceil($total / $limit) : 0;
 
     http_response_code(200);
@@ -67,5 +75,5 @@ try {
     exit;
 } catch (Throwable $e) {
     error_log('[Driver Search API Error] ' . $e->getMessage());
-    sendResponse(500, 'error', $e->getMessage()); // เปลี่ยนชั่วคราวเพื่อดูสาเหตุจริง
+    sendResponse(500, 'error', 'Unable to retrieve driver information.');
 }

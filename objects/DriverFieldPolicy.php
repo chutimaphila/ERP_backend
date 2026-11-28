@@ -1,0 +1,204 @@
+<?php
+
+declare(strict_types=1);
+
+final class DriverFieldPolicy
+{
+    private const API_FIELDS = [
+        'CODE',
+        'EMPLOYEE_CODE',
+        'TITLE_NAME',
+        'FNAME',
+        'LNAME',
+        'EMPLOYEE_TYPE',
+        'POSIT',
+        'DRIVER_LC_NO',
+        'DRIVER_LC_TYPE',
+        'DRIVER_LC_EXP',
+        'HEALTHCHECKUP_DATE',
+        'M_CUSTOMER',
+        'UDATE',
+        'CUSTOMER_FULL_NAME',
+        'CUSTOMER_SHORT_NAME',
+        'vehicles',
+    ];
+
+    private const EMPLOYEE_FIELDS = [
+        'CODE', 'EMPLOYEE_CODE', 'TITLE_NAME', 'FNAME', 'LNAME',
+        'EMPLOYEE_TYPE', 'POSIT', 'DRIVER_LC_NO', 'DRIVER_LC_TYPE',
+        'DRIVER_LC_EXP', 'HEALTHCHECKUP_DATE', 'M_CUSTOMER', 'UDATE',
+    ];
+
+    private const CSV_COLUMNS = [
+        'employee_type' => [
+            'header' => 'Employee Type',
+            'field' => 'EMPLOYEE_TYPE',
+        ],
+        'employee_code' => [
+            'header' => 'Employee Code',
+            'field' => 'EMPLOYEE_CODE',
+        ],
+        'title_name' => [
+            'header' => 'Title',
+            'field' => 'TITLE_NAME',
+        ],
+        'firstname' => [
+            'header' => 'First Name',
+            'field' => 'FNAME',
+        ],
+        'lastname' => [
+            'header' => 'Last Name',
+            'field' => 'LNAME',
+        ],
+        'position' => [
+            'header' => 'Position',
+            'field' => 'POSIT',
+        ],
+        'license_number' => [
+            'header' => 'Driver License Number',
+            'field' => 'DRIVER_LC_NO',
+        ],
+        'license_type' => [
+            'header' => 'Driver License Type',
+            'field' => 'DRIVER_LC_TYPE',
+        ],
+        'license_expiry_date' => [
+            'header' => 'Driver License Expiry Date',
+            'field' => 'DRIVER_LC_EXP',
+        ],
+        'healthcheckup_date' => [
+            'header' => 'Health Checkup Date',
+            'field' => 'HEALTHCHECKUP_DATE',
+        ],
+        'updated_at' => [
+            'header' => 'Updated At',
+            'field' => 'UDATE',
+        ],
+        'customer_full_name' => [
+            'header' => 'Customer Name',
+            'field' => 'CUSTOMER_FULL_NAME',
+        ],
+        'customer_short_name' => [
+            'header' => 'Customer Short Name',
+            'field' => 'CUSTOMER_SHORT_NAME',
+        ],
+        'vehicle_codes' => [
+            'header' => 'Vehicle Codes',
+            'field' => 'VH_CODE',
+        ],
+        'vehicle_registration_plates' => [
+            'header' => 'Vehicle Registration Plates',
+            'field' => 'VH_REGIS_PLATE',
+        ],
+        'vehicle_registration_provinces' => [
+            'header' => 'Vehicle Registration Provinces',
+            'field' => 'VH_REGIS_PROVINCE',
+        ],
+        'vehicle_types' => [
+            'header' => 'Vehicle Types',
+            'field' => 'VH_TYPE',
+        ],
+    ];
+
+    public static function apiFields(): array
+    {
+        return self::API_FIELDS;
+    }
+
+    public static function employeeFields(): array
+    {
+        return self::EMPLOYEE_FIELDS;
+    }
+
+    public static function csvFields(): array
+    {
+        return array_values(array_column(self::CSV_COLUMNS, 'field'));
+    }
+
+    public static function csvColumns(): array
+    {
+        return self::CSV_COLUMNS;
+    }
+
+    public static function toApiResponse(array $row): array
+    {
+        self::assertCode($row['CODE'] ?? null);
+        self::assertEmployeeCode($row['EMPLOYEE_CODE'] ?? null);
+
+        $response = [];
+        foreach (self::EMPLOYEE_FIELDS as $field) {
+            $response[$field] = array_key_exists($field, $row)
+                ? $row[$field]
+                : null;
+        }
+        $response['CUSTOMER_FULL_NAME'] = $row['CUSTOMER_FULL_NAME'] ?? null;
+        $response['CUSTOMER_SHORT_NAME'] = $row['CUSTOMER_SHORT_NAME'] ?? null;
+        $response['vehicles'] = $row['vehicles'] ?? [];
+
+        return $response;
+    }
+
+    public static function toCsvRow(array $row): array
+    {
+        self::assertEmployeeCode($row['EMPLOYEE_CODE'] ?? null);
+
+        $csvRow = [];
+        foreach (self::csvFields() as $field) {
+            if (in_array($field, ['VH_CODE', 'VH_REGIS_PLATE', 'VH_REGIS_PROVINCE', 'VH_TYPE'], true)) {
+                $values = [];
+                foreach (($row['vehicles'] ?? []) as $vehicle) {
+                    $values[] = $vehicle[$field] ?? null;
+                }
+                $csvRow[$field] = $values === [] ? null : implode('; ', array_map(
+                    static fn($value): string => $value === null ? '' : (string) $value,
+                    $values
+                ));
+            } else {
+                $csvRow[$field] = array_key_exists($field, $row) ? $row[$field] : null;
+            }
+        }
+
+        return $csvRow;
+    }
+
+    public static function csvValue(mixed $value): string
+    {
+        $text = $value === null ? '' : (string) $value;
+        if (preg_match('/^[\s\x00-\x1F]*[=+\-@]/u', $text) === 1) {
+            return "'" . $text;
+        }
+
+        return $text;
+    }
+
+    private static function assertCode(mixed $code): void
+    {
+        if (!is_string($code)) {
+            throw new InvalidArgumentException('Invalid driver identifier.');
+        }
+
+        $lookupCode = trim($code);
+        if (
+            $lookupCode === '' ||
+            strlen($lookupCode) > 64 ||
+            preg_match('/^[a-zA-Z0-9\-_]+$/', $lookupCode) !== 1
+        ) {
+            throw new InvalidArgumentException('Invalid driver identifier.');
+        }
+    }
+
+    private static function assertEmployeeCode(mixed $employeeCode): void
+    {
+        if (
+            !is_string($employeeCode) &&
+            !is_int($employeeCode) &&
+            !is_float($employeeCode)
+        ) {
+            throw new InvalidArgumentException('Invalid employee identifier.');
+        }
+
+        if (trim((string) $employeeCode) === '') {
+            throw new InvalidArgumentException('Invalid employee identifier.');
+        }
+    }
+}

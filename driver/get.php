@@ -5,6 +5,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/../config/core.php';
 require_once __DIR__ . '/../config/erp_database.php';
 require_once __DIR__ . '/../objects/Driver.php';
+require_once __DIR__ . '/../objects/DriverFieldPolicy.php';
+require_once __DIR__ . '/../objects/DriverRelatedData.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     sendResponse(405, 'error', 'Method not allowed.');
@@ -35,7 +37,17 @@ try {
         sendResponse(404, 'error', 'Driver not found.');
     }
 
-    sendResponse(200, 'success', 'Driver retrieved successfully.', $result);
+    $result = (new DriverRelatedData(
+        Database::connect('kpattgroup_mk'),
+        $db
+    ))->enrich([$result])[0];
+
+    sendResponse(
+        200,
+        'success',
+        'Driver retrieved successfully.',
+        DriverFieldPolicy::toApiResponse($result)
+    );
 } catch (Throwable $e) {
     error_log('[Driver Get API Error] ' . $e->getMessage());
     sendResponse(500, 'error', 'Unable to retrieve driver information.');

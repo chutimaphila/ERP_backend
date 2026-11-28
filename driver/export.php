@@ -33,6 +33,8 @@ try {
     // โหลด Database และ Driver Class
     require_once __DIR__ . '/../config/erp_database.php';
     require_once __DIR__ . '/../objects/Driver.php';
+    require_once __DIR__ . '/../objects/DriverFieldPolicy.php';
+    require_once __DIR__ . '/../objects/DriverRelatedData.php';
 
     // 1. รับ Keyword
     $keyword = $_GET['keyword'] ?? '';
@@ -47,129 +49,8 @@ try {
         jsonError(400, 'Keyword must not exceed 100 characters.');
     }
 
-    // 2. กำหนดคอลัมน์ที่อนุญาตให้ Export
-    $exportColumns = [
-        'id' => [
-            'header' => 'ID',
-            'field' => 'ID'
-        ],
-        'employee_type' => [
-            'header' => 'Employee Type',
-            'field' => 'EMPLOYEE_TYPE'
-        ],
-        'employee_code' => [
-            'header' => 'Employee Code',
-            'field' => 'EMPLOYEE_CODE'
-        ],
-        'rfid' => [
-            'header' => 'RFID',
-            'field' => 'RFID'
-        ],
-        'title_name' => [
-            'header' => 'Title',
-            'field' => 'TITLE_NAME'
-        ],
-        'firstname' => [
-            'header' => 'First Name',
-            'field' => 'FNAME'
-        ],
-        'lastname' => [
-            'header' => 'Last Name',
-            'field' => 'LNAME'
-        ],
-        'english_title' => [
-            'header' => 'English Title',
-            'field' => 'EnglishTitlename'
-        ],
-        'english_firstname' => [
-            'header' => 'English First Name',
-            'field' => 'EnglishFirstname'
-        ],
-        'english_lastname' => [
-            'header' => 'English Last Name',
-            'field' => 'EnglishLastname'
-        ],
-        'position' => [
-            'header' => 'Position',
-            'field' => 'POSIT'
-        ],
-        'register_date' => [
-            'header' => 'Register Date',
-            'field' => 'REGISTOR'
-        ],
-        'resign_date' => [
-            'header' => 'Resign Date',
-            'field' => 'RESIGN'
-        ],
-        'idcard_expiry' => [
-            'header' => 'ID Card Expiry',
-            'field' => 'IDCARD_EXP'
-        ],
-        'phone' => [
-            'header' => 'Phone',
-            'field' => 'TEL'
-        ],
-        'address' => [
-            'header' => 'Address',
-            'field' => 'ADDRESS'
-        ],
-        'districts' => [
-            'header' => 'District',
-            'field' => 'DISTRICTS'
-        ],
-        'amphures' => [
-            'header' => 'Amphur',
-            'field' => 'AMPHURES'
-        ],
-        'provinces' => [
-            'header' => 'Province',
-            'field' => 'PROVINCES'
-        ],
-        'zipcode' => [
-            'header' => 'Zip Code',
-            'field' => 'ZIPCODE'
-        ],
-        'license_number' => [
-            'header' => 'Driver License Number',
-            'field' => 'DRIVER_LC_NO'
-        ],
-        'license_type' => [
-            'header' => 'Driver License Type',
-            'field' => 'DRIVER_LC_TYPE'
-        ],
-        'license_issue_date' => [
-            'header' => 'Driver License Issue Date',
-            'field' => 'DRIVER_LC_ISSUE'
-        ],
-        'license_issue_location' => [
-            'header' => 'Driver License Issue Location',
-            'field' => 'DRIVER_LC_ISSUE_LOCA'
-        ],
-        'license_expiry_date' => [
-            'header' => 'Driver License Expiry Date',
-            'field' => 'DRIVER_LC_EXP'
-        ],
-        'healthcheckup_name' => [
-            'header' => 'Health Checkup File',
-            'field' => 'HEALTHCHECKUP_NAME'
-        ],
-        'healthcheckup_date' => [
-            'header' => 'Health Checkup Date',
-            'field' => 'HEALTHCHECKUP_DATE'
-        ],
-        'criminalrecord_name' => [
-            'header' => 'Criminal Record File',
-            'field' => 'CRIMINALRECORD_NAME'
-        ],
-        'idcard_name' => [
-            'header' => 'ID Card File',
-            'field' => 'IDCARD_NAME'
-        ],
-        'drivinglicense_name' => [
-            'header' => 'Driving License File',
-            'field' => 'DRIVINGLICENSE_NAME'
-        ]
-    ];
+    // 2. Use the canonical CSV request-key and source-field policy.
+    $exportColumns = DriverFieldPolicy::csvColumns();
 
     // 3. รับ Columns ที่ต้องการ Export
     if (array_key_exists('columns', $_GET)) {
@@ -208,7 +89,7 @@ try {
         if (!array_key_exists($column, $exportColumns)) {
             jsonError(
                 400,
-                'Invalid export column: ' . $column
+                'Invalid export column.'
             );
         }
 
@@ -222,7 +103,14 @@ try {
     $driver = new Driver($db);
 
     // 7. ดึงข้อมูลทั้งหมดตาม Keyword
-    $drivers = $driver->getAll($keyword);
+    $drivers = (new DriverRelatedData(
+        Database::connect('kpattgroup_mk'),
+        $db
+    ))->enrich($driver->getAll($keyword));
+    $drivers = array_map(
+        [DriverFieldPolicy::class, 'toCsvRow'],
+        $drivers
+    );
 
     // 8. ตั้งชื่อไฟล์
     $filename = 'driver_information_' . date('Ymd') . '.csv';
@@ -262,20 +150,11 @@ try {
 
         foreach ($selectedColumns as $column) {
 
-            $value = (string) (
-                $driverData[$column['field']] ?? ''
+            $value = DriverFieldPolicy::csvValue(
+                $driverData[$column['field']] ?? null
             );
 
-            // ป้องกัน CSV Formula Injection
-            if (
-                preg_match(
-                    '/^[\s\x00-\x1F]*[=+\-@]/u',
-                    $value
-                )
-            ) {
-                $value = "'" . $value;
-            }
-
+            // The policy returns formula-safe text and empty strings for null values.
             $row[] = $value;
         }
 
