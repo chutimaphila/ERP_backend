@@ -36,7 +36,13 @@ final class RelatedFixtureStatement extends PDOStatement
             foreach ($this->pdo->vehicles as $row) {
                 if (in_array($row['DRIVER_CODE'], $keys, true)) $this->rows[] = $row;
             }
-            usort($this->rows, static fn(array $a, array $b): int => strcmp((string) $a['VH_CODE'], (string) $b['VH_CODE']));
+            usort($this->rows, static function (array $a, array $b): int {
+                foreach (['DRIVER_CODE', 'VH_CODE', 'VH_REGIS_PLATE', 'VH_REGIS_PROVINCE', 'VH_TYPE'] as $field) {
+                    $comparison = strcmp((string) $a[$field], (string) $b[$field]);
+                    if ($comparison !== 0) return $comparison;
+                }
+                return 0;
+            });
         }
         return true;
     }
@@ -60,26 +66,55 @@ $customerDb = new RelatedFixturePdo([
     ['CODE' => 'C-CONFLICT', 'FULL_NAME' => 'Synthetic B', 'SHORT_NAME' => 'SB'],
 ]);
 $vehicleDb = new RelatedFixturePdo([], [
-    ['DRIVER_CODE' => '0007', 'VH_CODE' => 'V-B', 'VH_REGIS_PLATE' => 'P-B', 'VH_REGIS_PROVINCE' => 'Province B', 'VH_TYPE' => 'BUS'],
-    ['DRIVER_CODE' => '0007', 'VH_CODE' => 'V-A', 'VH_REGIS_PLATE' => 'P-A', 'VH_REGIS_PROVINCE' => 'Province A', 'VH_TYPE' => 'VAN'],
+    ['DRIVER_CODE' => '0007', 'DRIVER_NAME' => 'Old Alice Smith', 'VH_CODE' => 'V-OLD', 'VH_REGIS_PLATE' => 'P-OLD', 'VH_REGIS_PROVINCE' => 'Province X', 'VH_TYPE' => 'BUS'],
+    ['DRIVER_CODE' => '0007', 'DRIVER_NAME' => ' Alice Smith ', 'VH_CODE' => 'V-B', 'VH_REGIS_PLATE' => 'P-B', 'VH_REGIS_PROVINCE' => 'Province B', 'VH_TYPE' => 'BUS'],
+    ['DRIVER_CODE' => '0007', 'DRIVER_NAME' => 'Alice Smith', 'VH_CODE' => 'V-A', 'VH_REGIS_PLATE' => 'P-A', 'VH_REGIS_PROVINCE' => 'Province A', 'VH_TYPE' => 'VAN'],
+    ['DRIVER_CODE' => '0007', 'DRIVER_NAME' => null, 'VH_CODE' => 'V-NULL', 'VH_REGIS_PLATE' => 'P-NULL', 'VH_REGIS_PROVINCE' => 'Province N', 'VH_TYPE' => 'BUS'],
+    ['DRIVER_CODE' => '0007', 'DRIVER_NAME' => '', 'VH_CODE' => 'V-EMPTY', 'VH_REGIS_PLATE' => 'P-EMPTY', 'VH_REGIS_PROVINCE' => 'Province E', 'VH_TYPE' => 'BUS'],
+    ['DRIVER_CODE' => '0007', 'DRIVER_NAME' => 'Alice Smith', 'VH_CODE' => 'V-DUP', 'VH_REGIS_PLATE' => 'P-DUP-1', 'VH_REGIS_PROVINCE' => 'Province D', 'VH_TYPE' => 'BUS'],
+    ['DRIVER_CODE' => '0007', 'DRIVER_NAME' => 'Alice Smith', 'VH_CODE' => 'V-DUP', 'VH_REGIS_PLATE' => 'P-DUP-2', 'VH_REGIS_PROVINCE' => 'Province D', 'VH_TYPE' => 'BUS'],
+    ['DRIVER_CODE' => '0008', 'DRIVER_NAME' => 'Alice Smith', 'VH_CODE' => 'V-CODE', 'VH_REGIS_PLATE' => 'P-CODE', 'VH_REGIS_PROVINCE' => 'Province C', 'VH_TYPE' => 'BUS'],
+    ['DRIVER_CODE' => '0010', 'DRIVER_NAME' => 'A B C', 'VH_CODE' => 'V-SPACE', 'VH_REGIS_PLATE' => 'P-SPACE', 'VH_REGIS_PROVINCE' => 'Province S', 'VH_TYPE' => 'BUS'],
+    ['DRIVER_CODE' => '0011', 'DRIVER_NAME' => 'Name Family', 'VH_CODE' => 'V-NAME', 'VH_REGIS_PLATE' => 'P-NAME', 'VH_REGIS_PROVINCE' => 'Province N', 'VH_TYPE' => 'BUS'],
 ]);
 $input = [
-    ['EMPLOYEE_CODE' => '0007', 'M_CUSTOMER' => 'C-SAME'],
-    ['EMPLOYEE_CODE' => '0008', 'M_CUSTOMER' => 'C-CONFLICT'],
-    ['EMPLOYEE_CODE' => '0009', 'M_CUSTOMER' => 'C-MISSING'],
+    ['CODE' => 'synthetic-01', 'EMPLOYEE_CODE' => '0007', 'FNAME' => 'Alice', 'LNAME' => 'Smith', 'EMPLOYEE_TYPE' => 'Driver', 'M_CUSTOMER' => 'C-SAME'],
+    ['CODE' => 'synthetic-02', 'EMPLOYEE_CODE' => '0008', 'FNAME' => 'Conflict', 'LNAME' => 'Name', 'M_CUSTOMER' => 'C-CONFLICT'],
+    ['CODE' => 'synthetic-03', 'EMPLOYEE_CODE' => '0009', 'FNAME' => 'Missing', 'LNAME' => 'Customer', 'M_CUSTOMER' => 'C-MISSING'],
+    ['CODE' => 'synthetic-04', 'EMPLOYEE_CODE' => '0010', 'FNAME' => 'A  B', 'LNAME' => 'C'],
+    ['CODE' => 'synthetic-05', 'EMPLOYEE_CODE' => '0011', 'FNAME' => ' Name ', 'LNAME' => ' Family '],
+    ['CODE' => 'synthetic-06', 'EMPLOYEE_CODE' => '0012', 'FNAME' => '', 'LNAME' => 'NoFirst'],
+    ['CODE' => 'synthetic-07', 'EMPLOYEE_CODE' => '0013', 'FNAME' => 'NoLast', 'LNAME' => ''],
 ];
 $enriched = (new DriverRelatedData($customerDb, $vehicleDb))->enrich($input);
-relatedAssert(count($enriched) === 3, 'Enrichment duplicated or removed driver rows.');
+relatedAssert(count($enriched) === count($input), 'Enrichment duplicated or removed driver rows.');
 relatedAssert($enriched[0]['EMPLOYEE_CODE'] === '0007', 'Leading zero in employee code was lost.');
 relatedAssert($enriched[0]['CUSTOMER_FULL_NAME'] === 'Synthetic customer', 'Identical customer duplicates were not collapsed.');
 relatedAssert($enriched[1]['CUSTOMER_FULL_NAME'] === null && $enriched[1]['CUSTOMER_SHORT_NAME'] === null, 'Conflicting duplicate names must both be null.');
 relatedAssert($enriched[2]['CUSTOMER_FULL_NAME'] === null && $enriched[2]['CUSTOMER_SHORT_NAME'] === null, 'Missing customer must map to null names.');
-relatedAssert(count($enriched[0]['vehicles']) === 2, 'Multiple vehicles were not returned as one driver collection.');
-relatedAssert($enriched[0]['vehicles'][0]['VH_CODE'] === 'V-A', 'Vehicle order is not deterministic.');
+relatedAssert(count($enriched[0]['vehicles']) === 4, 'Matching vehicles were lost or nonmatching vehicles were retained.');
+relatedAssert($enriched[0]['vehicles'][0]['VH_CODE'] === 'V-A', 'Vehicle order was not preserved after filtering.');
+relatedAssert($enriched[0]['vehicles'][2]['VH_REGIS_PLATE'] === 'P-DUP-1' && $enriched[0]['vehicles'][3]['VH_REGIS_PLATE'] === 'P-DUP-2', 'Duplicate vehicle codes with distinct records were deduplicated or reordered.');
 relatedAssert($enriched[1]['vehicles'] === [], 'Drivers without vehicles must return an empty list.');
+relatedAssert($enriched[3]['vehicles'] === [], 'Internal whitespace differences must not fuzzy-match names.');
+relatedAssert($enriched[4]['vehicles'][0]['VH_CODE'] === 'V-NAME', 'Leading/trailing name whitespace was not trimmed.');
+relatedAssert($enriched[5]['vehicles'] === [] && $enriched[6]['vehicles'] === [], 'Drivers missing either name component must have no vehicles.');
 relatedAssert(count($customerDb->queries) === 1 && count($vehicleDb->queries) === 1, 'Related rows were not fetched in batch queries.');
 relatedAssert(str_contains($customerDb->queries[0], 'CODE IN (') && str_contains($vehicleDb->queries[0], 'DRIVER_CODE IN ('), 'Relationship reads must use batched IN queries.');
+relatedAssert(str_contains($vehicleDb->queries[0], 'SELECT DRIVER_CODE, DRIVER_NAME, VH_CODE'), 'Vehicle query omitted the internal DRIVER_NAME candidate field.');
+relatedAssert(str_contains($vehicleDb->queries[0], 'ORDER BY DRIVER_CODE, VH_CODE, VH_REGIS_PLATE, VH_REGIS_PROVINCE, VH_TYPE'), 'Vehicle query ordering changed.');
+$apiRow = DriverFieldPolicy::toApiResponse($enriched[0]);
+relatedAssert(array_keys($apiRow['vehicles'][0]) === ['VH_CODE', 'VH_REGIS_PLATE', 'VH_REGIS_PROVINCE', 'VH_TYPE'], 'Internal vehicle driver name leaked into API response.');
 $csv = DriverFieldPolicy::toCsvRow($enriched[0] + ['EMPLOYEE_TYPE' => 'Driver']);
-relatedAssert($csv['VH_CODE'] === 'V-A; V-B' && $csv['VH_REGIS_PLATE'] === 'P-A; P-B', 'CSV vehicle columns lost aligned ordering.');
+relatedAssert($csv['VH_CODE'] === 'V-A; V-B; V-DUP; V-DUP' && $csv['VH_REGIS_PLATE'] === 'P-A; P-B; P-DUP-1; P-DUP-2', 'CSV vehicle columns lost aligned ordering or duplicate-code vehicles.');
+relatedAssert(!array_key_exists('DRIVER_NAME', $csv), 'Internal driver name leaked into CSV.');
+
+relatedAssert((new DriverRelatedData(new RelatedFixturePdo(), new RelatedFixturePdo()))->enrich([]) === [], 'Empty driver input changed.');
+$manyDrivers = [];
+for ($i = 0; $i < 1001; $i++) $manyDrivers[] = ['EMPLOYEE_CODE' => 'B' . $i, 'FNAME' => 'No', 'LNAME' => 'Vehicle'];
+$batchVehicles = new RelatedFixturePdo();
+$batchResult = (new DriverRelatedData(new RelatedFixturePdo(), $batchVehicles))->enrich($manyDrivers);
+relatedAssert(count($batchResult) === 1001 && count($batchVehicles->queries) === 3, 'Vehicle batch size changed or query-per-driver behavior was introduced.');
+relatedAssert($batchResult[1000]['vehicles'] === [], 'Driver without a matching vehicle was removed or changed.');
 
 echo "Driver related data tests passed.\n";

@@ -33,7 +33,9 @@ final class DriverRelatedData
             $customer = $customers[(string) ($driver['M_CUSTOMER'] ?? '')] ?? null;
             $driver['CUSTOMER_FULL_NAME'] = $customer['FULL_NAME'] ?? null;
             $driver['CUSTOMER_SHORT_NAME'] = $customer['SHORT_NAME'] ?? null;
-            $driver['vehicles'] = $vehicles[(string) ($driver['EMPLOYEE_CODE'] ?? '')] ?? [];
+            $employeeCode = (string) ($driver['EMPLOYEE_CODE'] ?? '');
+            $candidateVehicles = $vehicles[$employeeCode] ?? [];
+            $driver['vehicles'] = $this->matchVehicles($driver, $candidateVehicles);
         }
         unset($driver);
         return $drivers;
@@ -80,7 +82,7 @@ final class DriverRelatedData
         foreach (array_chunk($codes, self::BATCH_SIZE) as $batch) {
             [$in, $params] = $this->placeholders($batch, 'employee');
             $stmt = $this->vehicleConnection->prepare(
-                "SELECT DRIVER_CODE, VH_CODE, VH_REGIS_PLATE, VH_REGIS_PROVINCE, VH_TYPE " .
+                "SELECT DRIVER_CODE, DRIVER_NAME, VH_CODE, VH_REGIS_PLATE, VH_REGIS_PROVINCE, VH_TYPE " .
                 "FROM vehicles_data WHERE DRIVER_CODE IN ($in) " .
                 "ORDER BY DRIVER_CODE, VH_CODE, VH_REGIS_PLATE, VH_REGIS_PROVINCE, VH_TYPE"
             );
@@ -88,6 +90,7 @@ final class DriverRelatedData
             foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
                 $driverCode = (string) $row['DRIVER_CODE'];
                 $result[$driverCode][] = [
+                    'DRIVER_NAME' => $row['DRIVER_NAME'],
                     'VH_CODE' => $row['VH_CODE'],
                     'VH_REGIS_PLATE' => $row['VH_REGIS_PLATE'],
                     'VH_REGIS_PROVINCE' => $row['VH_REGIS_PROVINCE'],
@@ -96,6 +99,32 @@ final class DriverRelatedData
             }
         }
         return $result;
+    }
+
+    private function matchVehicles(array $driver, array $vehicles): array
+    {
+        $firstName = trim((string) ($driver['FNAME'] ?? ''));
+        $lastName = trim((string) ($driver['LNAME'] ?? ''));
+        if ($firstName === '' || $lastName === '') {
+            return [];
+        }
+
+        $employeeName = $firstName . ' ' . $lastName;
+        $matchedVehicles = [];
+        foreach ($vehicles as $vehicle) {
+            $vehicleDriverName = trim((string) ($vehicle['DRIVER_NAME'] ?? ''));
+            if ($vehicleDriverName === '' || $employeeName !== $vehicleDriverName) {
+                continue;
+            }
+
+            $matchedVehicles[] = [
+                'VH_CODE' => $vehicle['VH_CODE'],
+                'VH_REGIS_PLATE' => $vehicle['VH_REGIS_PLATE'],
+                'VH_REGIS_PROVINCE' => $vehicle['VH_REGIS_PROVINCE'],
+                'VH_TYPE' => $vehicle['VH_TYPE'],
+            ];
+        }
+        return $matchedVehicles;
     }
 
     private function placeholders(array $values, string $prefix): array
