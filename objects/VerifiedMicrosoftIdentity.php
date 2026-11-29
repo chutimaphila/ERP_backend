@@ -18,6 +18,12 @@ final class VerifiedMicrosoftIdentity
     public function audience(): string { return $this->claims['aud']; }
     public function nonce(): string { return $this->claims['nonce']; }
     public function preferredUsername(): string { return $this->claims['preferred_username']; }
+    /** Signed email claim when Microsoft issued one; never substitute preferred_username. */
+    public function email(): ?string
+    {
+        $email = $this->claims['email'] ?? null;
+        return is_string($email) ? $email : null;
+    }
     public function displayName(): string { return $this->claims['name']; }
 
     /** Return only claims that have passed signature and policy validation. */

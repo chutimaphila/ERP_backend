@@ -1,0 +1,126 @@
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/../config/auth.php';
+require_once __DIR__ . '/AuthSession.php';
+require_once __DIR__ . '/VerifiedMicrosoftIdentity.php';
+
+/** Short-lived Microsoft profile-only session. It is not an ERP-authenticated session. */
+final class LocalMicrosoftProfileSession
+{
+    private const KEY = 'local_microsoft_profile';
+
+    public static function establish(VerifiedMicrosoftIdentity $identity, ?int $now = null): void
+    {
+        AuthConfig::startSession();
+        $now ??= time();
+        $preAuth = $_SESSION['auth_preauth'] ?? null;
+        if (
+            !is_array($preAuth) ||
+            !is_int($preAuth['consumed_at'] ?? null) ||
+            !is_int($preAuth['expires_at'] ?? null) ||
+            $preAuth['consumed_at'] > $now ||
+            $preAuth['expires_at'] <= $now
+        ) {
+            throw new LogicException('A consumed, unexpired authentication challenge is required.');
+        }
+        if (AuthSession::authenticatedUser($now) !== null) {
+            throw new LogicException('An ERP-authenticated session already exists.');
+        }
+
+        $email = $identity->email();
+        $oid = trim($identity->objectId());
+        $tenant = trim($identity->tenantId());
+        if (
+            !is_string($email) || filter_var(trim($email), FILTER_VALIDATE_EMAIL) === false ||
+            $oid === '' || $tenant === ''
+        ) {
+            throw new InvalidArgumentException('Verified profile identity is incomplete.');
+        }
+        if (!@session_regenerate_id(true)) {
+            throw new RuntimeException('Unable to renew Microsoft profile session.');
+        }
+
+        $_SESSION = [self::KEY => [
+            'state' => 'authenticated',
+            'email' => strtolower(trim($email)),
+            'oid' => $oid,
+            'tenant' => $tenant,
+            'authenticated_at' => $now,
+            'last_activity_at' => $now,
+            'idle_expires_at' => $now + AuthConfig::sessionIdleTimeout(),
+            'absolute_expires_at' => $now + AuthConfig::sessionAbsoluteTimeout(),
+        ]];
+    }
+
+    /** Remove a previous profile before a new Microsoft account sign-in begins. */
+    public static function clearForNewSignIn(): void
+    {
+        AuthConfig::startSession();
+        unset($_SESSION[self::KEY]);
+    }
+
+    /** Idempotently invalidate this profile session while preserving other session data. */
+    public static function logout(): void
+    {
+        AuthConfig::startSession();
+        $hadProfile = array_key_exists(self::KEY, $_SESSION);
+        unset($_SESSION[self::KEY]);
+
+        if ($hadProfile && !@session_regenerate_id(true)) {
+            throw new RuntimeException('Unable to invalidate Microsoft profile session.');
+        }
+        if ($_SESSION !== []) {
+            return;
+        }
+
+        $cookieOptions = session_get_cookie_params();
+        unset($cookieOptions['lifetime']);
+        $cookieOptions['expires'] = time() - 42000;
+        if (!headers_sent()) {
+            setcookie(session_name(), '', $cookieOptions);
+        }
+        $_SESSION = [];
+        if (session_status() === PHP_SESSION_ACTIVE && !session_destroy()) {
+            throw new RuntimeException('Unable to destroy Microsoft profile session.');
+        }
+    }
+
+    /** @return array{email:string, oid:string, tenant:string}|null */
+    public static function identity(?int $now = null): ?array
+    {
+        AuthConfig::startSession();
+        $now ??= time();
+        $session = $_SESSION[self::KEY] ?? null;
+        if (!is_array($session)) return null;
+
+        $email = $session['email'] ?? null;
+        $oid = $session['oid'] ?? null;
+        $tenant = $session['tenant'] ?? null;
+        $authenticatedAt = $session['authenticated_at'] ?? null;
+        $lastActivityAt = $session['last_activity_at'] ?? null;
+        $idleExpiresAt = $session['idle_expires_at'] ?? null;
+        $absoluteExpiresAt = $session['absolute_expires_at'] ?? null;
+        if (
+            ($session['state'] ?? null) !== 'authenticated' ||
+            !is_string($email) || filter_var($email, FILTER_VALIDATE_EMAIL) === false ||
+            !is_string($oid) || $oid === '' || !is_string($tenant) || $tenant === '' ||
+            !is_int($authenticatedAt) || !is_int($lastActivityAt) ||
+            !is_int($idleExpiresAt) || !is_int($absoluteExpiresAt) ||
+            $authenticatedAt > $now || $lastActivityAt > $now ||
+            min($idleExpiresAt, $lastActivityAt + AuthConfig::sessionIdleTimeout(), $absoluteExpiresAt,
+                $authenticatedAt + AuthConfig::sessionAbsoluteTimeout()) <= $now
+        ) {
+            unset($_SESSION[self::KEY]);
+            return null;
+        }
+
+        $_SESSION[self::KEY]['last_activity_at'] = $now;
+        $_SESSION[self::KEY]['idle_expires_at'] = min(
+            $now + AuthConfig::sessionIdleTimeout(),
+            $absoluteExpiresAt
+        );
+        return ['email' => $email, 'oid' => $oid, 'tenant' => $tenant];
+    }
+}

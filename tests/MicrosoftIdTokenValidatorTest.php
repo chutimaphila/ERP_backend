@@ -367,6 +367,7 @@ $claims = [
     'ver' => '2.0',
     'oid' => 'synthetic-user',
     'preferred_username' => 'user@example.test',
+    'email' => 'verified@example.test',
     'name' => 'Test User',
     'nonce' => 'synthetic-nonce',
     'iat' => $now,
@@ -383,6 +384,7 @@ assertTrue($identity->tenantId() === 'tenant-test', 'Tenant ID getter returns th
 assertTrue($identity->issuer() === 'https://issuer.test/tenant/v2.0', 'Issuer getter returns the verified issuer.');
 assertTrue($identity->audience() === 'safeop-test-client', 'Audience getter returns the verified audience.');
 assertTrue($identity->preferredUsername() === 'user@example.test', 'Username getter returns the verified username.');
+assertTrue($identity->email() === 'verified@example.test', 'Optional verified email claim is returned independently from username.');
 assertTrue($identity->displayName() === 'Test User', 'Display-name getter returns the verified name.');
 assertTrue(($sessionBefore === null && !isset($_SESSION)) || $sessionBefore === ($_SESSION ?? null), 'Validator does not mutate session.');
 
@@ -390,11 +392,22 @@ $claimsWithUnknowns = $claims + ['rh' => 'synthetic-rh', 'sid' => 'synthetic-sid
 $claimsWithUnknownsToken = createToken($keyA, $claimsWithUnknowns, 'key-a');
 $allowlistIdentity = $validator->validate($claimsWithUnknownsToken);
 $verifiedClaims = $allowlistIdentity->verifiedClaims();
-$verifiedClaimAllowlist = ['aud', 'iss', 'iat', 'nbf', 'exp', 'name', 'nonce', 'oid', 'preferred_username', 'sub', 'tid', 'ver'];
+$verifiedClaimAllowlist = ['aud', 'iss', 'iat', 'nbf', 'exp', 'email', 'name', 'nonce', 'oid', 'preferred_username', 'sub', 'tid', 'ver'];
 assertSameValue([], array_values(array_diff(array_keys($verifiedClaims), $verifiedClaimAllowlist)), 'Only allowlisted claims are exposed as verified.');
 foreach (['rh', 'sid', 'uti', 'untrusted_extra'] as $excludedClaim) {
     assertTrue(!array_key_exists($excludedClaim, $verifiedClaims), 'Unrecognized claim is excluded: ' . $excludedClaim);
 }
+
+foreach ([null, '', 'not-an-email', [], 42] as $invalidEmailClaim) {
+    $invalidEmailClaims = $claims;
+    $invalidEmailClaims['email'] = $invalidEmailClaim;
+    $token = createToken($keyA, $invalidEmailClaims, 'key-a');
+    expectExceptionClass(fn() => $validator->validate($token), UnexpectedValueException::class, 'email claim is invalid', 'invalid optional email');
+}
+
+$claimsWithoutEmail = $claims;
+unset($claimsWithoutEmail['email']);
+assertTrue($validator->validate(createToken($keyA, $claimsWithoutEmail, 'key-a'))->email() === null, 'Email remains optional and is never substituted from preferred_username.');
 
 $badClaims = $claims;
 $badClaims['iss'] = 'https://wrong.test';

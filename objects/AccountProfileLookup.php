@@ -1,0 +1,77 @@
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/VerifiedMicrosoftIdentity.php';
+
+/** Read-only account profile lookup. Caller must pass claims from successful token validation. */
+final class AccountProfileLookup
+{
+    public function __construct(private PDO $connection)
+    {
+    }
+
+    /** @return array{fullname:?string, role:string, posit:string} */
+    public function findForVerifiedIdentity(VerifiedMicrosoftIdentity $identity): array
+    {
+        return $this->findForTrustedIdentity($identity->email(), $identity->objectId());
+    }
+
+    /** Trusted values must come from a validated token or authenticated ERP session. */
+    public function findForTrustedIdentity(?string $email, string $oid): array
+    {
+        if (!is_string($email) || trim($email) === '' || filter_var(trim($email), FILTER_VALIDATE_EMAIL) === false) {
+            throw new InvalidArgumentException('Verified identity does not contain a usable email claim.');
+        }
+        $oid = trim($oid);
+        if ($oid === '') {
+            throw new InvalidArgumentException('Verified identity does not contain an object identifier.');
+        }
+
+        try {
+            $statement = $this->connection->prepare(
+                'SELECT fullname, role, posit, m365_oid ' .
+                'FROM users WHERE LOWER(TRIM(email)) = :email LIMIT 2'
+            );
+            $statement->bindValue(':email', strtolower(trim($email)), PDO::PARAM_STR);
+            $statement->execute();
+            $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+        } catch (PDOException) {
+            throw new AccountProfileLookupException('Unable to retrieve account profile.');
+        }
+
+        if (count($rows) === 0) {
+            throw new AccountProfileNotFoundException('Account profile not found.');
+        }
+        if (count($rows) !== 1) {
+            throw new AccountProfileAmbiguousException('Account profile mapping is ambiguous.');
+        }
+
+        $row = $rows[0];
+        $storedOid = $row['m365_oid'] ?? null;
+        if (
+            $storedOid !== null &&
+            (!is_string($storedOid) || (trim($storedOid) !== '' && strtolower(trim($storedOid)) !== strtolower($oid)))
+        ) {
+            throw new AccountProfileIdentityMismatchException('Account profile identity does not match.');
+        }
+        if (
+            !is_string($row['role'] ?? null) ||
+            !is_string($row['posit'] ?? null) ||
+            (($row['fullname'] ?? null) !== null && !is_string($row['fullname']))
+        ) {
+            throw new AccountProfileLookupException('Account profile data is invalid.');
+        }
+
+        return [
+            'fullname' => $row['fullname'] ?? null,
+            'role' => (string) $row['role'],
+            'posit' => (string) $row['posit'],
+        ];
+    }
+}
+
+class AccountProfileLookupException extends RuntimeException {}
+final class AccountProfileNotFoundException extends AccountProfileLookupException {}
+final class AccountProfileAmbiguousException extends AccountProfileLookupException {}
+final class AccountProfileIdentityMismatchException extends AccountProfileLookupException {}

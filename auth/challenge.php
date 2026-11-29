@@ -11,6 +11,7 @@ header('Pragma: no-cache');
 header('Expires: 0');
 
 require_once __DIR__ . '/../objects/AuthSession.php';
+require_once __DIR__ . '/../objects/LocalMicrosoftProfileSession.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Allow: POST');
@@ -74,6 +75,7 @@ if ($requestOrigin === null || $frontendOrigin === null || $requestOrigin !== $f
 }
 
 try {
+    LocalMicrosoftProfileSession::clearForNewSignIn();
     $nonce = AuthSession::createPreAuthNonce();
 } catch (LogicException $exception) {
     sendResponse(409, 'error', 'An authenticated session already exists.');

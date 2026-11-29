@@ -86,6 +86,13 @@ final class MicrosoftIdTokenValidator
                 throw new UnexpectedValueException('Microsoft ID token is missing a required claim.');
             }
         }
+        if (array_key_exists('email', $claims) && (
+            !is_string($claims['email']) ||
+            trim($claims['email']) === '' ||
+            filter_var(trim($claims['email']), FILTER_VALIDATE_EMAIL) === false
+        )) {
+            throw new UnexpectedValueException('Microsoft ID token email claim is invalid.');
+        }
         if (!isset($claims['aud']) || !is_string($claims['aud'])) {
             throw new UnexpectedValueException('Microsoft ID token audience is invalid.');
         }
@@ -108,7 +115,7 @@ final class MicrosoftIdTokenValidator
             throw new UnexpectedValueException('Microsoft ID token timestamps are invalid.');
         }
 
-        $allowed = ['aud', 'iss', 'iat', 'nbf', 'exp', 'name', 'nonce', 'oid', 'preferred_username', 'sub', 'tid', 'ver'];
+        $allowed = ['aud', 'iss', 'iat', 'nbf', 'exp', 'email', 'name', 'nonce', 'oid', 'preferred_username', 'sub', 'tid', 'ver'];
         $verified = array_intersect_key($claims, array_flip($allowed));
         return new VerifiedMicrosoftIdentity($verified);
     }
