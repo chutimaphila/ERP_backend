@@ -12,10 +12,10 @@
 | `GET /driver-support/vehicle.php` | อ่านข้อมูลรถจากทะเบียน | Object |
 | `GET /driver-support/vehicles.php` | อ่านรถทั้งหมดที่กำหนดให้พนักงานขับรถ | Array |
 
-Base URL สำหรับ local development บนเครื่องเดียวกัน: `http://127.0.0.1:8080`. ตัวอย่างเริ่ม PHP development server จาก repository root:
+Base URL สำหรับ local development บนเครื่องเดียวกัน: `http://127.0.0.1:8010`. ตัวอย่างเริ่ม PHP development server จาก repository root:
 
 ```sh
-php -d display_errors=0 -d log_errors=1 -S 127.0.0.1:8080 -t .
+php -d display_errors=0 -d log_errors=1 -S 127.0.0.1:8010 -t .
 ```
 
 `127.0.0.1` รับการเชื่อมต่อจากเครื่องเดียวกันเท่านั้น จึงใช้ URL นี้จากคอมพิวเตอร์ของนักพัฒนาอีกคนไม่ได้

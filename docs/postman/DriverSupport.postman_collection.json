@@ -1,0 +1,193 @@
+{
+  "info": {
+    "_postman_id": "a4d21cb8-86db-4f43-a4e4-f78d013e7e24",
+    "name": "Driver Support API",
+    "description": "Collection สำหรับทดสอบ Driver Support API บน local เท่านั้น ตั้งค่า environment variables ก่อนส่ง request และห้ามใช้ API key ใน frontend\n\nBackend ผู้เรียกต้องตรวจ driver-level authorization และกำหนด EMPLOYEE_CODE จาก identity ที่ยืนยันแล้ว",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "apikey",
+    "apikey": [
+      { "key": "key", "value": "X-API-Key", "type": "string" },
+      { "key": "value", "value": "{{api_key}}", "type": "string" },
+      { "key": "in", "value": "header", "type": "string" }
+    ]
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://127.0.0.1:8010", "type": "string" },
+    { "key": "api_key", "value": "", "type": "string", "description": "ตั้งเป็น secret variable หลัง import; ห้าม export ค่าจริง" },
+    { "key": "employee_code", "value": "", "type": "string", "description": "รหัสผู้ขับที่ได้รับอนุญาตสำหรับ local testing" },
+    { "key": "license_plate", "value": "", "type": "string", "description": "ทะเบียนรถที่ใช้ทดสอบใน local" },
+    { "key": "employee_code_not_found", "value": "", "type": "string", "description": "รหัสที่ยืนยันแล้วว่าไม่มีใน local database" },
+    { "key": "license_plate_not_found", "value": "", "type": "string", "description": "ทะเบียนที่ยืนยันแล้วว่าไม่มีใน local database" }
+  ],
+  "item": [
+    {
+      "name": "Success",
+      "description": "คำขอปกติทั้งหมดรับ X-API-Key จาก collection-level authentication",
+      "item": [
+        {
+          "name": "API 1 - Driver Information",
+          "description": "อ่านข้อมูลพนักงานที่ผ่าน driver eligibility และข้อมูลลูกค้าที่จับคู่จาก M_CUSTOMER ไป customer_data.CODE ได้ ต้องส่ง EMPLOYEE_CODE จาก driver identity ที่ consuming backend ยืนยันและอนุญาตแล้ว หากไม่มี customer mapping ชื่อ customer เป็น null",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/driver-support/driver.php?EMPLOYEE_CODE={{employee_code}}",
+              "host": ["{{base_url}}"],
+              "path": ["driver-support", "driver.php"],
+              "query": [{ "key": "EMPLOYEE_CODE", "value": "{{employee_code}}" }]
+            },
+            "description": "GET driver information. Service API Key required. Eligible drivers have an approved driver position and RESIGN IS NULL."
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                "pm.test('valid success JSON and message', function () { var j = pm.response.json(); pm.expect(j.status).to.eql('success'); pm.expect(j.message).to.eql('Data retrieved successfully.'); });",
+                "pm.test('data has exactly the 10 contract fields', function () { var j = pm.response.json(); var expected = ['EMPLOYEE_CODE','TITLE_NAME','FNAME','LNAME','M_CUSTOMER','RESIGN','DRIVER_LC_EXP','HEALTHCHECKUP_DATE','CUSTOMER_FULL_NAME','CUSTOMER_SHORT_NAME']; pm.expect(j.data).to.be.an('object').and.not.an('array'); pm.expect(Object.keys(j.data).sort()).to.eql(expected.slice().sort()); });",
+                "pm.test('identifier and customer mapping types', function () { var d = pm.response.json().data; pm.expect(d.EMPLOYEE_CODE).to.be.a('string'); pm.expect(d.M_CUSTOMER === null || typeof d.M_CUSTOMER === 'string').to.eql(true); pm.expect(d.CUSTOMER_FULL_NAME === null || typeof d.CUSTOMER_FULL_NAME === 'string').to.eql(true); pm.expect(d.CUSTOMER_SHORT_NAME === null || typeof d.CUSTOMER_SHORT_NAME === 'string').to.eql(true); });",
+                "pm.test('date fields are YYYY-MM-DD or null', function () { var d = pm.response.json().data; ['DRIVER_LC_EXP','HEALTHCHECKUP_DATE'].forEach(function (k) { pm.expect(d[k] === null || (typeof d[k] === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(d[k]))).to.eql(true); }); });",
+                "pm.test('Cache-Control includes no-store', function () { pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'); });"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "API 2 - Vehicle Information",
+          "description": "ค้นหาด้วย LICENSE_PLATE ซึ่งตรงกับ VH_REGIS_PLATE ไม่ใช่ VH_CODE; ไม่กรอง factory หรือสถานะรถ ค่าประกันและวันหมดอายุที่ไม่มีให้เป็น null",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/driver-support/vehicle.php?LICENSE_PLATE={{license_plate}}",
+              "host": ["{{base_url}}"],
+              "path": ["driver-support", "vehicle.php"],
+              "query": [{ "key": "LICENSE_PLATE", "value": "{{license_plate}}" }]
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                "pm.test('valid success JSON and message', function () { var j = pm.response.json(); pm.expect(j.status).to.eql('success'); pm.expect(j.message).to.eql('Data retrieved successfully.'); });",
+                "pm.test('data has exactly the 9 contract fields', function () { var j = pm.response.json(); var expected = ['VH_CODE','DRIVER_CODE','INRC_NAME','INRC_POLICY_NO','INRC_EXP_DATE','ACT_POLICY_NO','ACT_EXP_DATE','TAX_EXP_DATE','VH_CHECKUP_DATE']; pm.expect(j.data).to.be.an('object').and.not.an('array'); pm.expect(Object.keys(j.data).sort()).to.eql(expected.slice().sort()); });",
+                "pm.test('identifiers and policy fields are strings or null', function () { var d = pm.response.json().data; ['VH_CODE','DRIVER_CODE','INRC_POLICY_NO','ACT_POLICY_NO'].forEach(function (k) { pm.expect(d[k] === null || typeof d[k] === 'string').to.eql(true); }); });",
+                "pm.test('nullable fields and date formats', function () { var d = pm.response.json().data; ['INRC_NAME','INRC_POLICY_NO','ACT_POLICY_NO'].forEach(function (k) { pm.expect(d[k] === null || typeof d[k] === 'string').to.eql(true); }); ['INRC_EXP_DATE','ACT_EXP_DATE','TAX_EXP_DATE','VH_CHECKUP_DATE'].forEach(function (k) { pm.expect(d[k] === null || (typeof d[k] === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(d[k]))).to.eql(true); }); });",
+                "pm.test('Cache-Control includes no-store', function () { pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'); });"
+              ]
+            }
+          }]
+        },
+        {
+          "name": "API 3 - Assigned Vehicles",
+          "description": "คืนรถทุกคันที่ vehicles_data.DRIVER_CODE ตรงกับ EMPLOYEE_CODE หลังตรวจ driver eligibility; ผู้ขับที่เข้าเกณฑ์และไม่มีรถได้ HTTP 200 พร้อม data เป็น array ว่าง ไม่ต้องมีรถอย่างน้อยหนึ่งคัน",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": {
+              "raw": "{{base_url}}/driver-support/vehicles.php?EMPLOYEE_CODE={{employee_code}}",
+              "host": ["{{base_url}}"],
+              "path": ["driver-support", "vehicles.php"],
+              "query": [{ "key": "EMPLOYEE_CODE", "value": "{{employee_code}}" }]
+            }
+          },
+          "event": [{
+            "listen": "test",
+            "script": {
+              "type": "text/javascript",
+              "exec": [
+                "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                "pm.test('valid success JSON and message', function () { var j = pm.response.json(); pm.expect(j.status).to.eql('success'); pm.expect(j.message).to.eql('Data retrieved successfully.'); });",
+                "pm.test('data is an array; empty array is valid', function () { pm.expect(pm.response.json().data).to.be.an('array'); });",
+                "pm.test('every vehicle has exactly the 10 contract fields', function () { var expected = ['VH_CODE','DRIVER_CODE','INRC_NAME','INRC_POLICY_NO','INRC_EXP_DATE','ACT_POLICY_NO','ACT_EXP_DATE','TAX_EXP_DATE','VH_CHECKUP_DATE','LICENSE_PLATE']; pm.response.json().data.forEach(function (d) { pm.expect(Object.keys(d).sort()).to.eql(expected.slice().sort()); pm.expect(d.LICENSE_PLATE === null || typeof d.LICENSE_PLATE === 'string').to.eql(true); ['VH_CODE','DRIVER_CODE','INRC_NAME','INRC_POLICY_NO','ACT_POLICY_NO'].forEach(function (k) { pm.expect(d[k] === null || typeof d[k] === 'string').to.eql(true); }); ['INRC_EXP_DATE','ACT_EXP_DATE','TAX_EXP_DATE','VH_CHECKUP_DATE'].forEach(function (k) { pm.expect(d[k] === null || (typeof d[k] === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(d[k]))).to.eql(true); }); }); });",
+                "pm.test('Cache-Control includes no-store', function () { pm.expect(pm.response.headers.get('Cache-Control') || '').to.include('no-store'); });"
+              ]
+            }
+          }]
+        }
+      ]
+    },
+    {
+      "name": "Negative and Security",
+      "description": "ทดสอบ error contract; ทุก request ใช้ synthetic/not-found variables ที่ผู้พัฒนากำหนดเอง ห้ามใส่ข้อมูลจริงในไฟล์ที่แชร์",
+      "item": [
+        {
+          "name": "Missing API Key",
+          "description": "ทดสอบกรณีไม่มี credential โดย override collection auth เป็น noauth เพื่อไม่ส่ง X-API-Key",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/driver-support/driver.php?EMPLOYEE_CODE={{employee_code}}", "host": ["{{base_url}}"], "path": ["driver-support", "driver.php"], "query": [{ "key": "EMPLOYEE_CODE", "value": "{{employee_code}}" }] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('HTTP 401 authentication error', function () { pm.response.to.have.status(401); var j = pm.response.json(); pm.expect(j.status).to.eql('error'); pm.expect(j.message).to.eql('Service authentication failed.'); });"] } }]
+        },
+        {
+          "name": "Invalid API Key",
+          "description": "ส่ง key รูปแบบถูกต้องแต่ synthetic และไม่ตรงกับ local configuration",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }, { "key": "X-API-Key", "value": "0000000000000000000000000000000000000000000000000000000000000000", "type": "text" }],
+            "auth": { "type": "noauth" },
+            "url": { "raw": "{{base_url}}/driver-support/driver.php?EMPLOYEE_CODE={{employee_code}}", "host": ["{{base_url}}"], "path": ["driver-support", "driver.php"], "query": [{ "key": "EMPLOYEE_CODE", "value": "{{employee_code}}" }] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('HTTP 401 authentication error', function () { pm.response.to.have.status(401); var j = pm.response.json(); pm.expect(j.status).to.eql('error'); pm.expect(j.message).to.eql('Service authentication failed.'); });"] } }]
+        },
+        {
+          "name": "Missing Required Parameter",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/driver-support/driver.php", "host": ["{{base_url}}"], "path": ["driver-support", "driver.php"] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('HTTP 400 validation error', function () { pm.response.to.have.status(400); var j = pm.response.json(); pm.expect(j.status).to.eql('error'); pm.expect(j.message).to.eql('Invalid or missing EMPLOYEE_CODE.'); });"] } }]
+        },
+        {
+          "name": "Duplicate Parameter",
+          "description": "Raw URL intentionally has duplicate EMPLOYEE_CODE query parameters; only one API key is inherited.",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/driver-support/driver.php?EMPLOYEE_CODE={{employee_code}}&EMPLOYEE_CODE={{employee_code}}", "host": ["{{base_url}}"], "path": ["driver-support", "driver.php"], "query": [{ "key": "EMPLOYEE_CODE", "value": "{{employee_code}}" }, { "key": "EMPLOYEE_CODE", "value": "{{employee_code}}" }] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('HTTP 400 duplicate parameter error', function () { pm.response.to.have.status(400); var j = pm.response.json(); pm.expect(j.status).to.eql('error'); pm.expect(j.message).to.eql('Invalid or duplicate request parameter.'); });"] } }]
+        },
+        {
+          "name": "Driver Not Found",
+          "description": "ตั้ง employee_code_not_found เป็นรหัสสมมติที่ตรวจแล้วว่าไม่มีใน local DB; ผลที่คาดหวังคือ 404 Driver not found.",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/driver-support/driver.php?EMPLOYEE_CODE={{employee_code_not_found}}", "host": ["{{base_url}}"], "path": ["driver-support", "driver.php"], "query": [{ "key": "EMPLOYEE_CODE", "value": "{{employee_code_not_found}}" }] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('HTTP 404 driver not found', function () { pm.response.to.have.status(404); var j = pm.response.json(); pm.expect(j.status).to.eql('error'); pm.expect(j.message).to.eql('Driver not found.'); });"] } }]
+        },
+        {
+          "name": "Vehicle Not Found",
+          "description": "ตั้ง license_plate_not_found เป็นทะเบียนสมมติที่ตรวจแล้วว่าไม่มีใน local DB; ผลที่คาดหวังคือ 404 Vehicle not found.",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/driver-support/vehicle.php?LICENSE_PLATE={{license_plate_not_found}}", "host": ["{{base_url}}"], "path": ["driver-support", "vehicle.php"], "query": [{ "key": "LICENSE_PLATE", "value": "{{license_plate_not_found}}" }] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('HTTP 404 vehicle not found', function () { pm.response.to.have.status(404); var j = pm.response.json(); pm.expect(j.status).to.eql('error'); pm.expect(j.message).to.eql('Vehicle not found.'); });"] } }]
+        },
+        {
+          "name": "Unsupported HTTP Method",
+          "description": "POST is not supported. Implementation returns 405 with Allow: GET.",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Accept", "value": "application/json" }],
+            "url": { "raw": "{{base_url}}/driver-support/driver.php?EMPLOYEE_CODE={{employee_code}}", "host": ["{{base_url}}"], "path": ["driver-support", "driver.php"], "query": [{ "key": "EMPLOYEE_CODE", "value": "{{employee_code}}" }] }
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.test('HTTP 405 method error', function () { pm.response.to.have.status(405); var j = pm.response.json(); pm.expect(j.status).to.eql('error'); pm.expect(j.message).to.eql('Method not allowed.'); });", "pm.test('Allow header is GET', function () { pm.expect(pm.response.headers.get('Allow')).to.eql('GET'); });"] } }]
+        }
+      ]
+    }
+  ]
+}
