@@ -109,6 +109,24 @@ $csv = DriverFieldPolicy::toCsvRow($enriched[0] + ['EMPLOYEE_TYPE' => 'Driver'])
 relatedAssert($csv['VH_CODE'] === 'V-A; V-B; V-DUP; V-DUP' && $csv['VH_REGIS_PLATE'] === 'P-A; P-B; P-DUP-1; P-DUP-2', 'CSV vehicle columns lost aligned ordering or duplicate-code vehicles.');
 relatedAssert(!array_key_exists('DRIVER_NAME', $csv), 'Internal driver name leaked into CSV.');
 
+$customerOnlyDb = new RelatedFixturePdo([
+    ['CODE' => 'C-THAI', 'FULL_NAME' => 'ชื่อลูกค้าภาษาไทย', 'SHORT_NAME' => 'ชื่อย่อ'],
+    ['CODE' => 'C-NULL', 'FULL_NAME' => null, 'SHORT_NAME' => null],
+]);
+$customerOnlyVehicles = new RelatedFixturePdo();
+$customerOnly = (new DriverRelatedData($customerOnlyDb, $customerOnlyVehicles))->enrichCustomerInfo([
+    ['M_CUSTOMER' => 'C-THAI'],
+    ['M_CUSTOMER' => 'C-NULL'],
+    ['M_CUSTOMER' => 'C-MISSING'],
+    ['M_CUSTOMER' => null],
+]);
+relatedAssert($customerOnly[0]['CUSTOMER_FULL_NAME'] === 'ชื่อลูกค้าภาษาไทย', 'Thai customer name was not preserved.');
+relatedAssert($customerOnly[0]['CUSTOMER_SHORT_NAME'] === 'ชื่อย่อ', 'Thai customer short name was not preserved.');
+relatedAssert($customerOnly[1]['CUSTOMER_FULL_NAME'] === null && $customerOnly[1]['CUSTOMER_SHORT_NAME'] === null, 'Nullable customer names were not preserved.');
+relatedAssert($customerOnly[2]['CUSTOMER_FULL_NAME'] === null && $customerOnly[2]['CUSTOMER_SHORT_NAME'] === null, 'Missing customer code was not mapped to null names.');
+relatedAssert($customerOnly[3]['CUSTOMER_FULL_NAME'] === null && $customerOnly[3]['CUSTOMER_SHORT_NAME'] === null, 'Null customer code was not mapped to null names.');
+relatedAssert(count($customerOnlyDb->queries) === 1 && $customerOnlyVehicles->queries === [], 'Customer-only enrichment unexpectedly queried vehicles.');
+
 relatedAssert((new DriverRelatedData(new RelatedFixturePdo(), new RelatedFixturePdo()))->enrich([]) === [], 'Empty driver input changed.');
 $manyDrivers = [];
 for ($i = 0; $i < 1001; $i++) $manyDrivers[] = ['EMPLOYEE_CODE' => 'B' . $i, 'FNAME' => 'No', 'LNAME' => 'Vehicle'];

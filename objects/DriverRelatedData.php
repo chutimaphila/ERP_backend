@@ -15,29 +15,43 @@ final class DriverRelatedData
 
     public function enrich(array $drivers): array
     {
-        $customerCodes = [];
         $employeeCodes = [];
         foreach ($drivers as $driver) {
-            if (isset($driver['M_CUSTOMER']) && (string) $driver['M_CUSTOMER'] !== '') {
-                $customerCodes[(string) $driver['M_CUSTOMER']] = true;
-            }
             if (isset($driver['EMPLOYEE_CODE']) && (string) $driver['EMPLOYEE_CODE'] !== '') {
                 $employeeCodes[(string) $driver['EMPLOYEE_CODE']] = true;
             }
         }
 
-        $customers = $this->loadCustomers(array_keys($customerCodes));
+        $drivers = $this->enrichCustomerInfo($drivers);
         $vehicles = $this->loadVehicles(array_keys($employeeCodes));
 
         foreach ($drivers as &$driver) {
-            $customer = $customers[(string) ($driver['M_CUSTOMER'] ?? '')] ?? null;
-            $driver['CUSTOMER_FULL_NAME'] = $customer['FULL_NAME'] ?? null;
-            $driver['CUSTOMER_SHORT_NAME'] = $customer['SHORT_NAME'] ?? null;
             $employeeCode = (string) ($driver['EMPLOYEE_CODE'] ?? '');
             $candidateVehicles = $vehicles[$employeeCode] ?? [];
             $driver['vehicles'] = $this->matchVehicles($driver, $candidateVehicles);
         }
         unset($driver);
+        return $drivers;
+    }
+
+    /** Enrich customer names without loading vehicle-related records. */
+    public function enrichCustomerInfo(array $drivers): array
+    {
+        $customerCodes = [];
+        foreach ($drivers as $driver) {
+            if (isset($driver['M_CUSTOMER']) && (string) $driver['M_CUSTOMER'] !== '') {
+                $customerCodes[(string) $driver['M_CUSTOMER']] = true;
+            }
+        }
+
+        $customers = $this->loadCustomers(array_keys($customerCodes));
+        foreach ($drivers as &$driver) {
+            $customer = $customers[(string) ($driver['M_CUSTOMER'] ?? '')] ?? null;
+            $driver['CUSTOMER_FULL_NAME'] = $customer['FULL_NAME'] ?? null;
+            $driver['CUSTOMER_SHORT_NAME'] = $customer['SHORT_NAME'] ?? null;
+        }
+        unset($driver);
+
         return $drivers;
     }
 
@@ -53,8 +67,8 @@ final class DriverRelatedData
             $groups = [];
             foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
                 $groups[(string) $row['CODE']][] = [
-                    'FULL_NAME' => $row['FULL_NAME'],
-                    'SHORT_NAME' => $row['SHORT_NAME'],
+                    'FULL_NAME' => $row['FULL_NAME'] === null ? null : (string) $row['FULL_NAME'],
+                    'SHORT_NAME' => $row['SHORT_NAME'] === null ? null : (string) $row['SHORT_NAME'],
                 ];
             }
             foreach ($batch as $code) {
