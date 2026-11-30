@@ -6,7 +6,19 @@ require_once __DIR__ . '/erp_api.php';
 require_once __DIR__ . '/auth.php';
 
 // CORS Configuration
-$allowedOrigin = ErpApiConfig::getFrontendUrl();
+try {
+    $allowedOrigin = ErpApiConfig::getFrontendUrl();
+} catch (Throwable $exception) {
+    error_log('[Backend Configuration] Frontend origin configuration is invalid.');
+    http_response_code(500);
+    header('Content-Type: application/json; charset=UTF-8');
+    header('Cache-Control: no-store');
+    echo json_encode([
+        'status' => 'error',
+        'message' => 'Service configuration is unavailable.'
+    ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
+}
 $requestOrigin = $_SERVER['HTTP_ORIGIN'] ?? '';
 
 if ($requestOrigin === $allowedOrigin) {
@@ -32,7 +44,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
 }
 
 // Shared session settings are applied before session_start() by AuthConfig.
-AuthConfig::startSession();
+try {
+    if (($GLOBALS['SAFEOP_LOCAL_PROFILE_SESSION_CONTEXT'] ?? false) === true) {
+        AuthConfig::startLocalProfileSession();
+    } else {
+        AuthConfig::startSession();
+    }
+} catch (Throwable $exception) {
+    error_log('[Backend Configuration] Session configuration is invalid.');
+    http_response_code(500);
+    header('Cache-Control: no-store');
+    echo json_encode([
+        'status' => 'error',
+        'message' => 'Service configuration is unavailable.'
+    ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
+}
 
 // Standard API Response
 function sendResponse(

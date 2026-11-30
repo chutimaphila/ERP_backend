@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/bootstrap.php';
+require_once __DIR__ . '/database_config.php';
 
 class Database
 {
@@ -28,29 +29,12 @@ class Database
             return self::$connections[$database];
         }
 
-        $host = $_ENV['DB_HOST'] ?? '';
-        $port = $_ENV['DB_PORT'] ?? '3306';
-        $username = $_ENV['DB_USERNAME'] ?? '';
-        $password = $_ENV['DB_PASSWORD'] ?? '';
-
-        if ($host === '' || $username === '') {
-            throw new RuntimeException(
-                'Database environment variables are missing.'
-            );
-        }
-
-        if (
-            !ctype_digit((string) $port) ||
-            (int) $port < 1 ||
-            (int) $port > 65535
-        ) {
-            throw new RuntimeException('Invalid database port.');
-        }
+        $configuration = DatabaseConfig::fromEnvironment();
 
         $dsn = sprintf(
             'mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4',
-            $host,
-            $port,
+            $configuration->host(),
+            $configuration->port(),
             $database
         );
 
@@ -64,8 +48,8 @@ class Database
         try {
             $pdo = new PDO(
                 $dsn,
-                $username,
-                $password,
+                $configuration->username(),
+                $configuration->password(),
                 $options
             );
 

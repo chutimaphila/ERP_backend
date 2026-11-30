@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/../config/use_local_profile_session.php';
 require_once __DIR__ . '/../config/core.php';
 require_once __DIR__ . '/../config/erp_database.php';
 require_once __DIR__ . '/../config/microsoft_auth.php';
@@ -13,7 +14,7 @@ require_once __DIR__ . '/../objects/MicrosoftProfileExchange.php';
 header('Cache-Control: no-store, no-cache, must-revalidate');
 header('Pragma: no-cache');
 
-if (($_ENV['APP_ENV'] ?? '') !== 'local' || ($_ENV['ACCOUNT_PROFILE_LOCAL_M365_ENABLED'] ?? 'false') !== 'true') {
+if (!ErpApiConfig::isLocalMicrosoftProfileEnabled()) {
     sendResponse(404, 'error', 'Endpoint not available.');
 }
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -22,7 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 $origin = $_SERVER['HTTP_ORIGIN'] ?? null;
-$frontend = $_ENV['FRONTEND_URL'] ?? 'http://localhost:3000';
+$frontend = ErpApiConfig::getFrontendUrl();
 $originParts = is_string($origin) ? parse_url($origin) : false;
 $frontendParts = is_string($frontend) ? parse_url($frontend) : false;
 $sameOrigin = is_array($originParts) && is_array($frontendParts)
@@ -88,6 +89,9 @@ try {
     sendResponse(403, 'error', 'Account profile identity does not match.');
 } catch (AccountProfileLookupException) {
     sendResponse(500, 'error', 'Unable to retrieve account profile.');
+} catch (InvalidArgumentException) {
+    error_log('[Microsoft Profile Exchange] Configuration validation failed.');
+    sendResponse(500, 'error', 'Service configuration is unavailable.');
 } catch (LogicException) {
     sendResponse(409, 'error', 'Profile authentication cannot replace an ERP-authenticated session.');
 } catch (Throwable $exception) {

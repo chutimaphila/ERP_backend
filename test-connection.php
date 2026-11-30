@@ -2,13 +2,14 @@
 
 declare(strict_types=1);
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
 require_once __DIR__ . '/config/erp_database.php';
 
-echo "--- ENV CHECK ---\n";
-echo "DB_HOST:     " . ($_ENV['DB_HOST'] ?? '(ไม่พบค่า)') . "\n";
-echo "DB_PORT:     " . ($_ENV['DB_PORT'] ?? '(ไม่พบค่า)') . "\n";
-echo "DB_USERNAME: " . ($_ENV['DB_USERNAME'] ?? '(ไม่พบค่า)') . "\n";
-echo "DB_PASSWORD: " . (isset($_ENV['DB_PASSWORD']) && $_ENV['DB_PASSWORD'] !== '' ? '(ตั้งค่าแล้ว)' : '(ว่าง)') . "\n\n";
+echo "--- Database Connection Check ---\n";
 
 $databases = [
     'kpattgroup_admin',
@@ -25,8 +26,7 @@ foreach ($databases as $database) {
         $result = $stmt->fetch();
 
         echo "[SUCCESS] {$result['database_name']}\n";
-    } catch (Throwable $e) {
-        $realError = $e->getPrevious() ? $e->getPrevious()->getMessage() : $e->getMessage();
-        echo "[FAILED] {$database} -> {$realError}\n";
+    } catch (Throwable) {
+        echo "[FAILED] {$database} -> connection unavailable; check server logs.\n";
     }
 }

@@ -27,13 +27,13 @@ function mcReject(array $environment, string $key, ?string $rejectedValue = null
 $tenantId = 'AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA';
 $clientId = 'BBBBBBBB-BBBB-4BBB-8BBB-BBBBBBBBBBBB';
 $baseEnvironment = [
+    'APP_ENV' => 'local',
     'MICROSOFT_TENANT_ID' => $tenantId,
     'MICROSOFT_CLIENT_ID' => $clientId,
 ];
 $initialSession = $_SESSION ?? null;
 $initialSessionStatus = session_status();
 $initialSessionId = session_id();
-$repositoryRoot = dirname(__DIR__);
 
 $configuration = MicrosoftAuthConfig::fromEnvironment($baseEnvironment);
 $normalizedTenantId = strtolower($tenantId);
@@ -49,7 +49,7 @@ mcAssert($configuration->timeout() === 5, 'Default JWKS timeout mismatch.');
 mcAssert($configuration->maxResponseBytes() === 1048576, 'Default response size mismatch.');
 mcAssert($configuration->clockSkew() === 60, 'Default clock skew mismatch.');
 mcAssert($configuration->maxTokenBytes() === 16384, 'Default token size mismatch.');
-mcAssert($configuration->cacheDirectory() === $repositoryRoot . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'cache' . DIRECTORY_SEPARATOR . 'microsoft-jwks', 'Default cache directory mismatch.');
+mcAssert($configuration->cacheDirectory() === rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'safeop-microsoft-jwks', 'Default cache directory mismatch.');
 
 $componentCachePath = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'safeop-config-' . bin2hex(random_bytes(8));
 $componentEnvironment = $baseEnvironment + ['MICROSOFT_JWKS_CACHE_DIR' => $componentCachePath];
@@ -70,7 +70,7 @@ $overrideEnvironment = $baseEnvironment + [
     'MICROSOFT_JWKS_MAX_RESPONSE_BYTES' => '2048',
     'MICROSOFT_CLOCK_SKEW' => '0',
     'MICROSOFT_MAX_TOKEN_BYTES' => '1024',
-    'MICROSOFT_JWKS_CACHE_DIR' => 'storage/custom-cache',
+    'MICROSOFT_JWKS_CACHE_DIR' => sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'safeop-custom-cache',
 ];
 $overrideConfiguration = MicrosoftAuthConfig::fromEnvironment($overrideEnvironment);
 mcAssert($overrideConfiguration->cacheTtl() === 300, 'Cache TTL override mismatch.');
@@ -79,7 +79,7 @@ mcAssert($overrideConfiguration->timeout() === 10, 'Timeout override mismatch.')
 mcAssert($overrideConfiguration->maxResponseBytes() === 2048, 'Response size override mismatch.');
 mcAssert($overrideConfiguration->clockSkew() === 0, 'Clock skew override mismatch.');
 mcAssert($overrideConfiguration->maxTokenBytes() === 1024, 'Token size override mismatch.');
-mcAssert($overrideConfiguration->cacheDirectory() === dirname(__DIR__) . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'custom-cache', 'Cache directory override mismatch.');
+mcAssert($overrideConfiguration->cacheDirectory() === sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'safeop-custom-cache', 'Absolute cache directory override mismatch.');
 foreach (['MICROSOFT_TENANT_ID', 'MICROSOFT_CLIENT_ID'] as $identifierKey) {
     $validIdentifier = $identifierKey === 'MICROSOFT_TENANT_ID' ? $tenantId : $clientId;
     $missingEnvironment = $baseEnvironment;
@@ -125,21 +125,18 @@ $invalidRelationshipEnvironment = $baseEnvironment + [
 ];
 mcReject($invalidRelationshipEnvironment, 'MICROSOFT_JWKS_CACHE_TTL');
 
-// Cache paths are validated lexically; configuration loading must not create them.
-$relativePath = 'storage/c2-path-test-' . bin2hex(random_bytes(8));
-$expectedRelativePath = $repositoryRoot . DIRECTORY_SEPARATOR . str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $relativePath);
-mcAssert(!file_exists($expectedRelativePath), 'Unique test cache path already exists.');
+// Cache paths must be absolute when configured; loading must not create them.
+mcReject($baseEnvironment + ['MICROSOFT_JWKS_CACHE_DIR' => 'storage/cache/jwks'], 'MICROSOFT_JWKS_CACHE_DIR');
 
-$originalWorkingDirectory = getcwd();
-try {
-    chdir(sys_get_temp_dir());
-    $relativeEnvironment = $baseEnvironment + ['MICROSOFT_JWKS_CACHE_DIR' => $relativePath];
-    $relativeConfiguration = MicrosoftAuthConfig::fromEnvironment($relativeEnvironment);
-} finally {
-    chdir($originalWorkingDirectory);
-}
-mcAssert($relativeConfiguration->cacheDirectory() === $expectedRelativePath, 'Relative path resolution depends on current directory.');
-mcAssert(!file_exists($expectedRelativePath), 'Configuration loading created a cache path.');
+$productionEnvironment = $baseEnvironment;
+$productionEnvironment['APP_ENV'] = 'production';
+mcReject($productionEnvironment, 'MICROSOFT_JWKS_CACHE_DIR');
+mcReject($productionEnvironment + ['MICROSOFT_JWKS_CACHE_DIR' => 'storage/cache/jwks'], 'MICROSOFT_JWKS_CACHE_DIR');
+$productionCachePath = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'safeop-production-jwks-fixture';
+$productionConfiguration = MicrosoftAuthConfig::fromEnvironment(
+    $productionEnvironment + ['MICROSOFT_JWKS_CACHE_DIR' => $productionCachePath]
+);
+mcAssert($productionConfiguration->cacheDirectory() === $productionCachePath, 'Production absolute cache path rejected.');
 
 $windowsNativePath = 'C:\\safeop\\cache';
 $windowsForwardPath = 'C:/safeop/cache';
@@ -147,9 +144,7 @@ $posixAbsolutePath = '/var/cache/safeop';
 if (DIRECTORY_SEPARATOR === '\\') {
     mcAssert(MicrosoftAuthConfig::fromEnvironment($baseEnvironment + ['MICROSOFT_JWKS_CACHE_DIR' => $windowsNativePath])->cacheDirectory() === $windowsNativePath, 'Native Windows absolute path rejected or changed.');
     mcAssert(MicrosoftAuthConfig::fromEnvironment($baseEnvironment + ['MICROSOFT_JWKS_CACHE_DIR' => $windowsForwardPath])->cacheDirectory() === str_replace('/', DIRECTORY_SEPARATOR, $windowsForwardPath), 'Windows forward-slash absolute path was not normalized.');
-    $windowsRelativePath = 'storage\\relative-cache';
-    $expectedWindowsRelativePath = $repositoryRoot . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'relative-cache';
-    mcAssert(MicrosoftAuthConfig::fromEnvironment($baseEnvironment + ['MICROSOFT_JWKS_CACHE_DIR' => $windowsRelativePath])->cacheDirectory() === $expectedWindowsRelativePath, 'Windows relative path separators were not normalized.');
+    mcReject($baseEnvironment + ['MICROSOFT_JWKS_CACHE_DIR' => 'storage\\relative-cache'], 'MICROSOFT_JWKS_CACHE_DIR');
     mcReject($baseEnvironment + ['MICROSOFT_JWKS_CACHE_DIR' => $posixAbsolutePath], 'MICROSOFT_JWKS_CACHE_DIR');
     foreach (['\\rooted', '/rooted'] as $rootedWithoutDrive) {
         mcReject($baseEnvironment + ['MICROSOFT_JWKS_CACHE_DIR' => $rootedWithoutDrive], 'MICROSOFT_JWKS_CACHE_DIR');

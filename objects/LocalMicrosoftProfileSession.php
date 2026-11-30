@@ -13,21 +13,19 @@ final class LocalMicrosoftProfileSession
 
     public static function establish(VerifiedMicrosoftIdentity $identity, ?int $now = null): void
     {
-        AuthConfig::startSession();
+        AuthConfig::startLocalProfileSession();
         $now ??= time();
         $preAuth = $_SESSION['auth_preauth'] ?? null;
-        if (
-            !is_array($preAuth) ||
-            !is_int($preAuth['consumed_at'] ?? null) ||
-            !is_int($preAuth['expires_at'] ?? null) ||
-            $preAuth['consumed_at'] > $now ||
-            $preAuth['expires_at'] <= $now
-        ) {
+        $preAuthValid = is_array($preAuth) &&
+            is_int($preAuth['consumed_at'] ?? null) &&
+            is_int($preAuth['expires_at'] ?? null) &&
+            $preAuth['consumed_at'] <= $now &&
+            $preAuth['expires_at'] > $now;
+        if (!$preAuthValid) {
             throw new LogicException('A consumed, unexpired authentication challenge is required.');
         }
-        if (AuthSession::authenticatedUser($now) !== null) {
-            throw new LogicException('An ERP-authenticated session already exists.');
-        }
+        $erpUser = AuthSession::authenticatedUser($now);
+        self::assertNoErpAuthenticatedUser($erpUser);
 
         $email = $identity->email();
         $oid = trim($identity->objectId());
@@ -54,17 +52,25 @@ final class LocalMicrosoftProfileSession
         ]];
     }
 
+    /** @internal Keep ERP/profile separation testable without fabricating an ERP session. */
+    public static function assertNoErpAuthenticatedUser(?array $erpUser): void
+    {
+        if ($erpUser !== null) {
+            throw new LogicException('An ERP-authenticated session already exists.');
+        }
+    }
+
     /** Remove a previous profile before a new Microsoft account sign-in begins. */
     public static function clearForNewSignIn(): void
     {
-        AuthConfig::startSession();
+        AuthConfig::startLocalProfileSession();
         unset($_SESSION[self::KEY]);
     }
 
     /** Idempotently invalidate this profile session while preserving other session data. */
     public static function logout(): void
     {
-        AuthConfig::startSession();
+        AuthConfig::startLocalProfileSession();
         $hadProfile = array_key_exists(self::KEY, $_SESSION);
         unset($_SESSION[self::KEY]);
 
@@ -90,7 +96,7 @@ final class LocalMicrosoftProfileSession
     /** @return array{email:string, oid:string, tenant:string}|null */
     public static function identity(?int $now = null): ?array
     {
-        AuthConfig::startSession();
+        AuthConfig::startLocalProfileSession();
         $now ??= time();
         $session = $_SESSION[self::KEY] ?? null;
         if (!is_array($session)) return null;

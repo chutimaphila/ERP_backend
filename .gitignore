@@ -6,5 +6,5 @@
 /storage/logs/*
 !/storage/logs/.gitkeep
 
-# Microsoft JWKS runtime cache
-/storage/cache/microsoft-jwks/
+# Runtime caches (including Microsoft JWKS data and lock files)
+/storage/cache/

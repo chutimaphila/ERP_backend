@@ -14,7 +14,10 @@ final class AuthConfig
 {
     private static function env(string $name, ?string $default = null): ?string
     {
-        if (isset($_ENV[$name]) && is_string($_ENV[$name])) {
+        if (array_key_exists($name, $_ENV)) {
+            if (!is_string($_ENV[$name])) {
+                throw new InvalidArgumentException('Invalid configuration: ' . $name . '.');
+            }
             return trim($_ENV[$name]);
         }
 
@@ -27,13 +30,20 @@ final class AuthConfig
     {
         $value = self::env($name);
 
-        if ($value === null || $value === '' || !ctype_digit($value)) {
+        if ($value === null) {
             return $default;
+        }
+        if (preg_match('/\A[1-9][0-9]*\z/', $value) !== 1 || strlen($value) > 9) {
+            throw new InvalidArgumentException('Invalid configuration: ' . $name . '.');
         }
 
         $parsed = (int) $value;
 
-        return $parsed > 0 ? min($parsed, $maximum) : $default;
+        if ($parsed > $maximum) {
+            throw new InvalidArgumentException('Invalid configuration: ' . $name . '.');
+        }
+
+        return $parsed;
     }
 
     public static function sessionIdleTimeout(): int
@@ -58,8 +68,22 @@ final class AuthConfig
             self::env('AUTH_SESSION_NAME', 'SAFEOP_SESSION')
         );
 
-        if ($name === null || !preg_match('/^[A-Za-z][A-Za-z0-9_-]{0,63}$/', $name)) {
-            return 'SAFEOP_SESSION';
+        if ($name === null || !preg_match('/\A[A-Za-z][A-Za-z0-9_-]{0,63}\z/', $name)) {
+            throw new InvalidArgumentException('Invalid configuration: SESSION_NAME.');
+        }
+
+        return $name;
+    }
+
+    public static function localProfileSessionName(): string
+    {
+        $name = self::env('AUTH_LOCAL_PROFILE_SESSION_NAME', 'SAFEOP_PROFILE_SESSION');
+        if (
+            $name === null ||
+            !preg_match('/\A[A-Za-z][A-Za-z0-9_-]{0,63}\z/', $name) ||
+            hash_equals(self::sessionName(), $name)
+        ) {
+            throw new InvalidArgumentException('Invalid configuration: AUTH_LOCAL_PROFILE_SESSION_NAME.');
         }
 
         return $name;
@@ -68,13 +92,13 @@ final class AuthConfig
     public static function cookieOptions(): array
     {
         $path = self::env('AUTH_COOKIE_PATH', '/');
-        if ($path === null || $path === '' || $path[0] !== '/' || preg_match('/[\r\n;]/', $path)) {
-            $path = '/';
+        if ($path === null || $path === '' || $path[0] !== '/' || preg_match('/[\x00-\x1f\x7f;]/', $path)) {
+            throw new InvalidArgumentException('Invalid configuration: AUTH_COOKIE_PATH.');
         }
 
         $domain = self::env('AUTH_COOKIE_DOMAIN', '');
-        if ($domain === null || ($domain !== '' && !preg_match('/^\.?[A-Za-z0-9.-]+$/', $domain))) {
-            $domain = '';
+        if ($domain === null || ($domain !== '' && preg_match('/\A\.?[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\z/', $domain) !== 1)) {
+            throw new InvalidArgumentException('Invalid configuration: AUTH_COOKIE_DOMAIN.');
         }
 
         $sameSite = self::env('AUTH_COOKIE_SAMESITE', 'Lax');
@@ -83,7 +107,11 @@ final class AuthConfig
             'strict' => 'Strict',
             'none' => 'None'
         ];
-        $sameSite = $sameSiteOptions[strtolower((string) $sameSite)] ?? 'Lax';
+        $sameSiteValue = strtolower((string) $sameSite);
+        if (!isset($sameSiteOptions[$sameSiteValue])) {
+            throw new InvalidArgumentException('Invalid configuration: AUTH_COOKIE_SAMESITE.');
+        }
+        $sameSite = $sameSiteOptions[$sameSiteValue];
 
         $https = isset($_SERVER['HTTPS']) && !in_array(
             strtolower((string) $_SERVER['HTTPS']),
@@ -91,7 +119,22 @@ final class AuthConfig
             true
         );
         $secureOverride = strtolower((string) self::env('AUTH_COOKIE_SECURE', 'auto'));
-        $secure = $https || $secureOverride === 'true' || $sameSite === 'None';
+        if (!in_array($secureOverride, ['true', 'false', 'auto'], true)) {
+            throw new InvalidArgumentException('Invalid configuration: AUTH_COOKIE_SECURE.');
+        }
+
+        $appEnvironment = self::env('APP_ENV', 'production');
+        if (!in_array($appEnvironment, ['local', 'production'], true)) {
+            throw new InvalidArgumentException('Invalid configuration: APP_ENV.');
+        }
+        if ($appEnvironment === 'production' && $secureOverride === 'false') {
+            throw new InvalidArgumentException('Insecure cookie configuration is not allowed in production.');
+        }
+
+        $secure = $appEnvironment === 'production'
+            || $https
+            || $secureOverride === 'true'
+            || $sameSite === 'None';
 
         return [
             'lifetime' => 0,
@@ -106,7 +149,28 @@ final class AuthConfig
     /** Configure and start the shared PHP session once for this request. */
     public static function startSession(): void
     {
+        self::startNamedSession(self::sessionName(), false);
+    }
+
+    /** Start the isolated local Microsoft profile cookie namespace. */
+    public static function startLocalProfileSession(): void
+    {
+        if (
+            self::env('APP_ENV', 'production') !== 'local' ||
+            self::env('ACCOUNT_PROFILE_LOCAL_M365_ENABLED', 'false') !== 'true'
+        ) {
+            throw new LogicException('Local Microsoft profile sessions are disabled.');
+        }
+
+        self::startNamedSession(self::localProfileSessionName(), true);
+    }
+
+    private static function startNamedSession(string $name, bool $requireMatchingActiveSession): void
+    {
         if (session_status() === PHP_SESSION_ACTIVE) {
+            if ($requireMatchingActiveSession && session_name() !== $name) {
+                throw new LogicException('A different session namespace is already active.');
+            }
             return;
         }
 
@@ -118,7 +182,7 @@ final class AuthConfig
             throw new RuntimeException('Session cannot start after response output.');
         }
 
-        session_name(self::sessionName());
+        session_name($name);
         ini_set('session.use_strict_mode', '1');
         ini_set('session.use_only_cookies', '1');
         ini_set('session.use_trans_sid', '0');

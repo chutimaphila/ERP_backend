@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../config/bootstrap.php';
+require_once __DIR__ . '/../config/use_local_profile_session.php';
 require_once __DIR__ . '/../config/core.php';
 
 // Set these after core.php starts the PHP session, which may set cache headers.

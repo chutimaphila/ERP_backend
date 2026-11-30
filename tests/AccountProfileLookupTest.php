@@ -91,7 +91,10 @@ foreach ([
 }
 
 $profileEndpoint = file_get_contents(__DIR__ . '/../account/profile.php');
-accountProfileAssert(is_string($profileEndpoint) && str_contains($profileEndpoint, "ACCOUNT_PROFILE_LOCAL_M365_ENABLED"), 'Profile endpoint is not local-mode gated.');
+$profileConfig = file_get_contents(__DIR__ . '/../config/erp_api.php');
+accountProfileAssert(is_string($profileEndpoint) && str_contains($profileEndpoint, 'ErpApiConfig::isLocalMicrosoftProfileEnabled()'), 'Profile endpoint is not local-mode gated.');
+accountProfileAssert(str_contains($profileEndpoint, 'use_local_profile_session.php'), 'Profile endpoint does not select the isolated local profile session.');
+accountProfileAssert(is_string($profileConfig) && str_contains($profileConfig, 'ACCOUNT_PROFILE_LOCAL_M365_ENABLED'), 'Local profile configuration gate is missing.');
 
 $failureDb = new AccountProfileFixturePdo([], true);
 try {

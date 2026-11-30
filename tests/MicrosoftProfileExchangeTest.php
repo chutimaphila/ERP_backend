@@ -85,7 +85,8 @@ try {
 $source = file_get_contents(__DIR__ . '/../auth/microsoft-profile-exchange.php');
 profileExchangeAssert(is_string($source), 'Exchange endpoint source is missing.');
 profileExchangeAssert(str_contains($source, 'AuthSession::consumePreAuthNonce($nonce)'), 'Endpoint does not consume the challenge nonce.');
-profileExchangeAssert(str_contains($source, "ACCOUNT_PROFILE_LOCAL_M365_ENABLED"), 'Endpoint is not explicitly local-mode gated.');
+profileExchangeAssert(str_contains($source, 'ErpApiConfig::isLocalMicrosoftProfileEnabled()'), 'Endpoint is not explicitly local-mode gated.');
+profileExchangeAssert(str_contains($source, 'use_local_profile_session.php'), 'Endpoint does not select the isolated local profile session.');
 profileExchangeAssert(!str_contains($source, "HTTP_AUTHORIZATION"), 'Endpoint accepts reusable bearer authorization.');
 
 echo "Microsoft profile exchange tests passed.\n";

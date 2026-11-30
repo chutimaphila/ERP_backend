@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/../config/use_local_profile_session.php';
 require_once __DIR__ . '/../config/core.php';
 require_once __DIR__ . '/../config/erp_api.php';
 require_once __DIR__ . '/../objects/LocalMicrosoftProfileSession.php';
@@ -9,7 +10,7 @@ require_once __DIR__ . '/../objects/LocalMicrosoftProfileSession.php';
 header('Cache-Control: no-store, no-cache, must-revalidate');
 header('Pragma: no-cache');
 
-if (($_ENV['APP_ENV'] ?? '') !== 'local' || ($_ENV['ACCOUNT_PROFILE_LOCAL_M365_ENABLED'] ?? 'false') !== 'true') {
+if (!ErpApiConfig::isLocalMicrosoftProfileEnabled()) {
     sendResponse(404, 'error', 'Endpoint not available.');
 }
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {

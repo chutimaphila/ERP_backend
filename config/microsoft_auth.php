@@ -33,6 +33,10 @@ final class MicrosoftAuthConfig
     public static function fromEnvironment(?array $environment = null): self
     {
         $env = $environment ?? $_ENV;
+        $appEnvironment = $env['APP_ENV'] ?? 'production';
+        if (!is_string($appEnvironment) || !in_array($appEnvironment, ['local', 'production'], true)) {
+            throw new InvalidArgumentException('Invalid configuration: APP_ENV.');
+        }
         $tenant = self::requiredGuid($env, 'MICROSOFT_TENANT_ID');
         $client = self::requiredGuid($env, 'MICROSOFT_CLIENT_ID');
         $defaults = [
@@ -50,8 +54,11 @@ final class MicrosoftAuthConfig
         if ($numbers['MICROSOFT_JWKS_CACHE_TTL'] < $numbers['MICROSOFT_JWKS_REFRESH_INTERVAL']) {
             throw new InvalidArgumentException('Invalid configuration: MICROSOFT_JWKS_CACHE_TTL.');
         }
+        if ($appEnvironment === 'production' && !array_key_exists('MICROSOFT_JWKS_CACHE_DIR', $env)) {
+            throw new InvalidArgumentException('Missing required configuration: MICROSOFT_JWKS_CACHE_DIR.');
+        }
         $cache = array_key_exists('MICROSOFT_JWKS_CACHE_DIR', $env)
-            ? self::cachePath($env['MICROSOFT_JWKS_CACHE_DIR'], true)
+            ? self::cachePath($env['MICROSOFT_JWKS_CACHE_DIR'], true, true)
             : self::cachePath(null, false);
         return new self([
             'tenantId' => $tenant,
@@ -66,10 +73,11 @@ final class MicrosoftAuthConfig
         ]);
     }
 
-    private static function cachePath($value, bool $provided): string
+    private static function cachePath($value, bool $provided, bool $requireAbsolute = false): string
     {
         if (!$provided) {
-            $path = 'storage' . DIRECTORY_SEPARATOR . 'cache' . DIRECTORY_SEPARATOR . 'microsoft-jwks';
+            $path = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR)
+                . DIRECTORY_SEPARATOR . 'safeop-microsoft-jwks';
         } elseif (is_string($value)) {
             $path = $value;
         } else {
@@ -107,6 +115,9 @@ final class MicrosoftAuthConfig
                 throw new InvalidArgumentException('Invalid configuration: MICROSOFT_JWKS_CACHE_DIR.');
             }
             $segments = explode('/', $path);
+        }
+        if ($requireAbsolute && !$isAbsolute) {
+            throw new InvalidArgumentException('Invalid configuration: MICROSOFT_JWKS_CACHE_DIR.');
         }
         foreach ($segments as $segment) {
             if ($segment === '..') {
