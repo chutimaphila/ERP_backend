@@ -121,6 +121,61 @@ class Driver
         return $stmt->fetch();
     }
 
+    /** Return a file reference only when its dedicated endpoint requests it. */
+    public function getHealthCheckFileReferenceByCode(string $code): ?string
+    {
+        return $this->getFileReferenceByCode($code, 'HEALTHCHECKUP_NAME');
+    }
+
+    /** Return a file reference only when its dedicated endpoint requests it. */
+    public function getProfileImageFileReferenceByCode(string $code): ?string
+    {
+        return $this->getFileReferenceByCode($code, 'PROFILEIMAGE_NAME');
+    }
+
+    private function getFileReferenceByCode(string $code, string $field): ?string
+    {
+        $allowedFields = ['HEALTHCHECKUP_NAME', 'PROFILEIMAGE_NAME'];
+        if (!in_array($field, $allowedFields, true)) {
+            throw new InvalidArgumentException('Unsupported driver file reference.');
+        }
+
+        $code = trim($code);
+        if ($code === '' || strlen($code) > 64 || preg_match('/^[a-zA-Z0-9\-_]+$/', $code) !== 1) {
+            throw new InvalidArgumentException('Invalid driver identifier.');
+        }
+
+        $query = "
+            SELECT {$field}
+            FROM {$this->employeeTable}
+        " . $this->getBaseWhereClause() . "
+            AND TRIM(CODE) = :code
+            LIMIT 2
+        ";
+
+        $statement = $this->conn->prepare($query);
+        $statement->bindValue(':code', $code, PDO::PARAM_STR);
+        $statement->execute();
+        $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+
+        if (count($rows) > 1) {
+            throw new DriverFileReferenceAmbiguousException('Driver file reference is ambiguous.');
+        }
+        if ($rows === []) {
+            return null;
+        }
+
+        $reference = $rows[0][$field] ?? null;
+        if ($reference === null || (is_string($reference) && trim($reference) === '')) {
+            return null;
+        }
+        if (!is_string($reference)) {
+            throw new UnexpectedValueException('Driver file reference is invalid.');
+        }
+
+        return $reference;
+    }
+
     public function getAll(string $keyword = ''): array
     {
         $query = "
@@ -162,4 +217,8 @@ class Driver
 
         return (int) $stmt->fetchColumn();
     }
+}
+
+final class DriverFileReferenceAmbiguousException extends RuntimeException
+{
 }

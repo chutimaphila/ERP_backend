@@ -1,0 +1,47 @@
+<?php
+
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli-server' || !in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)) {
+    http_response_code(403);
+    exit;
+}
+
+$path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+if ($path === '/__synthetic/health') {
+    require_once __DIR__ . '/../../objects/DriverFileResponseSender.php';
+    require_once __DIR__ . '/synthetic_employee_files.php';
+    $client = new ErpFileClient(static function (string $url, array $options): array {
+        return [
+            'status' => 200,
+            'content_type' => 'application/pdf',
+            'body' => safeopSyntheticPdf(),
+        ];
+    });
+    DriverFileResponseSender::send($client->healthCheckDocument('synthetic-http-reference'));
+}
+
+if (is_string($path) && preg_match('#\A/__synthetic/profile/(jpeg|png|webp)\z#', $path, $matches) === 1) {
+    require_once __DIR__ . '/../../objects/DriverFileResponseSender.php';
+    require_once __DIR__ . '/synthetic_employee_files.php';
+    $mimeType = match ($matches[1]) {
+        'jpeg' => 'image/jpeg',
+        'png' => 'image/png',
+        'webp' => 'image/webp',
+    };
+    $client = new ErpFileClient(static function (string $url, array $options) use ($mimeType): array {
+        return ['status' => 200, 'content_type' => $mimeType, 'body' => safeopSyntheticImage($mimeType)];
+    });
+    DriverFileResponseSender::send($client->profileImage('synthetic-http-reference'));
+}
+
+$entrypoints = [
+    '/driver/health-check-document.php' => __DIR__ . '/../../driver/health-check-document.php',
+    '/driver/profile-image.php' => __DIR__ . '/../../driver/profile-image.php',
+];
+if (is_string($path) && isset($entrypoints[$path])) {
+    require $entrypoints[$path];
+}
+
+http_response_code(404);
+header('Cache-Control: no-store');

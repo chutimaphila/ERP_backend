@@ -1,0 +1,109 @@
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/../objects/ErpFileClient.php';
+require_once __DIR__ . '/fixtures/synthetic_employee_files.php';
+
+function erpFileAssert(bool $condition, string $message): void
+{
+    if (!$condition) {
+        throw new RuntimeException($message);
+    }
+}
+
+function erpFileFails(string $reason, callable $action, array $forbidden = []): void
+{
+    try {
+        $action();
+    } catch (ErpFileException $exception) {
+        erpFileAssert($exception->reason() === $reason, 'Unexpected safe file error reason.');
+        foreach ($forbidden as $secret) {
+            erpFileAssert(!str_contains($exception->getMessage(), $secret), 'Sensitive file data leaked in exception.');
+        }
+        return;
+    }
+    throw new RuntimeException('Expected ERP file error was not thrown.');
+}
+
+$pdf = safeopSyntheticPdf();
+$request = [];
+$healthClient = new ErpFileClient(static function (string $url, array $options) use (&$request, $pdf): array {
+    $request = ['url' => $url, 'options' => $options];
+    return ['status' => 200, 'content_type' => 'application/pdf', 'body' => $pdf];
+});
+$health = $healthClient->healthCheckDocument('A B/é+?');
+erpFileAssert($health->body() === $pdf && $health->contentType() === 'application/pdf', 'Valid synthetic PDF was not returned.');
+erpFileAssert($health->filename() === 'employee-health-check.pdf' && $health->disposition() === 'attachment', 'Health document response metadata was not generated safely.');
+erpFileAssert($request['url'] === 'https://kpattgroup.com/api/download/employee_healthcheckup?healthcheck_file=A%20B%2F%C3%A9%2B%3F', 'Health endpoint, fixed host, parameter, or RFC 3986 encoding changed.');
+erpFileAssert($request['options']['connect_timeout'] === 5 && $request['options']['timeout'] === 30 && $request['options']['max_response_bytes'] === 20 * 1024 * 1024, 'Health transport bounds changed.');
+erpFileAssert($request['options']['verify_peer'] === true && $request['options']['verify_host'] === 2 && $request['options']['follow_redirects'] === false, 'TLS/redirect controls are unsafe.');
+
+$images = [
+    ['image/jpeg', safeopSyntheticImage('image/jpeg'), 'employee-profile-image.jpg'],
+    ['image/png', safeopSyntheticImage('image/png'), 'employee-profile-image.png'],
+    ['image/webp', safeopSyntheticImage('image/webp'), 'employee-profile-image.webp'],
+];
+foreach ($images as [$mime, $bytes, $filename]) {
+    if (function_exists('getimagesizefromstring')) {
+        erpFileAssert(getimagesizefromstring($bytes) !== false, 'Synthetic image fixture is not decodable.');
+    }
+    $imageRequest = [];
+    $client = new ErpFileClient(static function (string $url, array $options) use (&$imageRequest, $mime, $bytes): array {
+        $imageRequest = ['url' => $url, 'options' => $options];
+        return ['status' => 200, 'content_type' => $mime, 'body' => $bytes];
+    });
+    $image = $client->profileImage('profile/+ ref');
+    erpFileAssert($image->contentType() === $mime && $image->filename() === $filename, 'Supported synthetic image was rejected or filename was unsafe.');
+    erpFileAssert($image->disposition() === 'inline', 'Profile image disposition changed.');
+    erpFileAssert($imageRequest['url'] === 'https://kpattgroup.com/api/download/employee_profile?profile=profile%2F%2B%20ref', 'Profile endpoint or query encoding changed.');
+    erpFileAssert($imageRequest['options']['timeout'] === 15 && $imageRequest['options']['max_response_bytes'] === 5 * 1024 * 1024, 'Profile image transfer limits changed.');
+}
+
+$reference = 'synthetic-secret-reference';
+erpFileFails('unsupported_content_type', static function () use ($reference): void {
+    (new ErpFileClient(static fn() => ['status' => 200, 'content_type' => 'image/svg+xml', 'body' => '<svg/>']))->profileImage($reference);
+}, [$reference, '<svg']);
+foreach ([
+    ['text/html', '<html>synthetic</html>'],
+    ['application/json', '{"error":"synthetic"}'],
+    ['application/x-msdownload', "MZ\x00synthetic"],
+] as [$mime, $body]) {
+    erpFileFails('unsupported_content_type', static function () use ($mime, $body): void {
+        (new ErpFileClient(static fn() => ['status' => 200, 'content_type' => $mime, 'body' => $body]))->profileImage('safe-ref');
+    }, [$body]);
+}
+erpFileFails('content_type_mismatch', static function (): void {
+    (new ErpFileClient(static fn() => ['status' => 200, 'content_type' => 'application/pdf', 'body' => '<html>']))->healthCheckDocument('safe-ref');
+}, ['<html>']);
+erpFileFails('content_type_mismatch', static function (): void {
+    (new ErpFileClient(static fn() => ['status' => 200, 'content_type' => 'image/png', 'body' => "\xFF\xD8\xFFjpeg"]))->profileImage('safe-ref');
+});
+erpFileFails('unsupported_content_type', static function (): void {
+    $activePdf = "%PDF-1.4\n1 0 obj << /OpenAction << /S /JavaScript >> >> endobj\n%%EOF";
+    (new ErpFileClient(static fn() => ['status' => 200, 'content_type' => 'application/pdf', 'body' => $activePdf]))->healthCheckDocument('safe-ref');
+}, ['/JavaScript', 'OpenAction']);
+erpFileFails('file_too_large', static function (): void {
+    $large = "%PDF-1.7\n" . str_repeat('x', 20 * 1024 * 1024);
+    (new ErpFileClient(static fn() => ['status' => 200, 'content_type' => 'application/pdf', 'body' => $large]))->healthCheckDocument('safe-ref');
+});
+erpFileFails('file_too_large', static function (): void {
+    $large = "\x89PNG\r\n\x1a\n" . str_repeat('x', 5 * 1024 * 1024);
+    (new ErpFileClient(static fn() => ['status' => 200, 'content_type' => 'image/png', 'body' => $large]))->profileImage('safe-ref');
+});
+erpFileFails('file_not_found', static function (): void {
+    (new ErpFileClient(static fn() => ['status' => 404, 'content_type' => 'text/plain', 'body' => 'private upstream body']))->profileImage('safe-ref');
+}, ['private upstream body']);
+foreach ([302, 403, 500] as $status) {
+    erpFileFails('upstream_http_error', static function () use ($status): void {
+        (new ErpFileClient(static fn() => ['status' => $status, 'content_type' => 'application/pdf', 'body' => 'private body']))->healthCheckDocument('safe-ref');
+    }, ['private body']);
+}
+erpFileFails('upstream_unavailable', static function (): void {
+    (new ErpFileClient(static function (): array { throw new RuntimeException('secret reference and response'); }))->healthCheckDocument('safe-ref');
+}, ['secret reference and response']);
+erpFileFails('invalid_reference', static function (): void {
+    (new ErpFileClient(static fn() => []))->profileImage("bad\nreference");
+});
+
+echo "ERP file client tests passed.\n";

@@ -1,0 +1,253 @@
+<?php
+
+declare(strict_types=1);
+
+/** Binary-only client for the two approved ERP employee file endpoints. */
+final class ErpFileClient
+{
+    private const UPSTREAM_ORIGIN = 'https://kpattgroup.com';
+    private const CONNECT_TIMEOUT_SECONDS = 5;
+
+    private $transport;
+
+    /** @param callable|null $transport Test seam: ($url, $options): array */
+    public function __construct(?callable $transport = null)
+    {
+        $this->transport = $transport;
+    }
+
+    public function healthCheckDocument(string $reference): ErpFileResponse
+    {
+        return $this->download(
+            $reference,
+            '/api/download/employee_healthcheckup',
+            'healthcheck_file',
+            ['application/pdf'],
+            20 * 1024 * 1024,
+            30,
+            'application/pdf',
+            'employee-health-check.pdf',
+            'attachment'
+        );
+    }
+
+    public function profileImage(string $reference): ErpFileResponse
+    {
+        return $this->download(
+            $reference,
+            '/api/download/employee_profile',
+            'profile',
+            ['image/jpeg', 'image/png', 'image/webp'],
+            5 * 1024 * 1024,
+            15,
+            null,
+            null,
+            'inline'
+        );
+    }
+
+    private function download(
+        string $reference,
+        string $path,
+        string $parameter,
+        array $allowedMimeTypes,
+        int $maximumBytes,
+        int $timeout,
+        ?string $fixedMimeType,
+        ?string $fixedFilename,
+        string $disposition
+    ): ErpFileResponse {
+        self::validateReference($reference);
+
+        $query = http_build_query([$parameter => $reference], '', '&', PHP_QUERY_RFC3986);
+        $url = self::UPSTREAM_ORIGIN . $path . '?' . $query;
+        $options = [
+            'accept' => implode(', ', $allowedMimeTypes),
+            'connect_timeout' => self::CONNECT_TIMEOUT_SECONDS,
+            'timeout' => $timeout,
+            'max_response_bytes' => $maximumBytes,
+            'verify_peer' => true,
+            'verify_host' => 2,
+            'follow_redirects' => false,
+        ];
+
+        try {
+            $result = $this->transport === null
+                ? $this->request($url, $options)
+                : ($this->transport)($url, $options);
+        } catch (ErpFileException $exception) {
+            throw $exception;
+        } catch (Throwable) {
+            throw new ErpFileException('upstream_unavailable');
+        }
+
+        if (
+            !is_array($result) ||
+            !is_int($result['status'] ?? null) ||
+            !is_string($result['content_type'] ?? null) ||
+            !is_string($result['body'] ?? null)
+        ) {
+            throw new ErpFileException('upstream_invalid_response');
+        }
+        if (strlen($result['body']) > $maximumBytes) {
+            throw new ErpFileException('file_too_large');
+        }
+        if ($result['status'] === 404) {
+            throw new ErpFileException('file_not_found');
+        }
+        if ($result['status'] < 200 || $result['status'] >= 300) {
+            throw new ErpFileException('upstream_http_error');
+        }
+
+        $mimeType = strtolower(trim(explode(';', $result['content_type'], 2)[0]));
+        if (!in_array($mimeType, $allowedMimeTypes, true)) {
+            throw new ErpFileException('unsupported_content_type');
+        }
+
+        $signatureMimeType = self::detectMimeType($result['body']);
+        if ($signatureMimeType === null || $signatureMimeType !== $mimeType) {
+            throw new ErpFileException('content_type_mismatch');
+        }
+        if (
+            $signatureMimeType === 'application/pdf' &&
+            preg_match('/\/(?:JS|JavaScript|Launch|OpenAction|AA|EmbeddedFile|EmbeddedFiles)\b/i', $result['body']) === 1
+        ) {
+            throw new ErpFileException('unsupported_content_type');
+        }
+
+        if ($fixedMimeType !== null && $signatureMimeType !== $fixedMimeType) {
+            throw new ErpFileException('unsupported_content_type');
+        }
+
+        $filename = $fixedFilename ?? match ($signatureMimeType) {
+            'image/jpeg' => 'employee-profile-image.jpg',
+            'image/png' => 'employee-profile-image.png',
+            'image/webp' => 'employee-profile-image.webp',
+            default => throw new ErpFileException('unsupported_content_type'),
+        };
+
+        return new ErpFileResponse($result['body'], $signatureMimeType, $filename, $disposition);
+    }
+
+    private static function validateReference(string $reference): void
+    {
+        if (
+            $reference === '' ||
+            trim($reference) === '' ||
+            !mb_check_encoding($reference, 'UTF-8') ||
+            mb_strlen($reference, 'UTF-8') > 100 ||
+            preg_match('/[\x00-\x1f\x7f]/', $reference) === 1
+        ) {
+            throw new ErpFileException('invalid_reference');
+        }
+    }
+
+    private static function detectMimeType(string $body): ?string
+    {
+        if (str_starts_with($body, "%PDF-")) {
+            return 'application/pdf';
+        }
+        if (str_starts_with($body, "\xFF\xD8\xFF")) {
+            return 'image/jpeg';
+        }
+        if (str_starts_with($body, "\x89PNG\r\n\x1a\n")) {
+            return 'image/png';
+        }
+        if (strlen($body) >= 12 && substr($body, 0, 4) === 'RIFF' && substr($body, 8, 4) === 'WEBP') {
+            return 'image/webp';
+        }
+
+        return null;
+    }
+
+    private function request(string $url, array $options): array
+    {
+        $curl = curl_init($url);
+        if ($curl === false) {
+            throw new ErpFileException('transport_initialization_failed');
+        }
+
+        $body = '';
+        $tooLarge = false;
+        try {
+            $configured = curl_setopt_array($curl, [
+                CURLOPT_HTTPGET => true,
+                CURLOPT_HTTPHEADER => ['Accept: ' . $options['accept']],
+                CURLOPT_CONNECTTIMEOUT => $options['connect_timeout'],
+                CURLOPT_TIMEOUT => $options['timeout'],
+                CURLOPT_SSL_VERIFYPEER => $options['verify_peer'],
+                CURLOPT_SSL_VERIFYHOST => $options['verify_host'],
+                CURLOPT_FOLLOWLOCATION => $options['follow_redirects'],
+                CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
+                CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
+                CURLOPT_RETURNTRANSFER => false,
+                CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use (&$body, &$tooLarge, $options): int {
+                    if (strlen($body) + strlen($chunk) > $options['max_response_bytes']) {
+                        $tooLarge = true;
+                        return 0;
+                    }
+                    $body .= $chunk;
+                    return strlen($chunk);
+                },
+            ]);
+            if (!$configured) {
+                throw new ErpFileException('transport_configuration_failed');
+            }
+
+            $executed = curl_exec($curl);
+            if ($tooLarge) {
+                throw new ErpFileException('file_too_large');
+            }
+            if ($executed === false) {
+                throw new ErpFileException('upstream_unavailable');
+            }
+
+            $status = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
+            $contentType = curl_getinfo($curl, CURLINFO_CONTENT_TYPE);
+            if (!is_string($contentType)) {
+                $contentType = '';
+            }
+
+            return ['status' => $status, 'content_type' => $contentType, 'body' => $body];
+        } finally {
+            curl_close($curl);
+        }
+    }
+}
+
+final class ErpFileResponse
+{
+    public function __construct(
+        private string $body,
+        private string $contentType,
+        private string $filename,
+        private string $disposition
+    ) {
+    }
+
+    public function body(): string { return $this->body; }
+    public function contentType(): string { return $this->contentType; }
+    public function filename(): string { return $this->filename; }
+    public function disposition(): string { return $this->disposition; }
+}
+
+/** Contains only a safe internal reason code; never includes a reference or upstream response body. */
+final class ErpFileException extends RuntimeException
+{
+    private const SAFE_REASONS = [
+        'invalid_reference', 'upstream_unavailable', 'upstream_invalid_response',
+        'file_too_large', 'file_not_found', 'upstream_http_error',
+        'unsupported_content_type', 'content_type_mismatch',
+        'transport_initialization_failed', 'transport_configuration_failed',
+    ];
+
+    public function __construct(private string $reason)
+    {
+        if (!in_array($reason, self::SAFE_REASONS, true)) {
+            $this->reason = 'upstream_unavailable';
+        }
+        parent::__construct($this->reason);
+    }
+
+    public function reason(): string { return $this->reason; }
+}
