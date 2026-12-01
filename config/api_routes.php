@@ -1,0 +1,41 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Exact public API path allowlist for the development router and deployment docs.
+ * The PHP implementation paths are fixed here and never derived from a request URL.
+ *
+ * @return array<string, array{file: string, method: string}>
+ */
+return [
+    '/api/account/profile' => ['file' => __DIR__ . '/../account/profile.php', 'method' => 'GET'],
+    '/api/account/logout' => ['file' => __DIR__ . '/../account/logout.php', 'method' => 'POST'],
+    '/api/auth/challenge' => ['file' => __DIR__ . '/../auth/challenge.php', 'method' => 'POST'],
+    '/api/auth/microsoft-profile-exchange' => ['file' => __DIR__ . '/../auth/microsoft-profile-exchange.php', 'method' => 'POST'],
+    '/api/driver/search' => ['file' => __DIR__ . '/../driver/search.php', 'method' => 'GET'],
+    '/api/driver/get' => ['file' => __DIR__ . '/../driver/get.php', 'method' => 'GET'],
+    '/api/driver/export' => ['file' => __DIR__ . '/../driver/export.php', 'method' => 'GET'],
+    '/api/driver/profile-image' => ['file' => __DIR__ . '/../driver/profile-image.php', 'method' => 'GET'],
+    '/api/driver/health-check-document' => ['file' => __DIR__ . '/../driver/health-check-document.php', 'method' => 'GET'],
+    '/api/driver-support/driver' => ['file' => __DIR__ . '/../driver-support/driver.php', 'method' => 'GET'],
+    '/api/driver-support/vehicle' => ['file' => __DIR__ . '/../driver-support/vehicle.php', 'method' => 'GET'],
+    '/api/driver-support/vehicles' => ['file' => __DIR__ . '/../driver-support/vehicles.php', 'method' => 'GET'],
+
+    // Existing paths remain available for callers during migration.
+    '/account/profile.php' => ['file' => __DIR__ . '/../account/profile.php', 'method' => 'GET'],
+    '/account/logout.php' => ['file' => __DIR__ . '/../account/logout.php', 'method' => 'POST'],
+    '/auth/challenge.php' => ['file' => __DIR__ . '/../auth/challenge.php', 'method' => 'POST'],
+    '/auth/microsoft-profile-exchange.php' => ['file' => __DIR__ . '/../auth/microsoft-profile-exchange.php', 'method' => 'POST'],
+    '/driver/search.php' => ['file' => __DIR__ . '/../driver/search.php', 'method' => 'GET'],
+    '/driver/get.php' => ['file' => __DIR__ . '/../driver/get.php', 'method' => 'GET'],
+    '/driver/export.php' => ['file' => __DIR__ . '/../driver/export.php', 'method' => 'GET'],
+    '/driver/profile-image.php' => ['file' => __DIR__ . '/../driver/profile-image.php', 'method' => 'GET'],
+    '/driver/health-check-document.php' => ['file' => __DIR__ . '/../driver/health-check-document.php', 'method' => 'GET'],
+    '/driver-support/driver.php' => ['file' => __DIR__ . '/../driver-support/driver.php', 'method' => 'GET'],
+    '/driver-support/vehicle.php' => ['file' => __DIR__ . '/../driver-support/vehicle.php', 'method' => 'GET'],
+    '/driver-support/vehicles.php' => ['file' => __DIR__ . '/../driver-support/vehicles.php', 'method' => 'GET'],
+
+    // Empty out-of-scope legacy placeholder; retain its current path while its consumers are unconfirmed.
+    '/download/incident_report.php' => ['file' => __DIR__ . '/../download/incident_report.php', 'method' => 'ANY'],
+];

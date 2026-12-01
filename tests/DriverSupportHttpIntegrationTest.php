@@ -61,33 +61,36 @@ $marker = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'safeop-ds-factory-' . bin2
 $key = str_repeat('a', 64);
 try {
     runDsServer('true', 'production', $marker, static function (string $base) use ($key, $marker): void {
-        [$status, $body, $headers] = dsHttpCall($base . '/driver-support/driver.php?EMPLOYEE_CODE=000123', ['X-API-Key: ' . $key]);
+        [$status, $body, $headers] = dsHttpCall($base . '/api/driver-support/driver?EMPLOYEE_CODE=000123', ['X-API-Key: ' . $key]);
         dsHttpAssert($status === 200, 'Valid production service credential failed over HTTP.');
         dsHttpAssert((json_decode($body, true)['data']['EMPLOYEE_CODE'] ?? null) === '000123', 'HTTP fixture lost leading zeros.');
         dsHttpAssert(in_array('Cache-Control: no-store', $headers, true), 'HTTP response omitted no-store.');
         dsHttpAssert(in_array('X-Test-Session-Status: 1', $headers, true), 'Driver Support started a PHP session.');
         dsHttpAssert(is_file($marker), 'Authorized request did not invoke repository factory.');
 
+        [$legacyStatus, $legacyBody] = dsHttpCall($base . '/driver-support/driver.php?EMPLOYEE_CODE=000123', ['X-API-Key: ' . $key]);
+        dsHttpAssert($legacyStatus === 200 && (json_decode($legacyBody, true)['data']['EMPLOYEE_CODE'] ?? null) === '000123', 'Legacy Driver Support route compatibility failed.');
+
         unlink($marker);
         foreach ([[], ['X-API-Key: ' . str_repeat('b',64)]] as $headersIn) {
-            [$code] = dsHttpCall($base . '/driver-support/driver.php?EMPLOYEE_CODE=000123', $headersIn);
+            [$code] = dsHttpCall($base . '/api/driver-support/driver?EMPLOYEE_CODE=000123', $headersIn);
             dsHttpAssert($code === 401, 'Missing or invalid key was not rejected.');
         }
         dsHttpAssert(!is_file($marker), 'Unauthorized request reached repository factory.');
-        [$caseInsensitiveCode] = dsHttpCall($base . '/driver-support/driver.php?EMPLOYEE_CODE=000123', ['x-api-key: ' . $key]);
+        [$caseInsensitiveCode] = dsHttpCall($base . '/api/driver-support/driver?EMPLOYEE_CODE=000123', ['x-api-key: ' . $key]);
         dsHttpAssert($caseInsensitiveCode === 200 && is_file($marker), 'Header name matching was not case-insensitive.');
         unlink($marker);
-        [$queryCode] = dsHttpCall($base . '/driver-support/driver.php?EMPLOYEE_CODE=000123&api_key=' . $key);
+        [$queryCode] = dsHttpCall($base . '/api/driver-support/driver?EMPLOYEE_CODE=000123&api_key=' . $key);
         dsHttpAssert($queryCode === 401, 'Query-only API key was accepted.');
         dsHttpAssert(!is_file($marker), 'Query credential request reached repository factory.');
-        [$duplicateCode] = dsHttpCall($base . '/driver-support/driver.php?EMPLOYEE_CODE=000123', ['X-API-Key: ' . $key, 'X-API-Key: ' . str_repeat('b',64)]);
+        [$duplicateCode] = dsHttpCall($base . '/api/driver-support/driver?EMPLOYEE_CODE=000123', ['X-API-Key: ' . $key, 'X-API-Key: ' . str_repeat('b',64)]);
         if ($duplicateCode !== 401) {
             echo "HTTP_DUPLICATE_HEADER_LIMITATION=PHP built-in SAPI merged or overwrote duplicate headers before application code.\n";
         }
     });
 
     runDsServer('false', 'production', $marker, static function (string $base) use ($key, $marker): void {
-        [$status] = dsHttpCall($base . '/driver-support/driver.php?EMPLOYEE_CODE=000123', ['X-API-Key: ' . $key]);
+        [$status] = dsHttpCall($base . '/api/driver-support/driver?EMPLOYEE_CODE=000123', ['X-API-Key: ' . $key]);
         dsHttpAssert($status === 503, 'Disabled production integration did not fail closed.');
         dsHttpAssert(!is_file($marker), 'Disabled production integration reached repository factory.');
     });

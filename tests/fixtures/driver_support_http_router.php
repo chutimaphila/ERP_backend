@@ -8,6 +8,15 @@ $_ENV = array_merge($_ENV, [
     'DRIVER_SUPPORT_API_KEY' => str_repeat('a', 64),
 ]);
 require_once __DIR__ . '/../../objects/DriverSupportEndpoint.php';
+$requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+$routes = require __DIR__ . '/../../config/api_routes.php';
+if (!is_string($requestPath) || !isset($routes[$requestPath]) || !in_array($requestPath, [
+    '/api/driver-support/driver',
+    '/driver-support/driver.php',
+], true)) {
+    http_response_code(404);
+    exit;
+}
 
 final class DriverSupportHttpFixtureRepository
 {

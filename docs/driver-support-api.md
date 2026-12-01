@@ -1,4 +1,6 @@
-﻿# Driver Support API
+Canonical URLs use /api/ without a .php suffix. Legacy .php paths remain supported during migration. See api-routing.md for the complete route map and production web-server requirements.
+
+# Driver Support API
 
 เอกสารนี้อธิบาย API แบบ read-only สำหรับเชื่อมต่อระบบ Driver Support กับ ERP backend ใช้ implementation ปัจจุบันเป็นแหล่งอ้างอิง API ทำงานผ่าน backend-to-backend เท่านั้น
 
@@ -8,14 +10,14 @@
 
 | Endpoint | วัตถุประสงค์ | รูปแบบ `data` |
 |---|---|---|
-| `GET /driver-support/driver.php` | อ่านข้อมูลพนักงานขับรถและชื่อลูกค้าที่จับคู่ได้ | Object |
-| `GET /driver-support/vehicle.php` | อ่านข้อมูลรถจากทะเบียน | Object |
-| `GET /driver-support/vehicles.php` | อ่านรถทั้งหมดที่กำหนดให้พนักงานขับรถ | Array |
+| `GET /api/driver-support/driver` | อ่านข้อมูลพนักงานขับรถและชื่อลูกค้าที่จับคู่ได้ | Object |
+| `GET /api/driver-support/vehicle` | อ่านข้อมูลรถจากทะเบียน | Object |
+| `GET /api/driver-support/vehicles` | อ่านรถทั้งหมดที่กำหนดให้พนักงานขับรถ | Array |
 
 Base URL สำหรับ local development บนเครื่องเดียวกัน: `http://127.0.0.1:8010`. ตัวอย่างเริ่ม PHP development server จาก repository root:
 
 ```sh
-php -d display_errors=0 -d log_errors=1 -S 127.0.0.1:8010 -t .
+php -d display_errors=0 -d log_errors=1 -S 127.0.0.1:8010 -t . router.php
 ```
 
 `127.0.0.1` รับการเชื่อมต่อจากเครื่องเดียวกันเท่านั้น จึงใช้ URL นี้จากคอมพิวเตอร์ของนักพัฒนาอีกคนไม่ได้
@@ -81,7 +83,7 @@ Driver Support ปิดโดยค่าเริ่มต้นและร�
 
 ## API 1 — Driver Information
 
-`GET /driver-support/driver.php?EMPLOYEE_CODE=<code>`
+`GET /api/driver-support/driver?EMPLOYEE_CODE=<code>`
 
 อ่านได้เฉพาะพนักงานที่มีอยู่ เป็นผู้ขับรถตามตำแหน่งที่ระบบกำหนด และยังไม่ลาออก (`RESIGN IS NULL`) หากไม่พบหรือไม่เข้าเกณฑ์จะตอบ `404` ด้วยข้อความเดียวกัน `Driver not found.`
 
@@ -125,7 +127,7 @@ Driver Support ปิดโดยค่าเริ่มต้นและร�
 
 ## API 2 — Vehicle Information
 
-`GET /driver-support/vehicle.php?LICENSE_PLATE=<plate>`
+`GET /api/driver-support/vehicle?LICENSE_PLATE=<plate>`
 
 ค้นหาด้วย `vehicles_data.VH_REGIS_PLATE` ไม่ใช่ `VH_CODE` ไม่มีการกรอง factory หรือสถานะรถ หากไม่พบทะเบียน ตอบ `404` พร้อม `Vehicle not found.` หากพบข้อมูลทะเบียนซ้ำ ระบบปฏิเสธผลลัพธ์และตอบข้อผิดพลาดทั่วไป `500` เพื่อไม่เลือก record โดยพลการ
 
@@ -165,7 +167,7 @@ Driver Support ปิดโดยค่าเริ่มต้นและร�
 
 ## API 3 — Assigned Vehicles
 
-`GET /driver-support/vehicles.php?EMPLOYEE_CODE=<code>`
+`GET /api/driver-support/vehicles?EMPLOYEE_CODE=<code>`
 
 ใช้ eligibility เดียวกับ API 1 ก่อนค้นรถจาก `vehicles_data.DRIVER_CODE` หากพนักงานไม่พบ/ไม่ใช่ผู้ขับ/ลาออก จะตอบ `404 Driver not found.` ผู้ขับที่ผ่าน eligibility แต่ไม่มีรถจะได้ `200` และ `data: []` รถหนึ่งคันจะได้ array หนึ่งรายการ และหลายคันจะได้หลายรายการ เรียงตาม `VH_CODE` แล้ว `VH_REGIS_PLATE` จากน้อยไปมาก
 
@@ -248,21 +250,21 @@ Driver Support ปิดโดยค่าเริ่มต้นและร�
 ใช้ placeholder แล้วแทนค่าจาก secret store ใน backend environment; อย่าวาง key จริงลง shell history หรือแชร์ command ที่มี key:
 
 ```sh
-curl --get 'http://127.0.0.1:8010/driver-support/driver.php' \
+curl --get 'http://127.0.0.1:8010/api/driver-support/driver' \
   --data-urlencode 'EMPLOYEE_CODE=<authenticated-driver-code>' \
   --header 'X-API-Key: <secret-from-backend-environment>' \
   --header 'Accept: application/json'
 ```
 
 ```sh
-curl --get 'http://127.0.0.1:8010/driver-support/vehicle.php' \
+curl --get 'http://127.0.0.1:8010/api/driver-support/vehicle' \
   --data-urlencode 'LICENSE_PLATE=<plate>' \
   --header 'X-API-Key: <secret-from-backend-environment>' \
   --header 'Accept: application/json'
 ```
 
 ```sh
-curl --get 'http://127.0.0.1:8010/driver-support/vehicles.php' \
+curl --get 'http://127.0.0.1:8010/api/driver-support/vehicles' \
   --data-urlencode 'EMPLOYEE_CODE=<authenticated-driver-code>' \
   --header 'X-API-Key: <secret-from-backend-environment>' \
   --header 'Accept: application/json'

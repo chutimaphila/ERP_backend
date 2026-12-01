@@ -31,7 +31,7 @@ Backend ตรวจ `m365_oid` เพิ่มเมื่อค่าในแ
 ### 1. ขอ nonce challenge
 
 ```http
-POST /auth/challenge.php
+POST /api/auth/challenge
 Origin: http://localhost:3000
 Cookie: SAFEOP_SESSION=<browser-session>
 ```
@@ -60,7 +60,7 @@ Frontend ต้องเริ่ม Microsoft sign-in ด้วย nonce จา
 ### 3. แลก ID token หนึ่งครั้ง
 
 ```http
-POST /auth/microsoft-profile-exchange.php
+POST /api/auth/microsoft-profile-exchange
 Origin: http://localhost:3000
 Content-Type: application/json
 Cookie: SAFEOP_SESSION=<browser-session>
@@ -89,7 +89,7 @@ Profile session มีเฉพาะ email, oid, tenant และเวลา�
 ## อ่าน profile หลัง refresh
 
 ```http
-GET /account/profile.php
+GET /api/account/profile
 Cookie: SAFEOP_SESSION=<profile-session>
 ```
 
@@ -104,7 +104,7 @@ Cookie: SAFEOP_SESSION=<profile-session>
 ## Logout
 
 ```http
-POST /account/logout.php
+POST /api/account/logout
 Origin: http://localhost:3000
 Content-Type: application/json
 Cookie: SAFEOP_SESSION=<browser-session>
@@ -165,7 +165,7 @@ Response จริง (ไม่มี `data`):
 | 500 | Profile lookup/internal failure | `Unable to retrieve account profile.` |
 | 500 | Logout invalidation ล้มเหลว | `Unable to log out of account profile.` |
 
-สำหรับ `POST /account/logout.php`, logout ซ้ำ/ไม่มี profile session ตอบ 200 success ตาม contract ด้านบน
+สำหรับ `POST /api/account/logout`, logout ซ้ำ/ไม่มี profile session ตอบ 200 success ตาม contract ด้านบน
 
 ข้อผิดพลาดก่อน endpoint ทำงาน เช่น PHP session bootstrap ล้มเหลว อาจเกิดก่อน `sendResponse()` และอยู่นอก error envelope ของ endpoint
 

@@ -118,6 +118,18 @@ driverFileRunServer('production', 'false', static function (string $base): void 
     driverFileHttpAssert($methodStatus === 405, 'Non-GET request was not rejected.');
 });
 
+driverFileRunServer('production', 'false', static function (string $base): void {
+    foreach ([
+        '/api/driver/health-check-document?code=synthetic-code&__synthetic=1',
+        '/driver/health-check-document.php?code=synthetic-code&__synthetic=1',
+    ] as $path) {
+        [$status, $body, $headers] = driverFileHttpCall($base . $path);
+        driverFileHttpAssert($status === 200 && str_starts_with($body, '%PDF-1.4'), 'Synthetic binary route response failed for ' . $path . '.');
+        driverFileHttpAssert(in_array('Content-Type: application/pdf', $headers, true), 'Synthetic route omitted PDF content type.');
+        driverFileHttpAssert(in_array('Cache-Control: private, no-store', $headers, true), 'Synthetic route omitted private no-store.');
+    }
+});
+
 driverFileRunServer('production', 'true', static function (string $base): void {
     [$status] = driverFileHttpCall($base . '/driver/health-check-document.php?code=synthetic-code');
     driverFileHttpAssert($status === 503, 'Production file endpoint opened before auth integration.');

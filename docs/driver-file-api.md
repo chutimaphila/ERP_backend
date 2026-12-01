@@ -18,8 +18,8 @@ SAFE-OP builds these fixed requests using RFC 3986 query encoding. Frontend inpu
 ## SAFE-OP endpoints
 
 ```http
-GET /driver/health-check-document.php?code={CODE}
-GET /driver/profile-image.php?code={CODE}
+GET /api/driver/health-check-document?code={CODE}
+GET /api/driver/profile-image?code={CODE}
 ```
 
 `CODE` is the existing driver identifier. The endpoint checks the active driver scope, then selects only the requested reference column with a prepared statement. Duplicate eligible `CODE` rows are rejected; the endpoint never chooses the first reference arbitrarily.

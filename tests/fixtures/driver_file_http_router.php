@@ -8,6 +8,21 @@ if (PHP_SAPI !== 'cli-server' || !in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.
 }
 
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
+$routes = require __DIR__ . '/../../config/api_routes.php';
+if (is_string($path) && str_contains($_SERVER['QUERY_STRING'] ?? '', '__synthetic=1') && isset($routes[$path]) && in_array($path, [
+    '/api/driver/health-check-document',
+    '/driver/health-check-document.php',
+], true)) {
+    // Test-only substitution for the real upstream call; production router never loads this fixture.
+    require_once __DIR__ . '/../../objects/DriverFileResponseSender.php';
+    require_once __DIR__ . '/synthetic_employee_files.php';
+    $client = new ErpFileClient(static fn(string $url, array $options): array => [
+        'status' => 200,
+        'content_type' => 'application/pdf',
+        'body' => safeopSyntheticPdf(),
+    ]);
+    DriverFileResponseSender::send($client->healthCheckDocument('synthetic-http-reference'));
+}
 if ($path === '/__synthetic/health') {
     require_once __DIR__ . '/../../objects/DriverFileResponseSender.php';
     require_once __DIR__ . '/synthetic_employee_files.php';
