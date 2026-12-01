@@ -322,13 +322,14 @@ $productionPolicy = require __DIR__ . '/../config/authorization.php';
 rolePolicyAssert($productionPolicy === [
     'AdminIT' => [Permission::DRIVER_READ],
     'Safety' => [Permission::DRIVER_READ],
+    'Admin' => [Permission::DRIVER_READ],
 ], 'Production Driver Information policy does not match the confirmed exact roles.');
 $productionPolicyObject = RoleAuthorizationPolicy::fromArray($productionPolicy);
-foreach (['AdminIT', 'Safety'] as $role) {
+foreach (['AdminIT', 'Safety', 'Admin'] as $role) {
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::DRIVER_READ), 'Confirmed role did not receive driver.read.');
     rolePolicyAssert($productionPolicyObject->permissionsForRole($role) === [Permission::DRIVER_READ], 'Unexpected effective permission was exposed.');
 }
-foreach (['Admin', 'AdminHR', 'Operation', 'Account', 'Marketing', 'Maintenance', 'Managing Director', 'Safety ', 'safety', 'Unknown Role', ''] as $role) {
+foreach (['AdminHR', 'Operation', 'Account', 'Marketing', 'Maintenance', 'Managing Director', 'Safety ', 'safety', 'Unknown Role', ''] as $role) {
     rolePolicyAssert(!$productionPolicyObject->allows($role, Permission::DRIVER_READ), 'Noncanonical or unapproved role obtained driver.read.');
     rolePolicyAssert($productionPolicyObject->permissionsForRole($role) === [], 'Unauthorized role received effective permissions.');
 }

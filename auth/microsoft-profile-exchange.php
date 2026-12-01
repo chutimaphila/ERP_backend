@@ -10,6 +10,7 @@ require_once __DIR__ . '/../objects/AuthSession.php';
 require_once __DIR__ . '/../objects/AccountProfileLookup.php';
 require_once __DIR__ . '/../objects/LocalMicrosoftProfileSession.php';
 require_once __DIR__ . '/../objects/MicrosoftProfileExchange.php';
+require_once __DIR__ . '/../objects/RoleAuthorizationPolicy.php';
 
 header('Cache-Control: no-store, no-cache, must-revalidate');
 header('Pragma: no-cache');
@@ -66,6 +67,7 @@ if (!is_array($payload) || array_is_list($payload) || !is_string($payload['id_to
 
 try {
     $validator = MicrosoftAuthConfig::fromEnvironment()->createTokenValidator();
+    $rolePolicy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/authorization.php');
     $exchange = new MicrosoftProfileExchange(
         static fn(string $token): VerifiedMicrosoftIdentity => $validator->validate($token),
         static fn(string $nonce): bool => AuthSession::consumePreAuthNonce($nonce),
@@ -76,6 +78,7 @@ try {
         }
     );
     $profile = $exchange->exchange($payload['id_token']);
+    $profile['permissions'] = $rolePolicy->permissionsForRole($profile['role'] ?? null);
     sendResponse(200, 'success', 'Account profile retrieved successfully.', $profile);
 } catch (MicrosoftProfileAuthenticationException) {
     sendResponse(401, 'error', 'Microsoft authentication failed.');

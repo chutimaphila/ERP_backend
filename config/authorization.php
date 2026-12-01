@@ -6,4 +6,5 @@ declare(strict_types=1);
 return [
     'AdminIT' => [Permission::DRIVER_READ],
     'Safety' => [Permission::DRIVER_READ],
+    'Admin' => [Permission::DRIVER_READ],
 ];
