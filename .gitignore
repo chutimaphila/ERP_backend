@@ -1,8 +1,15 @@
+# Environment secrets
 .env
 .env.*
+
+# Environment templates
 !.env.example
+!.env.production.example
+
+# Composer dependencies
 /vendor/
 
+# Runtime logs
 /storage/logs/*
 !/storage/logs/.gitkeep
 
