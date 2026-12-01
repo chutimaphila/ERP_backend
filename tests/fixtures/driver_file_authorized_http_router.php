@@ -7,6 +7,25 @@ if (PHP_SAPI !== 'cli-server' || !in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.
     exit;
 }
 
+// Pin every application configuration source before bootstrap loads any developer .env file.
+$syntheticEnvironment = [
+    'APP_ENV' => 'local',
+    'FRONTEND_URL' => 'http://localhost:3000',
+    'ERP_API_BASE_URL' => 'https://kpattgroup.com',
+    'DRIVER_FILE_INTEGRATION_ENABLED' => 'true',
+    'ACCOUNT_PROFILE_LOCAL_M365_ENABLED' => 'true',
+    'SESSION_NAME' => 'SAFEOP_ERP_TEST',
+    'AUTH_LOCAL_PROFILE_SESSION_NAME' => 'SAFEOP_PROFILE_SESSION',
+    'AUTH_COOKIE_SECURE' => 'false',
+    'DRIVER_FILE_LOCAL_M365_TENANT_ID' => '11111111-1111-4111-8111-111111111111',
+    'DRIVER_FILE_LOCAL_M365_OBJECT_ID' => '22222222-2222-4222-8222-222222222222',
+];
+foreach ($syntheticEnvironment as $name => $value) {
+    $_ENV[$name] = $value;
+    $_SERVER[$name] = $value;
+    putenv($name . '=' . $value);
+}
+
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 if ($path === '/__test/session') {
     require_once __DIR__ . '/../../config/use_local_profile_session.php';

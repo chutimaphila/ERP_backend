@@ -7,6 +7,7 @@ require_once __DIR__ . '/../config/erp_database.php';
 require_once __DIR__ . '/../objects/Driver.php';
 require_once __DIR__ . '/../objects/DriverFieldPolicy.php';
 require_once __DIR__ . '/../objects/DriverRelatedData.php';
+require_once __DIR__ . '/../objects/DriverApiErrorLogger.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     sendResponse(405, 'error', 'Method not allowed.');
@@ -74,6 +75,6 @@ try {
     ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
     exit;
 } catch (Throwable $e) {
-    error_log('[Driver Search API Error] ' . $e->getMessage());
+    DriverApiErrorLogger::logFailure('search', $e);
     sendResponse(500, 'error', 'Unable to retrieve driver information.');
 }

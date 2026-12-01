@@ -40,12 +40,20 @@ $sessionPath = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'safeop-auth-file-' . 
 if (!mkdir($sessionPath, 0700)) throw new RuntimeException('Could not create isolated test session directory.');
 $marker = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'safeop-file-marker-' . bin2hex(random_bytes(8));
 $socket = stream_socket_server('tcp://127.0.0.1:0', $errno, $error);
-if ($socket === false) throw new RuntimeException('Could not reserve a loopback port.');
+if ($socket === false) {
+    rmdir($sessionPath);
+    throw new RuntimeException('Could not reserve a loopback port.');
+}
 $address = stream_socket_get_name($socket, false);
 fclose($socket);
 $port = (int) substr(strrchr((string) $address, ':'), 1);
 $command = [PHP_BINARY, '-d', 'session.save_path=' . $sessionPath, '-S', '127.0.0.1:' . $port, '-t', dirname(__DIR__), __DIR__ . '/fixtures/driver_file_authorized_http_router.php'];
-$environment = array_merge(getenv() ?: [], [
+$environment = [];
+foreach (['PATH', 'SystemRoot', 'SystemDrive', 'WINDIR', 'TEMP', 'TMP', 'ComSpec'] as $name) {
+    $value = getenv($name);
+    if ($value !== false) $environment[$name] = $value;
+}
+$environment = array_merge($environment, [
     'APP_ENV' => 'local',
     'FRONTEND_URL' => 'http://localhost:3000',
     'ERP_API_BASE_URL' => 'https://kpattgroup.com',
@@ -60,7 +68,10 @@ $environment = array_merge(getenv() ?: [], [
 ]);
 $pipes = [];
 $process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, dirname(__DIR__), $environment);
-if (!is_resource($process)) throw new RuntimeException('Could not start loopback PHP server.');
+if (!is_resource($process)) {
+    rmdir($sessionPath);
+    throw new RuntimeException('Could not start loopback PHP server.');
+}
 fclose($pipes[0]);
 stream_set_blocking($pipes[2], false);
 $base = 'http://127.0.0.1:' . $port;

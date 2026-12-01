@@ -15,6 +15,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     exit;
 }
 
+require_once __DIR__ . '/../objects/DriverApiErrorLogger.php';
+
 // JSON Error Response
 function jsonError(int $statusCode, string $message): void
 {
@@ -166,9 +168,7 @@ try {
     exit;
 } catch (Throwable $e) {
 
-    error_log(
-        '[Driver Export API Error] ' . $e->getMessage()
-    );
+    DriverApiErrorLogger::logFailure('export', $e);
 
     if (!headers_sent()) {
         jsonError(
