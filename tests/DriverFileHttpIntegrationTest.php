@@ -27,7 +27,7 @@ function driverFileHttpCall(string $url, string $method = 'GET'): array
     return [$status, $body, $http_response_header ?? []];
 }
 
-function driverFileRunServer(string $environment, string $enabled, callable $assertions): void
+function driverFileRunServer(string $environment, string $enabled, callable $assertions, array $extraEnvironment = []): void
 {
     $socket = stream_socket_server('tcp://127.0.0.1:0', $errno, $error);
     if ($socket === false) {
@@ -55,7 +55,7 @@ function driverFileRunServer(string $environment, string $enabled, callable $ass
         'FRONTEND_URL' => $environment === 'local' ? 'http://localhost:3000' : 'https://frontend.example.test',
         'ERP_API_BASE_URL' => 'https://kpattgroup.com',
         'DRIVER_FILE_INTEGRATION_ENABLED' => $enabled,
-    ]);
+    ], $extraEnvironment);
     $pipes = [];
     $process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, dirname(__DIR__), $environmentValues);
     if (!is_resource($process)) {
@@ -134,6 +134,23 @@ driverFileRunServer('production', 'true', static function (string $base): void {
     [$status] = driverFileHttpCall($base . '/driver/health-check-document.php?code=synthetic-code');
     driverFileHttpAssert($status === 503, 'Production file endpoint opened before auth integration.');
 });
+
+driverFileRunServer('production', 'true', static function (string $base): void {
+    foreach ([
+        '/api/driver/profile-image?code=synthetic-code',
+        '/driver/health-check-document.php?code=synthetic-code',
+    ] as $path) {
+        [$status, $body] = driverFileHttpCall($base . $path);
+        driverFileHttpAssert($status === 401, 'Enabled Production file route did not authenticate before lookup (' . $path . ', HTTP ' . $status . ', ' . $body . ').');
+        driverFileHttpAssert(!str_contains($body, 'synthetic-code') && !str_contains($body, 'healthcheck_file'), 'Unauthenticated Production route exposed a file reference.');
+    }
+}, [
+    'STANDALONE_ERP_AUTH_ENABLED' => 'true',
+    'MICROSOFT_TENANT_ID' => '11111111-1111-4111-8111-111111111111',
+    'MICROSOFT_CLIENT_ID' => '22222222-2222-4222-8222-222222222222',
+    'MICROSOFT_JWKS_CACHE_DIR' => sys_get_temp_dir(),
+    'AUTH_COOKIE_SECURE' => 'true',
+]);
 
 driverFileRunServer('local', 'true', static function (string $base): void {
     [$status, $body] = driverFileHttpCall($base . '/driver/health-check-document.php?code=synthetic-code');

@@ -32,7 +32,7 @@ $productionEnabled = DriverFileConfig::fromEnvironment(
     ['APP_ENV' => 'production', 'DRIVER_FILE_INTEGRATION_ENABLED' => 'true'],
     []
 );
-driverFileConfigAssert($productionEnabled->status() === 'unavailable' && !$productionEnabled->isEnabledLocally(), 'Production enablement did not fail closed.');
+driverFileConfigAssert($productionEnabled->status() === 'enabled_production' && $productionEnabled->isEnabledInProduction() && !$productionEnabled->isEnabledLocally(), 'Explicit Production enablement was not recognized independently of authorization.');
 
 foreach ([
     ['APP_ENV' => 'staging', 'DRIVER_FILE_INTEGRATION_ENABLED' => 'true'],
@@ -48,7 +48,10 @@ $conflict = DriverFileConfig::fromEnvironment(
 driverFileConfigAssert($conflict->status() === 'unavailable', 'Conflicting environment sources were accepted.');
 
 $currentPolicy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/authorization.php');
-foreach (['Safety', 'AdminIT', 'Other'] as $role) {
+foreach (['Safety', 'AdminIT'] as $role) {
+    driverFileConfigAssert($currentPolicy->allows($role, Permission::DRIVER_READ), 'Confirmed Driver Information role was not configured.');
+}
+foreach (['Admin', 'AdminHR', 'Operation', 'Account', 'Marketing', 'Managing Director', 'Other'] as $role) {
     driverFileConfigAssert(!$currentPolicy->allows($role, Permission::DRIVER_READ), 'An unapproved role received driver file permission.');
 }
 

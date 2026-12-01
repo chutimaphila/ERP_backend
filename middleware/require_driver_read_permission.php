@@ -2,39 +2,95 @@
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/require_session.php';
+require_once __DIR__ . '/../config/erp_api.php';
 require_once __DIR__ . '/../objects/Permission.php';
 require_once __DIR__ . '/../objects/RoleAuthorizationPolicy.php';
 
-/** Use the existing ERP session and deny-by-default role policy for file reads. */
+/** Require one current, trusted ERP principal with the shared Driver Information permission. */
 function requireDriverReadPermission(): array
 {
-    $user = requireAuthenticatedSession();
+    header('Cache-Control: private, no-store');
+
+    try {
+        $environment = ErpApiConfig::getAppEnvironment();
+    } catch (Throwable) {
+        driverAuthorizationError(503, 'DRIVER_ACCESS_UNAVAILABLE', 'Driver Information is unavailable.');
+    }
+
+    // Existing local Driver Information development workflow is loopback-only.
+    // It does not create or claim an authenticated ERP identity.
+    if ($environment === 'local') {
+        if (!in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)) {
+            driverAuthorizationError(403, 'LOCAL_ACCESS_ONLY', 'Driver Information is unavailable.');
+        }
+        return [];
+    }
+
+    if ($environment !== 'production') {
+        driverAuthorizationError(503, 'DRIVER_ACCESS_UNAVAILABLE', 'Driver Information is unavailable.');
+    }
+
+    try {
+        require_once __DIR__ . '/../config/standalone_auth.php';
+        StandaloneAuthConfig::assertAvailable();
+        require_once __DIR__ . '/../objects/AuthSession.php';
+        if (AuthSession::authenticationType() !== 'standalone') {
+            driverAuthorizationError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
+        }
+
+        require_once __DIR__ . '/../config/microsoft_auth.php';
+        require_once __DIR__ . '/../config/erp_database.php';
+        require_once __DIR__ . '/../objects/AccountProfileLookup.php';
+        require_once __DIR__ . '/../objects/StandalonePrincipalResolver.php';
+
+        $microsoftConfig = MicrosoftAuthConfig::fromEnvironment();
+        $resolver = StandalonePrincipalResolver::forCurrentSession(
+            new AccountProfileLookup(Database::connect('kpattgroup_user')),
+            $microsoftConfig->tenantId(),
+            new DenyAllErpAccountEligibilityPolicy()
+        );
+        $principal = $resolver->resolve();
+    } catch (StandaloneAuthenticationRequired) {
+        driverAuthorizationError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
+    } catch (StandaloneIdentityRejected | StandaloneAccountIneligible) {
+        driverAuthorizationError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
+    } catch (AccountProfileLookupException) {
+        error_log('[Driver Authorization] ERP identity refresh failed.');
+        driverAuthorizationError(503, 'DRIVER_ACCESS_UNAVAILABLE', 'Driver Information is unavailable.');
+    } catch (Throwable) {
+        error_log('[Driver Authorization] Authorization dependencies are unavailable.');
+        driverAuthorizationError(503, 'DRIVER_ACCESS_UNAVAILABLE', 'Driver Information is unavailable.');
+    }
 
     try {
         $rolePolicy = RoleAuthorizationPolicy::fromArray(
             require __DIR__ . '/../config/authorization.php'
         );
     } catch (Throwable) {
-        error_log('[Driver File Authorization] Policy configuration unavailable.');
-        header('Cache-Control: private, no-store');
-        if (function_exists('sendResponse')) {
-            sendResponse(503, 'error', 'Driver file access is unavailable.');
-        }
-        http_response_code(503);
-        echo json_encode(['status' => 'error', 'message' => 'Driver file access is unavailable.']);
-        exit;
+        error_log('[Driver Authorization] Policy configuration is invalid.');
+        driverAuthorizationError(503, 'DRIVER_ACCESS_UNAVAILABLE', 'Driver Information is unavailable.');
     }
 
-    if (!$rolePolicy->allows($user['role'] ?? null, Permission::DRIVER_READ)) {
-        header('Cache-Control: private, no-store');
-        if (function_exists('sendResponse')) {
-            sendResponse(403, 'error', 'Permission denied.');
-        }
-        http_response_code(403);
-        echo json_encode(['status' => 'error', 'message' => 'Permission denied.']);
-        exit;
+    if (!$rolePolicy->allows($principal->role(), Permission::DRIVER_READ)) {
+        driverAuthorizationError(403, 'PERMISSION_DENIED', 'Permission denied.');
     }
 
-    return $user;
+    return $principal->sessionUser();
+}
+
+function driverAuthorizationError(int $status, string $code, string $message): never
+{
+    header('Cache-Control: private, no-store');
+    if (function_exists('sendResponse')) {
+        sendResponse($status, 'error', $message, ['code' => $code]);
+    }
+
+    http_response_code($status);
+    header('Content-Type: application/json; charset=UTF-8');
+    echo json_encode([
+        'status' => 'error',
+        'message' => $message,
+        'data' => ['code' => $code],
+    ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
 }

@@ -124,13 +124,17 @@ Cookie: SAFEOP_PROFILE_SESSION=<browser-session>
 
 ## Cookie, CORS และอายุ session
 
-- `config/core.php` อนุญาต CORS เฉพาะ Origin ที่ตรงกับ `FRONTEND_URL`, เปิด credentials และรองรับ methods `GET, POST, OPTIONS` กับ headers `Content-Type, Authorization, X-Requested-With` คำขอ preflight ตอบ 204
+- `config/core.php` อนุญาต CORS เฉพาะ Origin ที่ตรงกับ `FRONTEND_URL`, เปิด credentials และรองรับ methods `GET, POST, OPTIONS` กับ headers `Content-Type, Authorization, X-Requested-With` และ `AUTH_CSRF_HEADER` คำขอ preflight ตอบ 204
 - ใช้ PHP session cookie ไม่ใช่ LocalStorage: HttpOnly, path จาก `AUTH_COOKIE_PATH` (default `/`), domain จาก `AUTH_COOKIE_DOMAIN` (default ว่าง), SameSite จาก `AUTH_COOKIE_SAMESITE` (default `Lax`), Secure เมื่อ HTTPS/`AUTH_COOKIE_SECURE=true`/SameSite=None
 - ให้ frontend และ backend ใช้ hostname และ scheme เดียวกัน (เช่นทั้งคู่ใช้ `localhost` และ `http`) แม้ port ต่างกันได้ เพื่อให้ browser ส่ง session cookie กับ credentialed request ภายใต้ SameSite=Lax
 - Local Profile ใช้ `AUTH_LOCAL_PROFILE_SESSION_NAME` ค่าเริ่มต้น `SAFEOP_PROFILE_SESSION` แยกจาก session ERP (`SESSION_NAME` หรือ `AUTH_SESSION_NAME`); เป็น browser-session cookie (`lifetime=0`)
 - Challenge default 300 วินาที; profile session idle default 1800 วินาที และ absolute default 3600 วินาที (`AUTH_SESSION_IDLE_TIMEOUT`, `AUTH_SESSION_ABSOLUTE_TIMEOUT`)
 - PHP session ID หมุนเมื่อสร้าง challenge และเมื่อสร้าง profile sessionสำเร็จ; logout หมุน ID หากต้องรักษา session data อื่นไว้ หรือทำลาย session เมื่อไม่มี data อื่น
-- Local profile session ไม่ทำให้ `AuthSession::authenticatedUser()` สำเร็จ จึงไม่ใช่สิทธิ์ ERP; มีเพียง File API สองรายการที่ใช้ policy allowlist แยกตาม [คู่มือ File API](driver-file-api.md) ส่วน Search/Get/Export ยังขาด Production authorization
+- Local profile session ไม่ทำให้ `AuthSession::authenticatedUser()` สำเร็จ จึงไม่ใช่ Production ERP session; Local File API สองรายการยังใช้ allowlist แยกตาม [คู่มือ File API](driver-file-api.md)
+
+Production `GET /api/account/profile` จะคืน `permissions` ที่ Backend คำนวณจาก role ปัจจุบัน: `AdminIT` และ `Safety` ได้ `driver.read`; role อื่นได้ list ว่าง ค่า permissions ใช้แสดง menu/route affordance เท่านั้นและไม่แทน server-side authorization ส่วน Local response contract เดิมไม่เพิ่ม field นี้
+
+Production Search, Detail, Export, Employee Profile Image และ Health Check PDF ใช้ middleware เดียวกัน: ยืนยัน standalone session, revalidate ERP mapping/eligibility/role แล้วจึงตรวจ `driver.read` ก่อนแตะข้อมูลคนขับหรือ file reference ส่วน Local Search/Detail/Export คง development bypass เฉพาะ `APP_ENV=local` และ loopback; Local file access ยังคงใช้ identity allowlist แยก
 
 ## Error contract จริง
 
@@ -177,3 +181,20 @@ Cookie: SAFEOP_PROFILE_SESSION=<browser-session>
 - ห้ามบันทึก request body ของ exchange endpoint ใน reverse proxy/application logs เพราะมี ID token สำหรับ exchange ครั้งเดียว
 - PHP SAPI ที่ให้บริการ endpoints ต้องมี `session.save_path` ที่เขียนได้และจำกัดสิทธิ์; ในการตรวจ HTTP ภายในงานนี้ต้องกำหนด path ไปยัง temp directory เพราะ path ปริยายของ Laragon ใน sandbox เขียนไม่ได้
 - Automated tests ใช้ข้อมูลจำลอง ส่วนการเข้าสู่ระบบจริงผ่าน Browser ใน Local ได้รับการยืนยันจากผู้ทดสอบแล้ว แต่ยังไม่ได้ยืนยันสิทธิ์ SELECT บน Production
+
+## Standalone ERP Authentication API (Production, disabled by default)
+
+`STANDALONE_ERP_AUTH_ENABLED` defaults to `false`. When enabled, the backend requires `APP_ENV=production`, an explicit HTTPS `FRONTEND_URL`, valid `MICROSOFT_TENANT_ID` and `MICROSOFT_CLIENT_ID`, an absolute `MICROSOFT_JWKS_CACHE_DIR`, and Secure session cookies. Production credentials are supplied by the deployment environment; Local App Registration settings remain unchanged.
+
+| Request | Contract |
+|---|---|
+| `POST /api/auth/challenge` | Cookie session + exact configured Origin; returns a one-time nonce and expiry. |
+| `POST /api/auth/microsoft-login` | Cookie session + exact Origin + JSON `{ "id_token": "..." }`; validates Microsoft token, consumes nonce, resolves ERP mapping by tenant/object ID and creates a standalone application session. |
+| `GET /api/account/profile` | Restores only a standalone application session, rechecks the ERP identity mapping and returns `id`, `fullname`, `role`, `posit`, `csrfToken`, and Backend-calculated `permissions`. |
+| `POST /api/account/logout` | Requires standalone session, exact Origin, JSON Content-Type, and the configured CSRF header; invalidates the application session and expires its cookie. |
+
+After an IT-approved eligibility policy is implemented, login returns `{ "user": { "id", "fullname", "role", "posit" }, "csrfToken" }` inside the standard `data` envelope. Under the current deny-all policy, login returns the generic `401 Authentication failed.` response for every identity. It does not return Microsoft or ERP access tokens, email claims, or session identifiers. Existing Local profile exchange, profile and logout contracts remain available only behind their Local flag.
+
+The Production login currently uses `DenyAllErpAccountEligibilityPolicy`. This is deliberate: the verified `users` schema has no account-status field, and the company has not approved an eligibility rule. Setting the feature flag alone cannot authorize a user. A future approved policy must be implemented against an authoritative source and checked again on session restoration and protected requests before activation.
+
+Application logout invalidates the ERP application cookie only; it does not sign the user out of Microsoft Entra or clear an upstream ERP session. Microsoft logout is a separate frontend MSAL action. ERP role/profile fields are refreshed from the current identity mapping on profile restoration and before each protected Driver Information request. A deleted or ambiguous mapping invalidates the session.

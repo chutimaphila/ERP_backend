@@ -47,14 +47,14 @@ DRIVER_FILE_LOCAL_M365_OBJECT_ID=<IT-approved test account object GUID>
 | HTTP | `data.code` | ความหมาย |
 |---|---|---|
 | 400 | `INVALID_REQUEST` | Query parameter หรือ CODE ไม่ถูกต้อง/กำกวม |
-| 401 | `AUTHENTICATION_REQUIRED` | ไม่มี Local Profile Session ที่ถูกต้องและยังไม่หมดอายุ |
-| 403 | `LOCAL_ACCESS_ONLY` / `PERMISSION_DENIED` | ไม่ใช่ loopback หรือ identity ไม่ตรง allowlist |
+| 401 | `AUTHENTICATION_REQUIRED` | ไม่มี Local Profile Session ที่ถูกต้อง หรือ Production standalone session/eligibility ไม่ผ่าน |
+| 403 | `LOCAL_ACCESS_ONLY` / `PERMISSION_DENIED` | ไม่ใช่ loopback, Local identity ไม่ตรง allowlist หรือ Production role ไม่มี `driver.read` |
 | 404 | `FILE_NOT_FOUND` | ไม่พบคนขับ/reference/ไฟล์ต้นทาง |
 | 405 | `METHOD_NOT_ALLOWED` | ไม่ใช่ GET; มี `Allow: GET` |
 | 409 | `DRIVER_REFERENCE_AMBIGUOUS` | พบ CODE ที่เข้าเกณฑ์มากกว่าหนึ่งแถว |
 | 500 | `FILE_UNAVAILABLE` | Internal/reference/database failure; message `Requested file is unavailable.` |
 | 502 | `FILE_UNAVAILABLE` | Upstream error, MIME/signature ไม่ตรง, format ไม่รองรับ หรือ transfer ล้มเหลว |
-| 503 | `FILE_INTEGRATION_UNAVAILABLE` / `FILE_ACCESS_UNAVAILABLE` | Integration ปิดหรือ config ไม่พร้อม รวมถึง Production |
+| 503 | `FILE_INTEGRATION_UNAVAILABLE` / `FILE_ACCESS_UNAVAILABLE` | Integration ปิด หรือ Production authentication/config/database dependency ไม่พร้อม |
 
 ```json
 {"status":"error","message":"<safe message>","data":{"code":"<stable error code>"}}
@@ -74,8 +74,10 @@ Error ใช้ `Cache-Control: private, no-store` ไม่ส่ง body, head
 
 ## Production — งานที่ IT ต้องดำเนินการ
 
-`DRIVER_FILE_INTEGRATION_ENABLED` มีค่าเริ่มต้น false และ Production ยังตอบ HTTP 503 แม้ตั้ง true (สำหรับคำขอที่ถูกต้อง จะปฏิเสธก่อน access middleware) การเปิด flag อย่างเดียวไม่ทำให้ใช้งานได้
+`DRIVER_FILE_INTEGRATION_ENABLED` มีค่าเริ่มต้น false สำหรับทั้ง Local และ Production เมื่อตั้ง true ใน Production จะผ่าน feature gate แล้วต้องผ่าน standalone ERP session, การ refresh identity/eligibility/role และ `driver.read` ก่อนอ่าน reference หรือเรียก upstream; config authentication ไม่พร้อมตอบ 503, ไม่มี/หมดอายุ session ตอบ 401, และ role ไม่ได้รับอนุญาตตอบ 403
 
-IT ต้องเชื่อม trusted ERP authentication และบังคับ server-side authorization ตาม role `Safety` / `AdminIT` ที่อนุมัติ ไม่ใช้ email exception หรือ Microsoft Object ID override สำหรับ Production; การกำหนด AdminIT เป็นหน้าที่ ERP ส่วนกลาง
+สิทธิ์ `driver.read` ตรงกับ role `AdminIT` และ `Safety` เท่านั้น โดยใช้ exact role name; `Admin` และ role อื่นถูกปฏิเสธ การ login เองยังไม่จำกัด role
+
+Production standalone eligibility ขณะนี้ยัง `DenyAll`; การเปิด feature flag ไม่ทำให้ผู้ใช้ผ่าน authorization ก่อน IT จะอนุมัตินโยบาย eligibility ที่อ้างอิงแหล่งข้อมูลที่เชื่อถือได้ ตัว `ErpFileClient` เดิมคง transport/endpoint/TLS behavior เดิมไว้และไม่เพิ่ม upstream credential; ต้องยืนยันกับ IT ว่า ERP file endpoints ได้รับการป้องกันตาม deployment model หรือระบุ contract ที่อนุมัติก่อนเปิด Production
 
 ก่อนเปิดใช้งานต้องตรวจ upstream method/status/MIME/ขนาด/rate limits, การป้องกันการเข้าถึง reference โดยไม่ได้รับอนุญาต, PDF production controls, privacy/audit/retention ของเอกสารสุขภาพ รวมถึง HTTPS, network restrictions, secret management, rate limiting และ log review ห้ามเปิด tests/ ผ่าน HTTP

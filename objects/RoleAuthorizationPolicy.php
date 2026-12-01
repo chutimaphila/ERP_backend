@@ -61,6 +61,16 @@ final class RoleAuthorizationPolicy
         return in_array($permission, $this->permissionsByRole[$role] ?? [], true);
     }
 
+    /** @return list<string> Effective permissions for a role, or an empty list when unknown. */
+    public function permissionsForRole(mixed $role): array
+    {
+        if (!self::isValidRole($role)) {
+            return [];
+        }
+
+        return array_values($this->permissionsByRole[$role] ?? []);
+    }
+
     private static function isValidRole(mixed $role): bool
     {
         if (!is_string($role) || $role === '' || preg_match('//u', $role) !== 1) {

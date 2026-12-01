@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../config/bootstrap.php';
+require_once __DIR__ . '/../config/standalone_auth.php';
 require_once __DIR__ . '/../config/use_local_profile_session.php';
 require_once __DIR__ . '/../config/core.php';
 
@@ -13,6 +14,17 @@ header('Expires: 0');
 
 require_once __DIR__ . '/../objects/AuthSession.php';
 require_once __DIR__ . '/../objects/LocalMicrosoftProfileSession.php';
+
+if (ErpApiConfig::getAppEnvironment() === 'production') {
+    try {
+        StandaloneAuthConfig::assertAvailable();
+    } catch (LogicException) {
+        sendResponse(404, 'error', 'Endpoint not available.');
+    } catch (Throwable) {
+        error_log('[Authentication Challenge API] Configuration validation failed.');
+        sendResponse(503, 'error', 'Authentication service is unavailable.');
+    }
+}
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Allow: POST');
@@ -76,7 +88,9 @@ if ($requestOrigin === null || $frontendOrigin === null || $requestOrigin !== $f
 }
 
 try {
-    LocalMicrosoftProfileSession::clearForNewSignIn();
+    if (ErpApiConfig::isLocalMicrosoftProfileEnabled()) {
+        LocalMicrosoftProfileSession::clearForNewSignIn();
+    }
     $nonce = AuthSession::createPreAuthNonce();
 } catch (LogicException $exception) {
     sendResponse(409, 'error', 'An authenticated session already exists.');

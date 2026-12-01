@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/bootstrap.php';
 
-/** Local-only switch for document proxy endpoints; production remains unavailable. */
+/** Feature gate for Local and Production employee document proxy endpoints. */
 final class DriverFileConfig
 {
     private function __construct(private string $status)
@@ -63,8 +63,7 @@ final class DriverFileConfig
             return new self('disabled');
         }
 
-        // Production access remains disabled until trusted ERP authentication and authorization are integrated.
-        return new self($environmentName === 'local' ? 'enabled_local' : 'unavailable');
+        return new self($environmentName === 'local' ? 'enabled_local' : 'enabled_production');
     }
 
     public function status(): string
@@ -75,5 +74,10 @@ final class DriverFileConfig
     public function isEnabledLocally(): bool
     {
         return $this->status === 'enabled_local';
+    }
+
+    public function isEnabledInProduction(): bool
+    {
+        return $this->status === 'enabled_production';
     }
 }

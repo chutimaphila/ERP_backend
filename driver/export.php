@@ -15,6 +15,10 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     exit;
 }
 
+require_once __DIR__ . '/../config/core.php';
+require_once __DIR__ . '/../middleware/require_driver_read_permission.php';
+requireDriverReadPermission();
+
 require_once __DIR__ . '/../objects/DriverApiErrorLogger.php';
 
 // JSON Error Response

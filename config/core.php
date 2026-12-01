@@ -34,7 +34,7 @@ header(
 );
 
 header(
-    'Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With'
+    'Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With, ' . AuthConfig::csrfHeaderName()
 );
 
 // Handle Preflight Request

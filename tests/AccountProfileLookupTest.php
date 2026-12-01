@@ -55,6 +55,20 @@ function identityForProfile(?string $email = '  User@Example.Test  ', string $oi
     return new VerifiedMicrosoftIdentity($claims);
 }
 
+function productionIdentityForLookup(
+    string $tenant = '11111111-2222-4333-8444-555555555555',
+    string $oid = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+    ?string $email = 'first@example.test'
+): VerifiedMicrosoftIdentity {
+    $claims = [
+        'iss' => 'https://issuer.invalid/tenant/v2.0', 'aud' => 'synthetic-client',
+        'tid' => $tenant, 'oid' => $oid,
+        'preferred_username' => 'unrelated-alias@example.test',
+    ];
+    if ($email !== null) $claims['email'] = $email;
+    return new VerifiedMicrosoftIdentity($claims);
+}
+
 $db = new AccountProfileFixturePdo([[
     'fullname' => 'Example User', 'role' => 'AdminHR', 'posit' => 'Staff', 'm365_oid' => 'object-1',
     'password' => 'must-not-be-exposed',
@@ -65,6 +79,78 @@ accountProfileAssert($db->query === 'SELECT fullname, role, posit, m365_oid FROM
 accountProfileAssert($db->lastStatement?->bindings === [':email' => ['user@example.test', PDO::PARAM_STR]], 'Normalized email was not bound as a string.');
 accountProfileAssert($db->lastStatement?->executed === true, 'Prepared profile statement was not executed.');
 accountProfileAssert(!array_key_exists('password', $profile) && count($profile) === 3, 'Unapproved profile fields were exposed.');
+
+$productionDb = new AccountProfileFixturePdo([[
+    'ID' => '42', 'fullname' => 'Synthetic User', 'role' => 'Operation', 'posit' => 'Staff',
+]]);
+$principal = (new AccountProfileLookup($productionDb))->findForVerifiedProductionIdentity(
+    productionIdentityForLookup(),
+    '11111111-2222-4333-8444-555555555555'
+);
+accountProfileAssert($principal->userId() === '42' && $principal->role() === 'Operation', 'A valid non-driver ERP user did not resolve.');
+accountProfileAssert($principal->objectId() === 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', 'Verified object ID was not retained in the principal.');
+accountProfileAssert(
+    $productionDb->query === 'SELECT ID, fullname, role, posit FROM users WHERE LOWER(TRIM(m365_oid)) = :oid LIMIT 2',
+    'Production lookup must use an explicit m365_oid-only query.'
+);
+accountProfileAssert(
+    $productionDb->lastStatement?->bindings === [':oid' => ['aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', PDO::PARAM_STR]],
+    'Production lookup did not bind the normalized object ID.'
+);
+accountProfileAssert(
+    !str_contains(strtolower($productionDb->query), 'email') &&
+    !str_contains(strtolower($productionDb->query), 'password'),
+    'Production lookup queried email or password.'
+);
+
+$changedEmailDb = new AccountProfileFixturePdo([[
+    'ID' => 42, 'fullname' => 'Synthetic User', 'role' => 'Safety', 'posit' => 'Staff',
+]]);
+$changedEmailPrincipal = (new AccountProfileLookup($changedEmailDb))->findForVerifiedProductionIdentity(
+    productionIdentityForLookup(email: 'changed@example.test'),
+    '11111111-2222-4333-8444-555555555555'
+);
+accountProfileAssert($changedEmailPrincipal->userId() === '42', 'Email change affected object-ID based mapping.');
+
+$wrongTenantDb = new AccountProfileFixturePdo([[
+    'ID' => 42, 'fullname' => null, 'role' => 'Safety', 'posit' => 'Staff',
+]]);
+try {
+    (new AccountProfileLookup($wrongTenantDb))->findForVerifiedProductionIdentity(
+        productionIdentityForLookup(tenant: '99999999-2222-4333-8444-555555555555'),
+        '11111111-2222-4333-8444-555555555555'
+    );
+    throw new RuntimeException('Incorrect tenant was accepted.');
+} catch (AccountProfileIdentityMismatchException) {
+    accountProfileAssert($wrongTenantDb->lastStatement === null, 'Database was queried for an identity from the wrong tenant.');
+}
+
+try {
+    (new AccountProfileLookup(new AccountProfileFixturePdo()))->findForVerifiedProductionIdentity(
+        productionIdentityForLookup(oid: ''),
+        '11111111-2222-4333-8444-555555555555'
+    );
+    throw new RuntimeException('Missing object ID was accepted.');
+} catch (InvalidArgumentException) {
+}
+
+foreach ([
+    [[], AccountProfileNotFoundException::class],
+    [[
+        ['ID' => 1, 'fullname' => null, 'role' => 'Safety', 'posit' => 'Staff'],
+        ['ID' => 2, 'fullname' => null, 'role' => 'AdminIT', 'posit' => 'Staff'],
+    ], AccountProfileAmbiguousException::class],
+] as [$rows, $expectedException]) {
+    try {
+        (new AccountProfileLookup(new AccountProfileFixturePdo($rows)))->findForVerifiedProductionIdentity(
+            productionIdentityForLookup(),
+            '11111111-2222-4333-8444-555555555555'
+        );
+        throw new RuntimeException('Expected Production identity mapping rejection did not occur.');
+    } catch (Throwable $exception) {
+        if (!$exception instanceof $expectedException) throw $exception;
+    }
+}
 
 $missingEmailDb = new AccountProfileFixturePdo([]);
 try {

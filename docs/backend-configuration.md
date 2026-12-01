@@ -37,7 +37,7 @@
 | `ACCOUNT_PROFILE_LOCAL_M365_ENABLED` | เปิด Local Microsoft Profile | ไม่บังคับ; false | false | ต้อง false |
 | `DRIVER_SUPPORT_ENABLED` | เปิด Driver Support | ไม่บังคับ; false | false | ปิดจนได้รับอนุมัติ |
 | `DRIVER_SUPPORT_API_KEY` | Service API key | บังคับเมื่อเปิด Driver Support | 64 ตัวอักษร hex พิมพ์เล็ก | เก็บใน secret manager ไม่ commit/log |
-| `DRIVER_FILE_INTEGRATION_ENABLED` | เปิด File API ใน Local | ไม่บังคับ; false | false จนอนุมัติบัญชีทดสอบ | ต้อง false; Production ยังใช้ไม่ได้แม้ true |
+| `DRIVER_FILE_INTEGRATION_ENABLED` | เปิด Employee File API | ไม่บังคับ; false | false จนอนุมัติบัญชีทดสอบ | false จนอนุมัติ auth, eligibility และ upstream access |
 | `DRIVER_FILE_LOCAL_M365_TENANT_ID` | Tenant GUID ที่อนุญาตอ่านไฟล์ | เมื่อทดสอบไฟล์ที่อนุมัติ | GUID ที่ IT อนุมัติ | ไม่ตั้งใน Production |
 | `DRIVER_FILE_LOCAL_M365_OBJECT_ID` | Object GUID ของบัญชีทดสอบ | เมื่อทดสอบไฟล์ที่อนุมัติ | GUID ที่ IT อนุมัติ | ไม่ตั้งใน Production |
 
@@ -45,10 +45,13 @@
 
 - `ACCOUNT_PROFILE_LOCAL_M365_ENABLED` เปิดได้ด้วยค่า `true` ตรงตัวเท่านั้น ส่วน `DRIVER_SUPPORT_ENABLED` รองรับ true แบบไม่สนตัวพิมพ์หลัง trim; ค่าที่หายหรือผิดรูปแบบไม่อนุญาตให้เปิดบริการ
 - Driver Support รองรับ local/production เมื่อเปิดและตั้ง key ถูกต้องเท่านั้น ค่าใน `$_ENV`, `$_SERVER` และ `getenv()` ต้องไม่ขัดแย้งกัน
-- File API ต้องใช้ `APP_ENV=local`, เปิด Local Profile และ File Integration, เรียกจาก loopback, มี profile session ที่ยังไม่หมดอายุ และ tenant/object ID ตรง allowlist ที่ IT อนุมัติ ดู [File API](driver-file-api.md) สิทธิ์นี้ไม่ใช่ ERP session และไม่ให้สิทธิ์ API อื่น
-- Production File API ตอบ 503 แม้ตั้ง flag เป็น true จนกว่าจะมีการพัฒนาและอนุมัติ trusted ERP authorization
-- `config/authorization.php` ยังว่าง ส่วนที่เรียก RoleAuthorizationPolicy จึง deny by default แต่ Search/Get/Export ยังไม่ได้เรียก middleware ดังกล่าว ต้องให้ IT บังคับสิทธิ์ก่อนเปิดใช้งาน
+- Local File API ต้องใช้ `APP_ENV=local`, เปิด Local Profile และ File Integration, เรียกจาก loopback, มี profile session ที่ยังไม่หมดอายุ และ tenant/object ID ตรง allowlist ที่ IT อนุมัติ ดู [File API](driver-file-api.md) สิทธิ์นี้ไม่ใช่ ERP session และไม่ให้สิทธิ์ API อื่น
+- `config/authorization.php` ให้ `driver.read` เฉพาะ `AdminIT` และ `Safety`; Search/Get/Export กับ Production File APIs เรียก server-side middleware ซึ่ง refresh mapping, eligibility และ role ก่อนเข้าถึงข้อมูล
 - `.env` จริง, vendor, cache และ logs ไม่ควรอยู่ใน Git; ใช้ `.env.example` และ `.env.production.example` เป็นแม่แบบเท่านั้น
 - แยก Microsoft app registration และ ERP API origin ตาม environment; จำกัดสิทธิ์ directory ของ JWKS และ PHP session นอก webroot
 - ชื่อฐานข้อมูล ตาราง SQL และขอบเขตคนขับเป็น business rules ไม่ใช่ environment variables
-- Production domain, CORS, ERP identity/session contract และ role mapping ยังรอ IT ยืนยัน
+- Production domain, CORS, account eligibility, role provisioning in ERP, session topology และ upstream file-access security ยังรอ IT ยืนยัน
+
+### Standalone ERP Authentication
+
+`STANDALONE_ERP_AUTH_ENABLED=false` is present in both environment templates. Leave it disabled until IT confirms the Production origin, session/cookie topology, read-only database access, and an authoritative account eligibility policy. Enabling requires Production-only mode, explicit frontend origin, valid Microsoft tenant/client configuration, restricted absolute JWKS cache location, and Secure cookies. The current Production eligibility implementation denies all users until that policy is approved and implemented. `DRIVER_FILE_INTEGRATION_ENABLED` must be enabled separately after IT confirms the upstream file access model.

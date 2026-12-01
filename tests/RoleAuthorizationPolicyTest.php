@@ -319,11 +319,22 @@ rolePolicyAssert(!$syntheticSafetyPolicy->allows(123, Permission::DRIVER_SEARCH)
 
 $repositoryEntriesBeforeConfig = scandir(dirname(__DIR__));
 $productionPolicy = require __DIR__ . '/../config/authorization.php';
-rolePolicyAssert($productionPolicy === [], 'Production policy must remain empty pending IT approval.');
+rolePolicyAssert($productionPolicy === [
+    'AdminIT' => [Permission::DRIVER_READ],
+    'Safety' => [Permission::DRIVER_READ],
+], 'Production Driver Information policy does not match the confirmed exact roles.');
 $productionPolicyObject = RoleAuthorizationPolicy::fromArray($productionPolicy);
-foreach (['Safety', 'SyntheticSafety', 'Admin', 'Managing Director'] as $role) {
-    foreach ($knownPermissions as $permission) {
-        rolePolicyAssert(!$productionPolicyObject->allows($role, $permission), 'Empty production configuration granted access.');
+foreach (['AdminIT', 'Safety'] as $role) {
+    rolePolicyAssert($productionPolicyObject->allows($role, Permission::DRIVER_READ), 'Confirmed role did not receive driver.read.');
+    rolePolicyAssert($productionPolicyObject->permissionsForRole($role) === [Permission::DRIVER_READ], 'Unexpected effective permission was exposed.');
+}
+foreach (['Admin', 'AdminHR', 'Operation', 'Account', 'Marketing', 'Maintenance', 'Managing Director', 'Safety ', 'safety', 'Unknown Role', ''] as $role) {
+    rolePolicyAssert(!$productionPolicyObject->allows($role, Permission::DRIVER_READ), 'Noncanonical or unapproved role obtained driver.read.');
+    rolePolicyAssert($productionPolicyObject->permissionsForRole($role) === [], 'Unauthorized role received effective permissions.');
+}
+foreach (['AdminIT', 'Safety'] as $role) {
+    foreach ([Permission::SAFEOP_LOGIN, Permission::DRIVER_SEARCH, Permission::DRIVER_EXPORT] as $permission) {
+        rolePolicyAssert(!$productionPolicyObject->allows($role, $permission), 'driver.read implicitly granted an unrelated permission.');
     }
 }
 rolePolicyAssert($repositoryEntriesBeforeConfig === scandir(dirname(__DIR__)), 'Production configuration created a runtime file.');

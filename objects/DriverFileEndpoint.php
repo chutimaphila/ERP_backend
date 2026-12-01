@@ -35,11 +35,12 @@ final class DriverFileEndpoint
             DriverFileHttpError::send(400, 'INVALID_REQUEST', 'Invalid driver code or request parameters.');
         }
 
-        if (!$configuration->isEnabledLocally()) {
+        if (!$configuration->isEnabledLocally() && !$configuration->isEnabledInProduction()) {
             DriverFileHttpError::send(503, 'FILE_INTEGRATION_UNAVAILABLE', 'Driver file access is unavailable.');
         }
 
-        if (!self::isLoopbackAddress(is_string($_SERVER['REMOTE_ADDR'] ?? null) ? $_SERVER['REMOTE_ADDR'] : '')) {
+        if ($configuration->isEnabledLocally() &&
+            !self::isLoopbackAddress(is_string($_SERVER['REMOTE_ADDR'] ?? null) ? $_SERVER['REMOTE_ADDR'] : '')) {
             DriverFileHttpError::send(403, 'LOCAL_ACCESS_ONLY', 'Driver file access is unavailable.');
         }
 

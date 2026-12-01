@@ -6,14 +6,27 @@ require_once __DIR__ . '/../config/use_local_profile_session.php';
 require_once __DIR__ . '/../config/core.php';
 require_once __DIR__ . '/../config/erp_database.php';
 require_once __DIR__ . '/../config/microsoft_auth.php';
+require_once __DIR__ . '/../config/standalone_auth.php';
+require_once __DIR__ . '/../objects/AuthSession.php';
 require_once __DIR__ . '/../objects/AccountProfileLookup.php';
+require_once __DIR__ . '/../objects/StandalonePrincipalResolver.php';
+require_once __DIR__ . '/../objects/Permission.php';
+require_once __DIR__ . '/../objects/RoleAuthorizationPolicy.php';
 require_once __DIR__ . '/../objects/LocalMicrosoftProfileSession.php';
 
 header('Cache-Control: no-store, no-cache, must-revalidate');
 header('Pragma: no-cache');
 
-if (!ErpApiConfig::isLocalMicrosoftProfileEnabled()) {
-    sendResponse(404, 'error', 'Endpoint not available.');
+$localProfileMode = ErpApiConfig::isLocalMicrosoftProfileEnabled();
+if (!$localProfileMode) {
+    try {
+        StandaloneAuthConfig::assertAvailable();
+    } catch (LogicException) {
+        sendResponse(404, 'error', 'Endpoint not available.');
+    } catch (Throwable) {
+        error_log('[Account Profile API] Standalone configuration is unavailable.');
+        sendResponse(503, 'error', 'Authentication service is unavailable.');
+    }
 }
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     header('Allow: GET');
@@ -21,6 +34,27 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 }
 
 try {
+    if (!$localProfileMode) {
+        if (AuthSession::authenticationType() !== 'standalone') {
+            sendResponse(401, 'error', 'Authentication required.');
+        }
+        $microsoftConfig = MicrosoftAuthConfig::fromEnvironment();
+        $resolver = StandalonePrincipalResolver::forCurrentSession(
+            new AccountProfileLookup(Database::connect('kpattgroup_user')),
+            $microsoftConfig->tenantId(),
+            new DenyAllErpAccountEligibilityPolicy()
+        );
+        $principal = $resolver->resolve();
+        $rolePolicy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/authorization.php');
+        sendResponse(200, 'success', 'Account profile retrieved successfully.', [
+            'id' => $principal->userId(),
+            'fullname' => $principal->displayName(),
+            'role' => $principal->role(),
+            'posit' => $principal->posit(),
+            'csrfToken' => AuthSession::csrfToken(),
+            'permissions' => $rolePolicy->permissionsForRole($principal->role()),
+        ]);
+    }
     $identity = LocalMicrosoftProfileSession::identity();
     if ($identity === null) {
         sendResponse(401, 'error', 'Authentication required.');
@@ -33,10 +67,24 @@ try {
         ->findForTrustedIdentity($identity['email'], $identity['oid']);
     sendResponse(200, 'success', 'Account profile retrieved successfully.', $profile);
 } catch (AccountProfileNotFoundException) {
+    if (!$localProfileMode) {
+        AuthSession::destroy();
+        sendResponse(401, 'error', 'Authentication required.');
+    }
     sendResponse(404, 'error', 'Account profile not found.');
+} catch (StandaloneAuthenticationRequired | StandaloneIdentityRejected | StandaloneAccountIneligible) {
+    sendResponse(401, 'error', 'Authentication required.');
 } catch (AccountProfileAmbiguousException) {
+    if (!$localProfileMode) {
+        AuthSession::destroy();
+        sendResponse(401, 'error', 'Authentication required.');
+    }
     sendResponse(409, 'error', 'Account profile mapping is ambiguous.');
 } catch (AccountProfileIdentityMismatchException) {
+    if (!$localProfileMode) {
+        AuthSession::destroy();
+        sendResponse(401, 'error', 'Authentication required.');
+    }
     sendResponse(403, 'error', 'Account profile identity does not match.');
 } catch (AccountProfileLookupException) {
     sendResponse(500, 'error', 'Unable to retrieve account profile.');

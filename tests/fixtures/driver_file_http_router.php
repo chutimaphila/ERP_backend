@@ -7,6 +7,19 @@ if (PHP_SAPI !== 'cli-server' || !in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.
     exit;
 }
 
+// Keep synthetic child-process settings consistent across Dotenv and process sources.
+foreach ([
+    'APP_ENV', 'DRIVER_FILE_INTEGRATION_ENABLED', 'FRONTEND_URL', 'ERP_API_BASE_URL',
+    'STANDALONE_ERP_AUTH_ENABLED', 'MICROSOFT_TENANT_ID', 'MICROSOFT_CLIENT_ID',
+    'MICROSOFT_JWKS_CACHE_DIR', 'AUTH_COOKIE_SECURE',
+] as $name) {
+    $value = getenv($name);
+    if ($value !== false) {
+        $_ENV[$name] = $value;
+        $_SERVER[$name] = $value;
+    }
+}
+
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 $routes = require __DIR__ . '/../../config/api_routes.php';
 if (is_string($path) && str_contains($_SERVER['QUERY_STRING'] ?? '', '__synthetic=1') && isset($routes[$path]) && in_array($path, [
@@ -51,6 +64,8 @@ if (is_string($path) && preg_match('#\A/__synthetic/profile/(jpeg|png|webp)\z#',
 }
 
 $entrypoints = [
+    '/api/driver/health-check-document' => __DIR__ . '/../../driver/health-check-document.php',
+    '/api/driver/profile-image' => __DIR__ . '/../../driver/profile-image.php',
     '/driver/health-check-document.php' => __DIR__ . '/../../driver/health-check-document.php',
     '/driver/profile-image.php' => __DIR__ . '/../../driver/profile-image.php',
 ];

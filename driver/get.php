@@ -3,6 +3,9 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../config/core.php';
+require_once __DIR__ . '/../middleware/require_driver_read_permission.php';
+requireDriverReadPermission();
+
 require_once __DIR__ . '/../config/erp_database.php';
 require_once __DIR__ . '/../objects/Driver.php';
 require_once __DIR__ . '/../objects/DriverFieldPolicy.php';

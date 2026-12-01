@@ -2,5 +2,8 @@
 
 declare(strict_types=1);
 
-// Add role mappings only after IT approves the ERP role contract and permissions.
-return [];
+// Exact role names confirmed for the Driver Information capability.
+return [
+    'AdminIT' => [Permission::DRIVER_READ],
+    'Safety' => [Permission::DRIVER_READ],
+];

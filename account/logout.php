@@ -5,13 +5,25 @@ declare(strict_types=1);
 require_once __DIR__ . '/../config/use_local_profile_session.php';
 require_once __DIR__ . '/../config/core.php';
 require_once __DIR__ . '/../config/erp_api.php';
+require_once __DIR__ . '/../config/standalone_auth.php';
+require_once __DIR__ . '/../config/auth.php';
+require_once __DIR__ . '/../objects/AuthSession.php';
+require_once __DIR__ . '/../objects/AuthRequestSecurity.php';
 require_once __DIR__ . '/../objects/LocalMicrosoftProfileSession.php';
 
 header('Cache-Control: no-store, no-cache, must-revalidate');
 header('Pragma: no-cache');
 
-if (!ErpApiConfig::isLocalMicrosoftProfileEnabled()) {
-    sendResponse(404, 'error', 'Endpoint not available.');
+$localProfileMode = ErpApiConfig::isLocalMicrosoftProfileEnabled();
+if (!$localProfileMode) {
+    try {
+        StandaloneAuthConfig::assertAvailable();
+    } catch (LogicException) {
+        sendResponse(404, 'error', 'Endpoint not available.');
+    } catch (Throwable) {
+        error_log('[Standalone Account Logout] Configuration validation failed.');
+        sendResponse(503, 'error', 'Authentication service is unavailable.');
+    }
 }
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Allow: POST');
@@ -19,6 +31,27 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 $origin = $_SERVER['HTTP_ORIGIN'] ?? null;
+if (!$localProfileMode) {
+    if (!AuthRequestSecurity::hasTrustedOrigin()) {
+        sendResponse(403, 'error', 'Origin not allowed.');
+    }
+    if (AuthSession::authenticationType() !== 'standalone') {
+        sendResponse(401, 'error', 'Authentication required.');
+    }
+    if (!AuthRequestSecurity::hasJsonContentType()) {
+        sendResponse(415, 'error', 'Content-Type must be application/json.');
+    }
+    if (!AuthSession::verifyCsrfToken(AuthRequestSecurity::submittedCsrfToken())) {
+        sendResponse(403, 'error', 'Invalid request security token.');
+    }
+    try {
+        AuthSession::destroy();
+        sendResponse(200, 'success', 'Application session logged out.');
+    } catch (Throwable) {
+        error_log('[Standalone Account Logout] Session invalidation failed.');
+        sendResponse(500, 'error', 'Unable to log out.');
+    }
+}
 $frontend = ErpApiConfig::getFrontendUrl();
 $originParts = is_string($origin) ? parse_url($origin) : false;
 $frontendParts = parse_url($frontend);

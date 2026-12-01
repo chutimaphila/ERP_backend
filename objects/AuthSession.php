@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../config/auth.php';
+require_once __DIR__ . '/ErpUserPrincipal.php';
 
 /**
  * Server-side PHP session helpers for the authentication foundation.
@@ -29,7 +30,7 @@ final class AuthSession
         $now = $now ?? time();
 
         if (isset($_SESSION[self::AUTH_KEY])) {
-            if (self::authenticatedUser($now) !== null) {
+            if (self::authenticatedApplicationUser($now) !== null) {
                 throw new LogicException('An authenticated session already exists.');
             }
 
@@ -177,6 +178,7 @@ final class AuthSession
 
         $_SESSION = [
             self::AUTH_KEY => [
+                'auth_type' => 'upstream_erp',
                 'state' => 'authenticated',
                 'authenticated_at' => $now,
                 'last_activity_at' => $now,
@@ -191,8 +193,115 @@ final class AuthSession
         return $csrfToken;
     }
 
+    /**
+     * Establish a standalone ERP application session from a trusted account
+     * principal after its Microsoft nonce has been consumed.
+     */
+    public static function createStandaloneAuthenticatedSession(
+        ErpUserPrincipal $principal,
+        ?int $now = null
+    ): string {
+        self::start();
+        if (session_name() !== AuthConfig::sessionName()) {
+            throw new LogicException('Standalone ERP sessions require the ERP session namespace.');
+        }
+
+        $now = $now ?? time();
+        self::assertConsumedPreAuthNonce($now);
+
+        if (!@session_regenerate_id(true)) {
+            throw new RuntimeException('Unable to renew authenticated session.');
+        }
+
+        $csrfToken = bin2hex(random_bytes(self::CSRF_BYTES));
+        $_SESSION = [
+            self::AUTH_KEY => [
+                'auth_type' => 'standalone',
+                'state' => 'authenticated',
+                'authenticated_at' => $now,
+                'last_activity_at' => $now,
+                'idle_expires_at' => $now + AuthConfig::sessionIdleTimeout(),
+                'absolute_expires_at' => $now + AuthConfig::sessionAbsoluteTimeout(),
+                'identity' => [
+                    'provider' => 'microsoft',
+                    'tenant_id' => $principal->tenantId(),
+                    'object_id' => $principal->objectId(),
+                ],
+                'user' => $principal->sessionUser(),
+                'csrf_token' => $csrfToken,
+            ]
+        ];
+
+        return $csrfToken;
+    }
+
+    private static function assertConsumedPreAuthNonce(int $now): void
+    {
+        $preAuth = $_SESSION[self::PREAUTH_KEY] ?? null;
+        $consumedAt = is_array($preAuth) ? ($preAuth['consumed_at'] ?? null) : null;
+        $preAuthExpiresAt = is_array($preAuth) ? ($preAuth['expires_at'] ?? null) : null;
+
+        if (
+            !is_int($consumedAt) ||
+            !is_int($preAuthExpiresAt) ||
+            $consumedAt > $now ||
+            $preAuthExpiresAt <= $now
+        ) {
+            throw new LogicException('A valid, consumed pre-authentication nonce is required.');
+        }
+    }
+
     /** Return the ERP-backed user profile when the session is currently valid. */
     public static function authenticatedUser(?int $now = null): ?array
+    {
+        return self::readAuthenticatedUser($now, false);
+    }
+
+    /** Return a valid standalone or upstream ERP application user. */
+    public static function authenticatedApplicationUser(?int $now = null): ?array
+    {
+        return self::readAuthenticatedUser($now, true);
+    }
+
+    /** Return the current validated application session type without its credentials. */
+    public static function authenticationType(?int $now = null): ?string
+    {
+        if (self::authenticatedApplicationUser($now) === null) {
+            return null;
+        }
+        $type = $_SESSION[self::AUTH_KEY]['auth_type'] ?? null;
+        if ($type === null && isset($_SESSION[self::AUTH_KEY]['erp_access_token'])) {
+            return 'upstream_erp';
+        }
+        return is_string($type) ? $type : null;
+    }
+
+    /** Return the verified identity identifiers held only in a valid standalone session. */
+    public static function standaloneIdentity(?int $now = null): ?array
+    {
+        if (self::authenticationType($now) !== 'standalone') {
+            return null;
+        }
+        $identity = $_SESSION[self::AUTH_KEY]['identity'];
+        return ['tenant_id' => $identity['tenant_id'], 'object_id' => $identity['object_id']];
+    }
+
+    /** Refresh profile fields from the ERP mapping while preserving the session identity. */
+    public static function refreshStandalonePrincipal(ErpUserPrincipal $principal, ?int $now = null): bool
+    {
+        $identity = self::standaloneIdentity($now);
+        $user = self::authenticatedApplicationUser($now);
+        if ($identity === null || $user === null ||
+            !hash_equals($identity['tenant_id'], $principal->tenantId()) ||
+            !hash_equals($identity['object_id'], $principal->objectId()) ||
+            !hash_equals($user['id'], $principal->userId())) {
+            return false;
+        }
+        $_SESSION[self::AUTH_KEY]['user'] = $principal->sessionUser();
+        return true;
+    }
+
+    private static function readAuthenticatedUser(?int $now, bool $allowStandalone): ?array
     {
         self::start();
         $now = $now ?? time();
@@ -203,13 +312,31 @@ final class AuthSession
         }
 
         $user = $auth['user'] ?? null;
-        $requiredFieldsValid =
+        $authType = $auth['auth_type'] ?? null;
+        $legacyUpstreamSession = $authType === null && isset($auth['erp_access_token']);
+        $isUpstreamSession = $authType === 'upstream_erp' || $legacyUpstreamSession;
+        $isStandaloneSession = $authType === 'standalone';
+        $identity = $auth['identity'] ?? null;
+        $standaloneIdentityValid =
+            is_array($identity) &&
+            ($identity['provider'] ?? null) === 'microsoft' &&
+            is_string($identity['tenant_id'] ?? null) && self::isGuid($identity['tenant_id']) &&
+            is_string($identity['object_id'] ?? null) && self::isGuid($identity['object_id']);
+        $userFieldsValid =
             is_array($user) &&
             isset($user['id'], $user['role']) &&
-            is_string($user['id']) && $user['id'] !== '' &&
-            is_string($user['role']) && $user['role'] !== '' &&
-            isset($auth['erp_access_token']) &&
-            is_string($auth['erp_access_token']) && $auth['erp_access_token'] !== '' &&
+            is_string($user['id']) && trim($user['id']) !== '' &&
+            is_string($user['role']) && trim($user['role']) !== '' &&
+            (!array_key_exists('displayName', $user) || $user['displayName'] === null || is_string($user['displayName'])) &&
+            (!array_key_exists('posit', $user) || $user['posit'] === null || is_string($user['posit']));
+        $upstreamCredentialValid =
+            is_string($auth['erp_access_token'] ?? null) && trim($auth['erp_access_token']) !== '';
+        $credentialShapeValid = $isUpstreamSession
+            ? $upstreamCredentialValid && !$isStandaloneSession
+            : $isStandaloneSession && !array_key_exists('erp_access_token', $auth) && $standaloneIdentityValid;
+        $requiredFieldsValid =
+            $userFieldsValid &&
+            $credentialShapeValid &&
             isset($auth['authenticated_at'], $auth['last_activity_at']) &&
             is_int($auth['authenticated_at']) &&
             is_int($auth['last_activity_at']) &&
@@ -220,7 +347,10 @@ final class AuthSession
             is_string($auth['csrf_token']) &&
             preg_match('/^[a-f0-9]{64}$/', $auth['csrf_token']) === 1;
 
-        if (($auth['state'] ?? null) !== 'authenticated' || !$requiredFieldsValid) {
+        if (
+            ($auth['state'] ?? null) !== 'authenticated' ||
+            !$requiredFieldsValid
+        ) {
             self::destroy();
             return null;
         }
@@ -239,6 +369,10 @@ final class AuthSession
             return null;
         }
 
+        if ($isStandaloneSession && !$allowStandalone) {
+            return null;
+        }
+
         $_SESSION[self::AUTH_KEY]['last_activity_at'] = $now;
         $_SESSION[self::AUTH_KEY]['idle_expires_at'] = min(
             $now + AuthConfig::sessionIdleTimeout(),
@@ -246,6 +380,11 @@ final class AuthSession
         );
 
         return $user;
+    }
+
+    private static function isGuid(string $value): bool
+    {
+        return preg_match('/\A[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\z/i', $value) === 1;
     }
 
     /**
@@ -263,7 +402,7 @@ final class AuthSession
 
     public static function csrfToken(?int $now = null): ?string
     {
-        if (self::authenticatedUser($now) === null) {
+        if (self::authenticatedApplicationUser($now) === null) {
             return null;
         }
 
@@ -286,7 +425,7 @@ final class AuthSession
             return false;
         }
 
-        return self::authenticatedUser($now) !== null;
+        return self::authenticatedApplicationUser($now) !== null;
     }
 
     public static function destroy(): void

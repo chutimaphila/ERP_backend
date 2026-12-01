@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-/** SAFE-OP permission identifiers recognized by backend authorization. */
+/** ERP permission identifiers recognized by backend authorization. */
 final class Permission
 {
     public const SAFEOP_LOGIN = 'safeop.login';
