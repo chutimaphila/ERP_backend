@@ -68,7 +68,8 @@ principalResolverAssert($events === ['session', 'identity', 'lookup', 'refresh']
 $policy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/authorization.php');
 principalResolverAssert($policy->allows($safety->role(), Permission::DRIVER_READ), 'Safety did not pass the protected permission check.');
 principalResolverAssert($policy->allows('AdminIT', Permission::DRIVER_READ), 'AdminIT did not pass the protected permission check.');
-foreach (['Admin', 'AdminHR', 'Operation', 'Account', 'Marketing', 'Maintenance', 'Managing Director', 'unknown', 'safety'] as $role) {
+principalResolverAssert($policy->allows('Admin', Permission::DRIVER_READ), 'Admin did not pass the protected permission check.');
+foreach (['AdminHR', 'Operation', 'Account', 'Marketing', 'Maintenance', 'Managing Director', 'unknown', 'safety'] as $role) {
     principalResolverAssert(!$policy->allows($role, Permission::DRIVER_READ), 'Non-authorized role obtained access: ' . $role);
 }
 
@@ -140,11 +141,11 @@ $changedSafetyToOperation = resolverFixture(
 principalResolverAssert($changedSafetyToOperation->role() === 'Operation', 'Current ERP role change was not refreshed.');
 principalResolverAssert(!$policy->allows($changedSafetyToOperation->role(), Permission::DRIVER_READ), 'A stale Safety role continued to authorize after ERP role change.');
 
-$changedAdminItToAdmin = resolverFixture(
-    lookup: static fn() => resolverPrincipal('Admin'),
+$changedAdminItToOperation = resolverFixture(
+    lookup: static fn() => resolverPrincipal('Operation'),
     refresh: static fn() => true
 )->resolve();
-principalResolverAssert(!$policy->allows($changedAdminItToAdmin->role(), Permission::DRIVER_READ), 'Admin continued to authorize after AdminIT role change.');
+principalResolverAssert(!$policy->allows($changedAdminItToOperation->role(), Permission::DRIVER_READ), 'An authorized AdminIT session continued to authorize after its role changed to Operation.');
 
 $invalidUserMapping = resolverFixture(
     lookup: static fn() => resolverPrincipal('Safety', '99'),

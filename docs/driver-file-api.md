@@ -76,7 +76,7 @@ Error ใช้ `Cache-Control: private, no-store` ไม่ส่ง body, head
 
 `DRIVER_FILE_INTEGRATION_ENABLED` มีค่าเริ่มต้น false สำหรับทั้ง Local และ Production เมื่อตั้ง true ใน Production จะผ่าน feature gate แล้วต้องผ่าน standalone ERP session, การ refresh identity/eligibility/role และ `driver.read` ก่อนอ่าน reference หรือเรียก upstream; config authentication ไม่พร้อมตอบ 503, ไม่มี/หมดอายุ session ตอบ 401, และ role ไม่ได้รับอนุญาตตอบ 403
 
-สิทธิ์ `driver.read` ตรงกับ role `AdminIT` และ `Safety` เท่านั้น โดยใช้ exact role name; `Admin` และ role อื่นถูกปฏิเสธ การ login เองยังไม่จำกัด role
+สิทธิ์ `driver.read` ตรงกับ role `Admin`, `AdminIT` และ `Safety` เท่านั้น โดยใช้ exact role name; role อื่นถูกปฏิเสธ การ login เองยังไม่จำกัด role
 
 Production standalone eligibility ขณะนี้ยัง `DenyAll`; การเปิด feature flag ไม่ทำให้ผู้ใช้ผ่าน authorization ก่อน IT จะอนุมัตินโยบาย eligibility ที่อ้างอิงแหล่งข้อมูลที่เชื่อถือได้ ตัว `ErpFileClient` เดิมคง transport/endpoint/TLS behavior เดิมไว้และไม่เพิ่ม upstream credential; ต้องยืนยันกับ IT ว่า ERP file endpoints ได้รับการป้องกันตาม deployment model หรือระบุ contract ที่อนุมัติก่อนเปิด Production
 

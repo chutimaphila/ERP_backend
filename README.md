@@ -131,7 +131,7 @@ Backend source checkpoint: `9235808859377d4b7d88a2226979b8bbafeda658` (ก่อ
 IT ต้องดำเนินการก่อนเปิดใช้งานจริง:
 
 - เชื่อม trusted ERP authentication และบังคับ authorization ใน Search/Get/Export ซึ่งยังไม่มี backend guard
-- กำหนด role `Safety` และ `AdminIT` ผ่าน ERP ส่วนกลาง; ไม่เชื่อ role จาก frontend
+- กำหนด role `Admin`, `AdminIT` และ `Safety` ผ่าน ERP ส่วนกลาง; ไม่เชื่อ role จาก frontend
 - อนุมัติและพัฒนา Production File Access (ปัจจุบันตอบ 503 แม้เปิด flag)
 - ตั้ง HTTPS, domain, CORS, routing และ document root ที่จำกัดเฉพาะ API ที่อนุมัติ ปิดการเข้าถึง internal files
 - กำหนด DB grants เป็น SELECT-only, secret management และ writable session/JWKS directories นอก webroot

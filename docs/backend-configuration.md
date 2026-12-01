@@ -46,7 +46,7 @@
 - `ACCOUNT_PROFILE_LOCAL_M365_ENABLED` เปิดได้ด้วยค่า `true` ตรงตัวเท่านั้น ส่วน `DRIVER_SUPPORT_ENABLED` รองรับ true แบบไม่สนตัวพิมพ์หลัง trim; ค่าที่หายหรือผิดรูปแบบไม่อนุญาตให้เปิดบริการ
 - Driver Support รองรับ local/production เมื่อเปิดและตั้ง key ถูกต้องเท่านั้น ค่าใน `$_ENV`, `$_SERVER` และ `getenv()` ต้องไม่ขัดแย้งกัน
 - Local File API ต้องใช้ `APP_ENV=local`, เปิด Local Profile และ File Integration, เรียกจาก loopback, มี profile session ที่ยังไม่หมดอายุ และ tenant/object ID ตรง allowlist ที่ IT อนุมัติ ดู [File API](driver-file-api.md) สิทธิ์นี้ไม่ใช่ ERP session และไม่ให้สิทธิ์ API อื่น
-- `config/authorization.php` ให้ `driver.read` เฉพาะ `AdminIT` และ `Safety`; Search/Get/Export กับ Production File APIs เรียก server-side middleware ซึ่ง refresh mapping, eligibility และ role ก่อนเข้าถึงข้อมูล
+- `config/authorization.php` ให้ `driver.read` เฉพาะ `Admin`, `AdminIT` และ `Safety`; Search/Get/Export กับ Production File APIs เรียก server-side middleware ซึ่ง refresh mapping, eligibility และ role ก่อนเข้าถึงข้อมูล
 - `.env` จริง, vendor, cache และ logs ไม่ควรอยู่ใน Git; ใช้ `.env.example` และ `.env.production.example` เป็นแม่แบบเท่านั้น
 - แยก Microsoft app registration และ ERP API origin ตาม environment; จำกัดสิทธิ์ directory ของ JWKS และ PHP session นอก webroot
 - ชื่อฐานข้อมูล ตาราง SQL และขอบเขตคนขับเป็น business rules ไม่ใช่ environment variables

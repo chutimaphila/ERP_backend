@@ -48,10 +48,10 @@ $conflict = DriverFileConfig::fromEnvironment(
 driverFileConfigAssert($conflict->status() === 'unavailable', 'Conflicting environment sources were accepted.');
 
 $currentPolicy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/authorization.php');
-foreach (['Safety', 'AdminIT'] as $role) {
+foreach (['Admin', 'AdminIT', 'Safety'] as $role) {
     driverFileConfigAssert($currentPolicy->allows($role, Permission::DRIVER_READ), 'Confirmed Driver Information role was not configured.');
 }
-foreach (['Admin', 'AdminHR', 'Operation', 'Account', 'Marketing', 'Managing Director', 'Other'] as $role) {
+foreach (['AdminHR', 'Operation', 'Account', 'Marketing', 'Managing Director', 'Other'] as $role) {
     driverFileConfigAssert(!$currentPolicy->allows($role, Permission::DRIVER_READ), 'An unapproved role received driver file permission.');
 }
 
