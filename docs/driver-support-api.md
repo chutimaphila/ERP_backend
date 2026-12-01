@@ -1,6 +1,6 @@
-Canonical URLs use /api/ without a .php suffix. Legacy .php paths remain supported during migration. See api-routing.md for the complete route map and production web-server requirements.
+# SAFE-OP — API เชื่อมต่อระบบ Driver Support
 
-# Driver Support API
+ใช้ URL หลัก `/api/` โดยไม่มี `.php` ส่วน URL เดิมยังรองรับระหว่างการย้ายระบบ ดู [ตารางเส้นทาง API](api-routing.md)
 
 เอกสารนี้อธิบาย API แบบ read-only สำหรับเชื่อมต่อระบบ Driver Support กับ ERP backend ใช้ implementation ปัจจุบันเป็นแหล่งอ้างอิง API ทำงานผ่าน backend-to-backend เท่านั้น
 
@@ -12,7 +12,7 @@ Canonical URLs use /api/ without a .php suffix. Legacy .php paths remain support
 |---|---|---|
 | `GET /api/driver-support/driver` | อ่านข้อมูลพนักงานขับรถและชื่อลูกค้าที่จับคู่ได้ | Object |
 | `GET /api/driver-support/vehicle` | อ่านข้อมูลรถจากทะเบียน | Object |
-| `GET /api/driver-support/vehicles` | อ่านรถทั้งหมดที่กำหนดให้พนักงานขับรถ | Array |
+| `GET /api/driver-support/vehicles` | อ่านรายการรถที่มีรหัสคนขับตรงกัน | Array |
 
 Base URL สำหรับ local development บนเครื่องเดียวกัน: `http://127.0.0.1:8010`. ตัวอย่างเริ่ม PHP development server จาก repository root:
 
@@ -22,7 +22,7 @@ php -d display_errors=0 -d log_errors=1 -S 127.0.0.1:8010 -t . router.php
 
 `127.0.0.1` รับการเชื่อมต่อจากเครื่องเดียวกันเท่านั้น จึงใช้ URL นี้จากคอมพิวเตอร์ของนักพัฒนาอีกคนไม่ได้
 
-### Environment configuration
+### การตั้งค่า Environment
 
 ตั้งค่าใน environment ของ PHP process ตาม `.env.example`:
 
@@ -36,7 +36,7 @@ DRIVER_SUPPORT_API_KEY=<64-lowercase-hex-characters>
 
 ระบบ fail closed: ปิดเมื่อ integration ถูก disable; คืน `503` เมื่อเปิดแต่ key หาย/รูปแบบไม่ถูกต้อง, `APP_ENV` ไม่ใช่ `local` หรือ `production`, หรือแหล่งค่า environment ขัดแย้งกัน ค่าที่ตั้งใน environment ต้องสอดคล้องกันระหว่าง `$_ENV`, `$_SERVER` และ `getenv()` เมื่อมีค่าจากหลายแหล่ง
 
-## Service-to-service authentication และข้อกำหนดความปลอดภัย
+## การยืนยันตัวตนระหว่างระบบและความปลอดภัย
 
 ทุก request ต้องส่ง header:
 
@@ -81,7 +81,7 @@ Driver Support ปิดโดยค่าเริ่มต้นและร�
 }
 ```
 
-## API 1 — Driver Information
+## API 1 — ข้อมูลคนขับ
 
 `GET /api/driver-support/driver?EMPLOYEE_CODE=<code>`
 
@@ -104,7 +104,7 @@ Driver Support ปิดโดยค่าเริ่มต้นและร�
 | `CUSTOMER_FULL_NAME` | string หรือ `null`; ชื่อเต็มจาก customer mapping |
 | `CUSTOMER_SHORT_NAME` | string หรือ `null`; ชื่อย่อจาก customer mapping |
 
-ตัวอย่าง fictional response:
+ตัวอย่าง Response ด้วยข้อมูลสมมติ:
 
 ```json
 {
@@ -125,7 +125,7 @@ Driver Support ปิดโดยค่าเริ่มต้นและร�
 }
 ```
 
-## API 2 — Vehicle Information
+## API 2 — ข้อมูลรถ
 
 `GET /api/driver-support/vehicle?LICENSE_PLATE=<plate>`
 
@@ -145,7 +145,7 @@ Driver Support ปิดโดยค่าเริ่มต้นและร�
 | `TAX_EXP_DATE` | string วันที่ `YYYY-MM-DD` หรือ `null`; วันหมดภาษีรถ |
 | `VH_CHECKUP_DATE` | string วันที่ `YYYY-MM-DD` หรือ `null`; วันตรวจสภาพรถ |
 
-ตัวอย่าง fictional response:
+ตัวอย่าง Response ด้วยข้อมูลสมมติ:
 
 ```json
 {
@@ -165,7 +165,7 @@ Driver Support ปิดโดยค่าเริ่มต้นและร�
 }
 ```
 
-## API 3 — Assigned Vehicles
+## API 3 — รายการรถที่สัมพันธ์กับคนขับ
 
 `GET /api/driver-support/vehicles?EMPLOYEE_CODE=<code>`
 
@@ -173,7 +173,7 @@ Driver Support ปิดโดยค่าเริ่มต้นและร�
 
 แต่ละรายการมี 10 fields: 9 fields ของ API 2 ตามลำดับเดิม แล้วตามด้วย `LICENSE_PLATE` (string หรือ `null`) จาก `VH_REGIS_PLATE`.
 
-ตัวอย่าง fictional response ที่มีรถสองคัน:
+ตัวอย่าง Response ด้วยข้อมูลสมมติ ที่มีรถสองคัน:
 
 ```json
 {
@@ -218,7 +218,7 @@ Driver Support ปิดโดยค่าเริ่มต้นและร�
 }
 ```
 
-## HTTP status และ error messages
+## HTTP Status และข้อความข้อผิดพลาด
 
 | Status | Message | เงื่อนไข |
 |---|---|---|
@@ -281,9 +281,9 @@ curl --get 'http://127.0.0.1:8010/api/driver-support/vehicles' \
 
 ## ข้อจำกัดและเงื่อนไขก่อน Production
 
-- โค้ดปัจจุบันเปิดให้ใช้เฉพาะ `APP_ENV=local`; การตั้ง environment อื่นตอบ `503` โดยตั้งใจ
+- โค้ดรองรับ `APP_ENV=local` และ `APP_ENV=production` เมื่อเปิด integration และตั้งค่าถูกต้อง โดยปิดไว้เป็นค่าเริ่มต้น; environment อื่นตอบ `503`
 - PHP development server ที่ bind `127.0.0.1` ใช้ได้เฉพาะเครื่องเดียวกัน ไม่ใช่ URL สำหรับทดสอบข้ามเครื่อง
-- API key เป็น service-level credential และ API key เป็น service credential ไม่ใช่ driver credential; consuming backend ต้องตรวจ driver-level authorization และผูก EMPLOYEE_CODE กับ identity ที่ยืนยันแล้ว; consuming backend ต้องบังคับ driver-level authorization เอง
+- API key ยืนยันตัวตนของระบบที่เรียก ไม่ใช่ตัวตนคนขับ Backend ของ Driver Support ต้องตรวจสิทธิ์รายบุคคลและผูก `EMPLOYEE_CODE` กับตัวตนที่ยืนยันแล้ว
 - API 2 ค้นตามทะเบียนโดยไม่มี factory หรือ vehicle status filter; API 3 คืนรายการตาม `DRIVER_CODE` โดยไม่มี factory/status filter
 - ก่อน production ต้องอนุมัติ deployment architecture และ network exposure, TLS, secret provisioning/rotation, database grants, monitoring/log redaction, authorization policy และ duplicate-header enforcement ของ web server/reverse proxy
 - เอกสารนี้ไม่อนุมัติ production deployment และไม่กำหนด hostname, key หรือ production environment values

@@ -1,67 +1,34 @@
-# SAFE-OP Employee File API
+# SAFE-OP — API รูปพนักงานและเอกสารตรวจสุขภาพ
 
-## Scope and current availability
+## ขอบเขตและสถานะ
 
-SAFE-OP proxies only the employee health-check document and profile image. Criminal records, identity cards, and driving-license documents are not supported.
+รองรับเฉพาะรูปโปรไฟล์และ PDF ตรวจสุขภาพ ไม่รองรับประวัติอาชญากรรม บัตรประชาชน หรือเอกสารใบขับขี่ Backend อ่าน reference จาก `kpattgroup_admin.employee_mt` เมื่อมีคำขอไฟล์เท่านั้น ไม่ส่ง reference หรือ upstream URL ผ่าน JSON, CSV, Driver Support หรือ log
 
-The application reads the reference from `kpattgroup_admin.employee_mt` only when a dedicated file endpoint is requested. References and upstream URLs are never returned to the browser, added to Driver Search/Detail/CSV, included in Driver Support responses, or written to application logs.
+| ประเภท | ERP File API ที่ IT ระบุ |
+|---|---|
+| ตรวจสุขภาพ | `GET https://www.kpattgroup.com/api/download/employee_healthcheckup?healthcheck_file={HEALTHCHECKUP_NAME}` |
+| รูปพนักงาน | `GET https://www.kpattgroup.com/api/download/employee_profile?profile={PROFILEIMAGE_NAME}` |
 
-The upstream contract supplied by IT is:
+Backend กำหนด host/path/parameter เองและ encode query ตาม RFC 3986 ผู้ใช้เลือก upstream URL หรือชื่อไฟล์เองไม่ได้ Automated tests ใช้ transport และไฟล์จำลอง ส่วนการเปิดไฟล์จริงผ่าน Local Browser ได้รับการยืนยันจากผู้ทดสอบแล้ว ไม่ใช่ผลทดสอบ Production
 
-| SAFE-OP file | Upstream request |
-| --- | --- |
-| Health check | `GET https://www.kpattgroup.com/api/download/employee_healthcheckup?healthcheck_file={HEALTHCHECKUP_NAME}` |
-| Profile image | `GET https://www.kpattgroup.com/api/download/employee_profile?profile={PROFILEIMAGE_NAME}` |
-
-SAFE-OP builds these fixed requests using RFC 3986 query encoding. Frontend input cannot select an upstream host, path, parameter name, or filename. Automated tests use a mocked transport and synthetic files; they never contact the ERP File API. A live upstream request occurs only after a local request passes the integration, loopback, and applicable user authorization checks.
-
-## SAFE-OP endpoints
+## วิธีเรียก API
 
 ```http
 GET /api/driver/health-check-document?code={CODE}
 GET /api/driver/profile-image?code={CODE}
 ```
 
-`CODE` is the existing driver identifier. The endpoint checks the active driver scope, then selects only the requested reference column with a prepared statement. Duplicate eligible `CODE` rows are rejected; the endpoint never chooses the first reference arbitrarily.
+ใช้ `CODE` ของคนขับ ไม่ใช่ `EMPLOYEE_CODE` ระบบตรวจขอบเขตคนขับที่ยังทำงานอยู่และอ่านเฉพาะ reference ที่ต้องการด้วย prepared statement หากพบ CODE ซ้ำในขอบเขตจะปฏิเสธ ไม่เลือกแถวแรกเอง
 
-Successful responses contain the validated binary file directly:
+เมื่อสำเร็จจะคืน binary โดยตรง:
 
-- Health check: `Content-Type: application/pdf`, generated filename `employee-health-check.pdf`, attachment disposition.
-- Profile image: `Content-Type` is one of `image/jpeg`, `image/png`, or `image/webp`; the generated filename extension matches the validated format and disposition is inline.
-- Both set `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff`, and a content length measured after bounded buffering and validation.
+- PDF: `Content-Type: application/pdf`, filename `employee-health-check.pdf`, disposition `attachment`
+- รูป: `image/jpeg`, `image/png` หรือ `image/webp`, filename มี extension ตรงชนิดไฟล์, disposition `inline`
+- ทั้งสองใช้ `Cache-Control: private, no-store`, `X-Content-Type-Options: nosniff` และ Content-Length หลังตรวจสอบไฟล์
 
-Errors use the existing JSON response envelope and are not forwarded from upstream:
+## การอนุญาตใน Local
 
-| HTTP | Meaning |
-| --- | --- |
-| 400 | Invalid or ambiguous query parameters or invalid `CODE` |
-| 401 | No valid, unexpired local Microsoft Profile Session (local M365 file policy) |
-| 403 | Request is not loopback, or the verified local tenant/object ID is not allowlisted; the production ERP policy also denies `driver.read` |
-| 404 | Driver/reference or upstream file not found |
-| 405 | Method other than GET |
-| 409 | More than one eligible driver row matches the `CODE` |
-| 502 | Upstream error, unsupported content, MIME/signature mismatch, or transfer failure |
-| 503 | Integration disabled/unavailable or local allowlist configuration is missing or invalid |
-
-Errors use `Cache-Control: no-store` (endpoint-generated errors add `private`). Upstream response bodies, headers, cookies, filenames, and detailed transport errors are not passed to the caller.
-
-## Transfer constraints
-
-The following are provisional application limits, not verified ERP constraints:
-
-| File | MIME allowlist | Maximum response | Request timeout |
-| --- | --- | ---: | ---: |
-| Health check | `application/pdf` | 20 MiB | 30 seconds |
-| Profile image | `image/jpeg`, `image/png`, `image/webp` | 5 MiB | 15 seconds |
-| All requests | TLS verification on; redirects disabled | — | 5-second connect timeout |
-
-The client buffers no more than the applicable limit and validates the upstream MIME header against file signatures before sending a successful response. HTML, JSON, SVG, executable and unsupported formats are rejected. Obvious PDF active-action markers are rejected, but the proxy is not a structural PDF sanitizer and cannot guarantee detection of compressed or obfuscated active content. Documents are not persisted. Health-check PDFs are delivered as attachments; IT must confirm upstream PDF production controls before release.
-
-## Authentication and authorization status
-
-`DRIVER_FILE_INTEGRATION_ENABLED` defaults to `false`. Production is always unavailable in this implementation, including when the setting is mistakenly set to `true`; its existing ERP session and `driver.read` authorization path remains unchanged. Local activation requires `APP_ENV=local`, `ACCOUNT_PROFILE_LOCAL_M365_ENABLED=true`, an explicit file integration flag, a loopback request, a valid unexpired Local Microsoft Profile Session, and an exact match to the locally configured verified Microsoft tenant ID and object ID. This permission is limited to these two file endpoints and does not create an ERP session or grant any other permission. Missing, malformed, or conflicting allowlist configuration denies access. Email, domain, role, and frontend-supplied claims are not used for authorization.
-
-For approved local testing, configure the following in the backend's local environment after IT has confirmed that the Microsoft account is company-authorized:
+ต้องได้รับอนุมัติจาก IT และตั้งค่าต่อไปนี้ใน `.env` จริงที่ไม่อยู่ใน Git:
 
 ```dotenv
 APP_ENV=local
@@ -71,20 +38,44 @@ DRIVER_FILE_LOCAL_M365_TENANT_ID=<IT-approved tenant GUID>
 DRIVER_FILE_LOCAL_M365_OBJECT_ID=<IT-approved test account object GUID>
 ```
 
-Obtain the GUIDs through the approved Microsoft/IT administration process and set them only in the developer's untracked local environment. Do not copy them from browser query parameters or hardcode them in tracked source. Keep the feature disabled until approval is confirmed. The upstream file host and endpoint paths are fixed in the backend; do not add the host or document references to frontend configuration.
+ต้องเรียกจาก loopback มี Local Microsoft Profile Session ที่ยังไม่หมดอายุ และ tenant/object ID ที่ตรวจสอบแล้วตรงกับ allowlist ทั้งคู่ หากค่าหาย ผิดรูปแบบ หรือขัดแย้งกันจะปฏิเสธ ห้ามใช้ email, domain, role หรือข้อมูลที่ frontend ส่งมาเป็นหลักฐานสิทธิ์ ดู [Account Profile API](account-profile-api.md)
 
-No roles or user override are configured here. IT must confirm the canonical case-sensitive ERP values for Safety and AdminIT, production authentication/session context, and an immutable trusted identity for the designated IT Support user. The email address alone is not an authorization credential. The future AdminIT override must come from a verified tenant/object ID or an IT-approved immutable ERP subject, not frontend claims.
+สิทธิ์นี้จำกัดเฉพาะสอง File API ไม่สร้าง ERP session และไม่ให้สิทธิ์ API อื่น Driver Support API key ก็ใช้แทนสิทธิ์นี้ไม่ได้
 
-Driver Support service API-key authorization is a separate machine-to-machine contract and does not authorize these user file endpoints.
+## HTTP Status และ Error Contract
 
-## IT and production blockers
+| HTTP | `data.code` | ความหมาย |
+|---|---|---|
+| 400 | `INVALID_REQUEST` | Query parameter หรือ CODE ไม่ถูกต้อง/กำกวม |
+| 401 | `AUTHENTICATION_REQUIRED` | ไม่มี Local Profile Session ที่ถูกต้องและยังไม่หมดอายุ |
+| 403 | `LOCAL_ACCESS_ONLY` / `PERMISSION_DENIED` | ไม่ใช่ loopback หรือ identity ไม่ตรง allowlist |
+| 404 | `FILE_NOT_FOUND` | ไม่พบคนขับ/reference/ไฟล์ต้นทาง |
+| 405 | `METHOD_NOT_ALLOWED` | ไม่ใช่ GET; มี `Allow: GET` |
+| 409 | `DRIVER_REFERENCE_AMBIGUOUS` | พบ CODE ที่เข้าเกณฑ์มากกว่าหนึ่งแถว |
+| 500 | `FILE_UNAVAILABLE` | Internal/reference/database failure; message `Requested file is unavailable.` |
+| 502 | `FILE_UNAVAILABLE` | Upstream error, MIME/signature ไม่ตรง, format ไม่รองรับ หรือ transfer ล้มเหลว |
+| 503 | `FILE_INTEGRATION_UNAVAILABLE` / `FILE_ACCESS_UNAVAILABLE` | Integration ปิดหรือ config ไม่พร้อม รวมถึง Production |
 
-Before production activation, IT must confirm:
+```json
+{"status":"error","message":"<safe message>","data":{"code":"<stable error code>"}}
+```
 
-- Upstream method, access-control behavior, expected response statuses and content types, supported formats, file-size distributions, and rate limits.
-- Whether the reference behaves as a bearer capability and how the upstream prevents unauthorized reference access.
-- Production ERP authentication/session integration and trusted role/identity claims.
-- Canonical Safety/AdminIT role values and the trusted IT Support tenant/object ID or equivalent immutable subject.
-- Approved audit, privacy, and retention requirements for health-check documents.
+Error ใช้ `Cache-Control: private, no-store` ไม่ส่ง body, headers, cookies, filename หรือรายละเอียด transport จาก ERP กลับให้ผู้เรียก
 
-Production deployment must also provide HTTPS, restricted backend-to-ERP network access, secret management if upstream access control changes, rate limiting, and production log review. Do not expose the `tests/` tree or its synthetic HTTP router through the web server. Do not enable the production flag until authentication and authorization are integrated and reviewed.
+## ข้อจำกัดการรับไฟล์
+
+| ไฟล์ | MIME ที่อนุญาต | ขนาดสูงสุด | Timeout |
+|---|---|---:|---:|
+| PDF | `application/pdf` | 20 MiB | 30 วินาที |
+| รูป | `image/jpeg`, `image/png`, `image/webp` | 5 MiB | 15 วินาที |
+| ทุกคำขอ | ตรวจ TLS; ไม่ follow redirect | — | Connect timeout 5 วินาที |
+
+เป็นข้อจำกัดของ SAFE-OP ไม่ใช่ข้อจำกัด ERP ที่ยืนยันแล้ว ระบบจำกัด buffer และตรวจ MIME กับ file signature ปฏิเสธ HTML, JSON, SVG, executable และ format ที่ไม่รองรับ ไม่บันทึกไฟล์ลง storage ตรวจ marker ของ PDF active actions บางรูปแบบ แต่ไม่ใช่ structural PDF sanitizer และไม่รับประกันการตรวจ compressed/obfuscated content
+
+## Production — งานที่ IT ต้องดำเนินการ
+
+`DRIVER_FILE_INTEGRATION_ENABLED` มีค่าเริ่มต้น false และ Production ยังตอบ HTTP 503 แม้ตั้ง true (สำหรับคำขอที่ถูกต้อง จะปฏิเสธก่อน access middleware) การเปิด flag อย่างเดียวไม่ทำให้ใช้งานได้
+
+IT ต้องเชื่อม trusted ERP authentication และบังคับ server-side authorization ตาม role `Safety` / `AdminIT` ที่อนุมัติ ไม่ใช้ email exception หรือ Microsoft Object ID override สำหรับ Production; การกำหนด AdminIT เป็นหน้าที่ ERP ส่วนกลาง
+
+ก่อนเปิดใช้งานต้องตรวจ upstream method/status/MIME/ขนาด/rate limits, การป้องกันการเข้าถึง reference โดยไม่ได้รับอนุญาต, PDF production controls, privacy/audit/retention ของเอกสารสุขภาพ รวมถึง HTTPS, network restrictions, secret management, rate limiting และ log review ห้ามเปิด tests/ ผ่าน HTTP

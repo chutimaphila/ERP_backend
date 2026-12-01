@@ -1,10 +1,10 @@
-# SAFE-OP API routing
+# SAFE-OP — เส้นทาง API (API Routing)
 
-Canonical application API paths use the `/api/` prefix and omit the `.php` suffix. The PHP files remain the implementation entry points. The repository root `router.php` provides exact-path routing for the PHP built-in development server; it does not provide production web-server configuration.
+URL หลักขึ้นต้นด้วย `/api/` และไม่มี `.php` โดยไฟล์ PHP เดิมยังเป็นจุดประมวลผลจริง `router.php` ใช้สำหรับ PHP built-in server ในเครื่องพัฒนาเท่านั้น ไม่ใช่การตั้งค่า Production
 
-## Route map
+## ตารางเส้นทาง API
 
-| Canonical path | Method | Existing PHP implementation | Legacy path retained |
+| URL หลัก | Method | ไฟล์ PHP | URL เดิม |
 |---|---|---|---|
 | `/api/account/profile` | GET | `account/profile.php` | `/account/profile.php` |
 | `/api/account/logout` | POST | `account/logout.php` | `/account/logout.php` |
@@ -19,24 +19,26 @@ Canonical application API paths use the `/api/` prefix and omit the `.php` suffi
 | `/api/driver-support/vehicle` | GET | `driver-support/vehicle.php` | `/driver-support/vehicle.php` |
 | `/api/driver-support/vehicles` | GET | `driver-support/vehicles.php` | `/driver-support/vehicles.php` |
 
-Legacy paths remain available during consumer migration. Canonical and legacy paths reach the same PHP file. Query strings, request bodies, headers and response bytes are passed through without redirects. Each PHP entry point keeps its existing method, CORS/OPTIONS, authentication and response behavior. In particular, shared-core endpoints handle OPTIONS as before; Driver Support retains its endpoint-owned method response.
+URL เดิมยังรองรับระหว่างการย้ายระบบ ทั้งสองรูปแบบเรียกไฟล์ PHP เดียวกันโดยไม่ redirect และคง method, query string, body, headers และ response bytes เดิม รวมถึง CORS และ OPTIONS ของแต่ละ endpoint โดย Driver Support จัดการ method เอง
 
-`/download/incident_report.php` is an existing empty, out-of-scope placeholder with unconfirmed consumers. The development router keeps that exact legacy path available without assigning it a new canonical route or inventing an API contract.
+`/download/incident_report.php` เป็นไฟล์ว่างเดิมนอกขอบเขตระบบ ยังไม่ยืนยันว่ามีผู้เรียกใช้งาน จึงคง URL เดิมไว้ใน development router โดยไม่เพิ่ม URL หลักหรือ API Contract ใหม่
 
-Unknown and non-allowlisted paths return a JSON 404 from the development router. Known paths are dispatched to their fixed implementation; the router does not build include paths from request input.
+Router คืน JSON 404 เมื่อ URL ไม่อยู่ใน allowlist และไม่สร้าง include path จากข้อมูลที่ผู้ใช้ส่งมา
 
-## Local development
+## การรัน Local
 
-Run from the repository root:
+รันจาก root ของ Backend:
 
 ```sh
 php -S 127.0.0.1:8000 -t . router.php
 ```
 
-Use `http://127.0.0.1:8000/api/...` for canonical paths. `127.0.0.1` is loopback-only. Existing legacy paths are also routed by `router.php`.
+เรียก `http://127.0.0.1:8000/api/...` ได้จากเครื่องเดียวกัน ส่วน Frontend ใช้ development proxy ผ่าน `http://localhost:3000/api/...` ตามการตั้งค่าที่ใช้งานจริง
 
-## Production web server
+## การตั้งค่า Production (IT)
 
-Production web-server technology and deployment topology have not been confirmed. Configure the selected server to implement the route table above with exact mappings to the listed PHP entry points, preserve the original method, query string, body and relevant headers, and execute PHP through the approved PHP runtime. Do not use redirects for POST routes.
+ยังไม่กำหนดชนิด Web Server, domain หรือ deployment path ให้ IT ตั้ง mapping ตามตารางแบบเจาะจง รักษา method, query, body และ headers และส่งให้ PHP runtime ที่อนุมัติ ห้าม redirect POST
 
-The web server must deny direct HTTP access to repository internals, including configuration, objects, middleware, tests, docs, Composer/vendor metadata, environment files, and runtime/cache storage. Only approved API entry points should be publicly reachable. Keep API contracts and endpoint-level authentication/authorization enforcement in the PHP implementations. The development `router.php` is not a substitute for production web-server access controls.
+เปิดเฉพาะ API ที่ได้รับอนุมัติ ปิดการเข้าถึง `.env`, `.git`, `config/`, `objects/`, `middleware/`, `tests/`, `docs/`, `vendor/`, Composer metadata, utility scripts และ runtime/cache/logs ผ่าน HTTP ไม่เปิด repository ทั้งหมดเป็น public webroot
+
+**สำคัญ:** Routing ไม่ใช่ Authorization; Search/Get/Export ยังต้องมี trusted ERP authentication และ permission enforcement ก่อนเปิด Production ดู [การตั้งค่า Backend](backend-configuration.md)

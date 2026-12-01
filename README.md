@@ -1,0 +1,145 @@
+# SAFE-OP Backend
+
+Backend สำหรับระบบข้อมูลพนักงานขับรถของเจ้าหน้าที่ความปลอดภัย (จป.) เชื่อมข้อมูล ERP แบบอ่านอย่างเดียว (Read-only) และให้บริการ API สำหรับระบบ Driver Support แยกจาก API ของผู้ใช้งานทั่วไป
+
+> สถานะ: พร้อมส่งมอบให้ IT เพื่อ Integration แต่ยังไม่พร้อมเปิด Production ให้ผู้ใช้งานจริง
+
+## 1. ขอบเขตระบบ
+
+- ค้นหาและดูรายละเอียดคนขับ ข้อมูลใบขับขี่ ลูกค้า และรถที่สัมพันธ์กัน
+- ส่งออก CSV สำหรับ Driver Information; Excel และ PDF รายบุคคลจัดการใน Frontend
+- ดึงรูปพนักงานและ PDF ตรวจสุขภาพผ่าน Backend (Local ที่ได้รับอนุมัติเท่านั้น)
+- Microsoft 365 Login และ Account Profile สำหรับ Local Development
+- Driver Support API แบบ server-to-server จำนวน 3 endpoints
+
+ไม่เขียนข้อมูลกลับ ERP และไม่รวมระบบรายงานอุบัติเหตุในขอบเขตปัจจุบัน
+
+## 2. Technology Stack
+
+| รายการ | ข้อกำหนด |
+|---|---|
+| PHP | Composer กำหนด `^8.1`; ทดสอบจริงบน Windows PHP 8.4.27 |
+| Database | MariaDB / ERP, PDO prepared statements |
+| Dependencies | Composer, ใช้ `composer.lock` |
+| PHP extensions | `pdo_mysql`, `mbstring`, `curl`, `openssl`, `json`, `iconv`, `pcre` |
+
+ยังไม่ได้ยืนยัน runtime บน Linux หรือ PHP 8.1 จริง ให้ IT ตรวจบนเครื่องเป้าหมายก่อน Deploy
+
+## 3. เริ่มต้นใช้งาน Local
+
+เปิด PowerShell ที่ root ของ Backend แล้วตรวจ runtime และติดตั้ง dependencies:
+
+```powershell
+php -v
+composer --version
+composer install
+composer check-platform-reqs
+```
+
+หากยังไม่มี `.env` ให้สร้างจากแม่แบบโดยไม่ทับไฟล์เดิม:
+
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+ตั้งค่า DB และ origin ตาม [คู่มือ Configuration](docs/backend-configuration.md) โดยใช้บัญชีอ่านอย่างเดียวที่ได้รับอนุมัติ ห้ามใส่ secret จริงใน Git
+
+```dotenv
+APP_ENV=local
+DB_HOST=127.0.0.1
+DB_PORT=3307
+DB_USERNAME=<read-only-account>
+DB_PASSWORD=<local-secret>
+FRONTEND_URL=http://localhost:3000
+```
+
+ตัวอย่าง port เป็นค่าของ Local baseline ไม่ใช่ข้อกำหนด Production เปิดบริการ:
+
+```powershell
+php -S 127.0.0.1:8000 -t . router.php
+```
+
+Backend รับเฉพาะ loopback; Frontend ใช้ `http://localhost:3000` และ development proxy ไป Backend ไม่เปิด PHP built-in server สู่ LAN หรือ Internet หากต้องทดสอบ Microsoft Login หรือ File API ให้ตั้งค่าตามคู่มือเฉพาะด้านก่อน
+
+## 4. โครงสร้างและการไหลของข้อมูล
+
+```text
+Frontend / Driver Support Backend
+             |
+          API routes
+             |
+      PHP endpoint / policy
+             |
+      Objects / data access
+         |           |
+     ERP MariaDB   ERP File API
+```
+
+แผนภาพแสดงองค์ประกอบ ไม่ได้หมายความว่าทุก endpoint มี authorization guard แล้ว
+
+| Path | หน้าที่ |
+|---|---|
+| `driver/` | Driver Search, Detail, CSV และ File API |
+| `driver-support/` | API สำหรับระบบ Driver Support |
+| `auth/`, `account/` | Local Microsoft authentication/profile |
+| `config/` | Environment, DB, session และ policy |
+| `objects/`, `middleware/` | Business logic, data access และ access control |
+| `router.php` | Router สำหรับ Local development |
+| `tests/` | Regression และ integration tests |
+| `docs/` | คู่มือเทคนิคและ Postman references |
+
+## 5. ฐานข้อมูลและ Business Rules
+
+| แหล่งข้อมูล | การใช้งาน |
+|---|---|
+| `kpattgroup_admin.employee_mt` | ข้อมูลคนขับและ reference ไฟล์ |
+| `kpattgroup_mk.customer_data` | จับคู่ `M_CUSTOMER` กับ `CODE` |
+| `vehicles_data` | จับคู่ `DRIVER_CODE` กับ `EMPLOYEE_CODE` |
+| `kpattgroup_user.users` | ข้อมูลชื่อ Role และ Posit สำหรับ Local Profile |
+
+ขอบเขตคนขับคือ `RESIGN IS NULL` และ `TRIM(POSIT)` อยู่ใน `Driver`, `Driver Subcontract`, `Driver Addon`, `Driver Standy` (สะกดตามข้อมูล ERP) ไม่กำหนดจำนวนคนขับตายตัว `CODE` ใช้ระบุคนขับใน Driver Detail/File API ส่วน `EMPLOYEE_CODE` เป็นรหัสธุรกิจและใช้เชื่อม Driver Support ต้องรักษาเลขศูนย์นำหน้า การจับคู่รถไม่ได้ยืนยันว่าคนขับกำลังใช้รถจริงในขณะนั้น
+
+## 6. คู่มือ API และ Configuration
+
+| เอกสาร | รายละเอียด |
+|---|---|
+| [API Routing](docs/api-routing.md) | URL หลัก `/api/...` และ legacy paths |
+| [Backend Configuration](docs/backend-configuration.md) | Environment variables และ security defaults |
+| [Account Profile API](docs/account-profile-api.md) | Microsoft Login, nonce, session และ errors |
+| [Employee File API](docs/driver-file-api.md) | รูปและ PDF, local allowlist, binary response |
+| [Driver Support API](docs/driver-support-api.md) | API key, request/response และตัวอย่างเรียกใช้ |
+
+Driver Information หลักใช้ `GET /api/driver/search`, `GET /api/driver/get` และ `GET /api/driver/export` ส่วนรายละเอียด contract ของสาม endpoint นี้ให้ตรวจ implementation ก่อนเปลี่ยน consumer; ไม่มีการสร้าง contract ใหม่ใน README นี้
+
+## 7. ผลตรวจสอบ Release
+
+ผลอ้างอิงจากรายงานวันที่ 1 ธันวาคม 2026 (ไม่ได้รันใหม่ในงานเอกสาร):
+
+| รายการ | ผล |
+|---|---|
+| Backend regression | 32/32 test files ผ่าน |
+| PHP lint | 92/92 ไฟล์ผ่าน |
+| File authorization HTTP test | ผ่าน 3 รอบติดต่อกัน |
+| Composer validate / platform check | Exit 0; มี metadata warnings เดิม |
+| Composer audit | ไม่พบ security advisories ณ เวลาตรวจ |
+| Local Browser UAT | Microsoft Login, รูปพนักงาน และ PDF จริงผ่านตามผู้ทดสอบ |
+
+Backend source checkpoint: `9235808859377d4b7d88a2226979b8bbafeda658` (ก่อน commit เอกสาร) Frontend regression 123/123 tests ผ่าน; npm audit ยังพบ 246 รายการ และ `--omit=dev` 239 รายการ (21 critical) ต้องประเมินความเสี่ยงก่อน Go-live ไม่ใช่ผลยืนยัน exploitability ของ bundle
+
+## 8. การส่งมอบและเงื่อนไข Production
+
+IT ต้องดำเนินการก่อนเปิดใช้งานจริง:
+
+- เชื่อม trusted ERP authentication และบังคับ authorization ใน Search/Get/Export ซึ่งยังไม่มี backend guard
+- กำหนด role `Safety` และ `AdminIT` ผ่าน ERP ส่วนกลาง; ไม่เชื่อ role จาก frontend
+- อนุมัติและพัฒนา Production File Access (ปัจจุบันตอบ 503 แม้เปิด flag)
+- ตั้ง HTTPS, domain, CORS, routing และ document root ที่จำกัดเฉพาะ API ที่อนุมัติ ปิดการเข้าถึง internal files
+- กำหนด DB grants เป็น SELECT-only, secret management และ writable session/JWKS directories นอก webroot
+- เปิด Driver Support เฉพาะเมื่ออนุมัติ API key, network restrictions, rate limits และ consumer authorization
+- ประเมิน dependency risks และทดสอบบน target runtime
+
+สำหรับ Production ใช้ `.env.production.example` เป็นรายการอ้างอิง ไม่ใช้ placeholder เป็นค่าจริง ติดตั้ง dependencies ด้วย `composer install --no-dev --optimize-autoloader` จาก lockfile ห้ามใช้ `router.php` เป็นตัวแทน Production web server
+
+ก่อน Go-live ให้ทดสอบผู้ใช้ที่ได้รับสิทธิ์และไม่ได้รับสิทธิ์, API routing, การปฏิเสธไฟล์ที่ยังไม่อนุมัติ, Driver Support authentication และการเข้าถึง internal paths เก็บ release artifact และ configuration ที่อนุมัติไว้เพื่อ rollback โดยไม่เปิดระบบที่ยังขาด authorization
+
+Production domain, server type, deployment path และ trusted ERP identity contract ยังรอ IT ยืนยัน คู่มือ Handover กลางอยู่ที่ `docs/it-handover.md` ใน Frontend repository

@@ -1,52 +1,54 @@
-# SAFE-OP Backend Configuration
+# SAFE-OP — การตั้งค่า Backend
 
-Copy `.env.example` to `.env` for local development. Never commit `.env` or put real credentials in this document. The application loads `.env` through `config/bootstrap.php`. Ensure deployment-provided values are exposed to PHP through `$_ENV`; config classes consume them without putting environment-specific values into driver business queries.
+คัดลอก `.env.example` เป็น `.env` สำหรับ Local เท่านั้น ห้าม commit ค่า secret จริง ระบบโหลด `.env` ผ่าน `config/bootstrap.php` และอ่านค่าจาก environment ของ PHP (`$_ENV`) โดยไม่ฝังค่าเฉพาะเครื่องใน SQL
 
-## Environment variables
+## ตัวแปร Environment
 
-| Variable | Purpose | Required | Local example | Production requirements |
-| --- | --- | --- | --- | --- |
-| `APP_ENV` | Selects local-only behavior and security defaults | Optional; defaults to `production` | `local` | Set exactly `production`; any other value is rejected |
-| `DB_HOST` | MariaDB host | Yes | `127.0.0.1` | IT-approved database hostname or IP |
-| `DB_PORT` | MariaDB TCP port | Optional; defaults to `3306` | `3307` | Set the approved port if not `3306` |
-| `DB_USERNAME` | MariaDB account | Yes | Empty until configured | Least-privilege account supplied by IT |
-| `DB_PASSWORD` | MariaDB password | Required outside local development | Empty only for a local DB that permits it | Required; provide through deployment secrets |
-| `ERP_API_BASE_URL` | ERP API origin used by `ErpApiClient` | Yes when ERP API client is used | `https://erp.example.invalid` placeholder | Approved HTTPS origin from IT; host only, no path, query, user info or fragment |
-| `ERP_API_TIMEOUT` | ERP request timeout in seconds | Optional; defaults to `15`, range `1–300` | `15` | Set to an approved operational limit |
-| `FRONTEND_URL` | Single allowed browser origin for CORS and same-origin checks | Optional locally; defaults to `http://localhost:3000` | `http://localhost:3000` | Exact HTTPS origin; no path, query, credentials or fragment |
-| `SESSION_NAME` | PHP session cookie name | Optional; defaults to `SAFEOP_SESSION` | `SAFEOP_SESSION` | Use an application-specific name if required |
-| `AUTH_LOCAL_PROFILE_SESSION_NAME` | Isolated cookie name for local Microsoft profile-only state | Optional; defaults to `SAFEOP_PROFILE_SESSION` | `SAFEOP_PROFILE_SESSION` | Local profile flow is disabled in production; keep distinct from `SESSION_NAME` |
-| `AUTH_SESSION_NAME` | Legacy alias for `SESSION_NAME` when the latter is absent | Optional; defaults to `SAFEOP_SESSION` | Not used | Prefer `SESSION_NAME`; do not set both |
-| `AUTH_SESSION_IDLE_TIMEOUT` | Idle session timeout in seconds | Optional; defaults to `1800`, maximum `86400` | `1800` | Set to the approved session policy |
-| `AUTH_SESSION_ABSOLUTE_TIMEOUT` | Absolute session lifetime in seconds | Optional; defaults to `3600`, maximum `604800` | `3600` | Set to the approved session policy |
-| `AUTH_PREAUTH_TIMEOUT` | Pre-authentication challenge lifetime in seconds | Optional; defaults to `300`, maximum `900` | `300` | Set to the approved policy |
-| `AUTH_COOKIE_PATH` | Session cookie path | Optional; defaults to `/` | `/` | Narrow to the deployment path if applicable |
-| `AUTH_COOKIE_DOMAIN` | Session cookie domain; empty means host-only | Optional | Empty | Set only when approved for the deployment topology |
-| `AUTH_COOKIE_SAMESITE` | Cookie SameSite mode | Optional; defaults to `Lax` | `Lax` | Use `Lax` or `Strict` unless the approved topology requires `None` |
-| `AUTH_COOKIE_SECURE` | Local cookie Secure behavior (`true`, `false`, `auto`) | Optional; defaults to `auto` | `auto` | `false` is rejected; production cookies are Secure |
-| `AUTH_CSRF_HEADER` | CSRF request header name | Optional; defaults to `X-CSRF-Token` | `X-CSRF-Token` | Keep aligned with the approved client contract |
-| `MICROSOFT_TENANT_ID` | Microsoft tenant used for ID token validation | Required when Microsoft auth is invoked | Empty until the local app registration is selected | IT supplies the production tenant ID |
-| `MICROSOFT_CLIENT_ID` | Application audience for ID token validation | Required when Microsoft auth is invoked | Empty until the local app registration is selected | IT supplies the production app registration client ID; it may differ from local |
-| `MICROSOFT_JWKS_CACHE_DIR` | Runtime JWKS cache directory | Optional locally; uses OS temp directory | Omit to use the OS temp directory; if set, use an absolute path | Required absolute path outside the public web root with restricted filesystem permissions |
-| `MICROSOFT_JWKS_CACHE_TTL` | JWKS cache lifetime in seconds | Optional; defaults to `21600` | `21600` | `1–2592000`, and at least the refresh interval |
-| `MICROSOFT_JWKS_REFRESH_INTERVAL` | Minimum interval between JWKS refreshes in seconds | Optional; defaults to `60` | `60` | `1–86400` |
-| `MICROSOFT_JWKS_TIMEOUT` | JWKS network timeout in seconds | Optional; defaults to `5` | `5` | `1–30` |
-| `MICROSOFT_JWKS_MAX_RESPONSE_BYTES` | Maximum JWKS response size | Optional; defaults to `1048576` | `1048576` | `1024–10485760` |
-| `MICROSOFT_CLOCK_SKEW` | Allowed token clock skew in seconds | Optional; defaults to `60` | `60` | `0–300`, subject to identity policy |
-| `MICROSOFT_MAX_TOKEN_BYTES` | Maximum accepted ID token size | Optional; defaults to `16384` | `16384` | `1024–65536` |
-| `ACCOUNT_PROFILE_LOCAL_M365_ENABLED` | Enables local Microsoft profile-only endpoints | Optional; defaults to disabled | `false` | Must remain `false`; it is effective only with `APP_ENV=local` |
-| `DRIVER_SUPPORT_ENABLED` | Enables the Driver Support service endpoint | Optional; defaults to disabled | `false` | Keep `false` until production integration is approved |
-| `DRIVER_SUPPORT_API_KEY` | Driver Support service credential | Required only when that local service is enabled | Provision a 64-character lowercase hex key locally | Provision through an approved secret manager; do not commit or log |
-| `DRIVER_FILE_INTEGRATION_ENABLED` | Enables local on-demand employee health-check/profile-image endpoints | Optional; defaults to `false` | Keep `false` unless testing with an ERP-authenticated session and an approved role policy | Must remain `false`; file endpoints are unavailable in production until trusted ERP authentication and authorization are integrated |
+| ตัวแปร | หน้าที่ | เงื่อนไข | ตัวอย่าง Local | Production |
+|---|---|---|---|---|
+| `APP_ENV` | เลือกโหมดการทำงาน | ไม่บังคับ; ค่าเริ่มต้น production | local | กำหนด `production` |
+| `DB_HOST` | Host ฐาน MariaDB | บังคับ | 127.0.0.1 | Host/IP ที่ IT อนุมัติ |
+| `DB_PORT` | Port ฐานข้อมูล | ไม่บังคับ; 3306 | 3307 | Port ที่ IT อนุมัติ |
+| `DB_USERNAME` | บัญชีฐานข้อมูล | บังคับ | กำหนดเอง | บัญชี SELECT-only |
+| `DB_PASSWORD` | รหัสผ่านฐานข้อมูล | บังคับนอก Local | ว่างได้เฉพาะฐาน Local ที่อนุญาต | ใช้ deployment secret |
+| `ERP_API_BASE_URL` | Origin ของ ERP API สำหรับ ErpApiClient | เมื่อใช้ ERP API client | https://erp.example.invalid | HTTPS origin ที่ IT อนุมัติ; ไม่มี path/query/user info/fragment |
+| `ERP_API_TIMEOUT` | Timeout ERP (วินาที) | ไม่บังคับ; 15 (1–300) | 15 | ตามนโยบาย IT |
+| `FRONTEND_URL` | Origin ที่อนุญาตสำหรับ CORS | Local default http://localhost:3000 | http://localhost:3000 | HTTPS origin ตรงตัว ไม่มี path/query/credentials/fragment |
+| `SESSION_NAME` | ชื่อ session cookie | ไม่บังคับ; SAFEOP_SESSION | SAFEOP_SESSION | ตามระบบที่อนุมัติ |
+| `AUTH_LOCAL_PROFILE_SESSION_NAME` | ชื่อ cookie แยกสำหรับ Local Profile | ไม่บังคับ; SAFEOP_PROFILE_SESSION | SAFEOP_PROFILE_SESSION | Local Profile ปิดใน Production; แยกจาก SESSION_NAME |
+| `AUTH_SESSION_NAME` | ชื่อเดิมแทน SESSION_NAME | ไม่บังคับ; SAFEOP_SESSION | ไม่ใช้ | ใช้ SESSION_NAME แทน ไม่ตั้งทั้งคู่ |
+| `AUTH_SESSION_IDLE_TIMEOUT` | อายุ session เมื่อไม่มีการใช้งาน (วินาที) | ไม่บังคับ; 1800 สูงสุด 86400 | 1800 | ตามนโยบาย session |
+| `AUTH_SESSION_ABSOLUTE_TIMEOUT` | อายุ session สูงสุด (วินาที) | ไม่บังคับ; 3600 สูงสุด 604800 | 3600 | ตามนโยบาย session |
+| `AUTH_PREAUTH_TIMEOUT` | อายุ challenge (วินาที) | ไม่บังคับ; 300 สูงสุด 900 | 300 | ตามนโยบาย |
+| `AUTH_COOKIE_PATH` | Path ของ cookie | ไม่บังคับ; / | / | จำกัดตาม deployment path |
+| `AUTH_COOKIE_DOMAIN` | Domain ของ cookie | ไม่บังคับ; ว่าง = host-only | ว่าง | ตาม topology ที่อนุมัติ |
+| `AUTH_COOKIE_SAMESITE` | SameSite ของ cookie | ไม่บังคับ; Lax | Lax | Lax/Strict เว้นแต่จำเป็นต้องใช้ None |
+| `AUTH_COOKIE_SECURE` | Secure cookie (true/false/auto) | ไม่บังคับ; auto | auto | บังคับ Secure; false ถูกปฏิเสธ |
+| `AUTH_CSRF_HEADER` | ชื่อ CSRF header | ไม่บังคับ; X-CSRF-Token | X-CSRF-Token | ตรงกับ client contract |
+| `MICROSOFT_TENANT_ID` | Tenant สำหรับตรวจ ID token | เมื่อใช้ Microsoft auth | กำหนดจาก Local app | IT กำหนดเมื่อใช้งาน |
+| `MICROSOFT_CLIENT_ID` | Audience สำหรับตรวจ ID token | เมื่อใช้ Microsoft auth | Local app client ID | IT กำหนด อาจต่างจาก Local |
+| `MICROSOFT_JWKS_CACHE_DIR` | Directory เก็บ JWKS cache | Local ไม่บังคับ | OS temp หรือ absolute path | Absolute path นอก webroot จำกัดสิทธิ์ |
+| `MICROSOFT_JWKS_CACHE_TTL` | อายุ JWKS cache (วินาที) | ไม่บังคับ; 21600 | 21600 | 1–2592000 และไม่น้อยกว่า refresh interval |
+| `MICROSOFT_JWKS_REFRESH_INTERVAL` | ช่วงขั้นต่ำระหว่าง refresh JWKS (วินาที) | ไม่บังคับ; 60 | 60 | 1–86400 |
+| `MICROSOFT_JWKS_TIMEOUT` | JWKS network timeout (วินาที) | ไม่บังคับ; 5 | 5 | 1–30 |
+| `MICROSOFT_JWKS_MAX_RESPONSE_BYTES` | ขนาด JWKS response สูงสุด (bytes) | ไม่บังคับ; 1048576 | 1048576 | 1024–10485760 |
+| `MICROSOFT_CLOCK_SKEW` | Clock skew ของ token (วินาที) | ไม่บังคับ; 60 | 60 | 0–300 |
+| `MICROSOFT_MAX_TOKEN_BYTES` | ขนาด ID token สูงสุด (bytes) | ไม่บังคับ; 16384 | 16384 | 1024–65536 |
+| `ACCOUNT_PROFILE_LOCAL_M365_ENABLED` | เปิด Local Microsoft Profile | ไม่บังคับ; false | false | ต้อง false |
+| `DRIVER_SUPPORT_ENABLED` | เปิด Driver Support | ไม่บังคับ; false | false | ปิดจนได้รับอนุมัติ |
+| `DRIVER_SUPPORT_API_KEY` | Service API key | บังคับเมื่อเปิด Driver Support | 64 ตัวอักษร hex พิมพ์เล็ก | เก็บใน secret manager ไม่ commit/log |
+| `DRIVER_FILE_INTEGRATION_ENABLED` | เปิด File API ใน Local | ไม่บังคับ; false | false จนอนุมัติบัญชีทดสอบ | ต้อง false; Production ยังใช้ไม่ได้แม้ true |
+| `DRIVER_FILE_LOCAL_M365_TENANT_ID` | Tenant GUID ที่อนุญาตอ่านไฟล์ | เมื่อทดสอบไฟล์ที่อนุมัติ | GUID ที่ IT อนุมัติ | ไม่ตั้งใน Production |
+| `DRIVER_FILE_LOCAL_M365_OBJECT_ID` | Object GUID ของบัญชีทดสอบ | เมื่อทดสอบไฟล์ที่อนุมัติ | GUID ที่ IT อนุมัติ | ไม่ตั้งใน Production |
 
-`ACCOUNT_PROFILE_LOCAL_M365_ENABLED` accepts only exact `true` to enable. `DRIVER_SUPPORT_ENABLED` accepts case-insensitive `true` after trimming. Missing or invalid values fail closed. Driver Support supports only `local` or `production` when explicitly enabled; keep the production template disabled by default. The Microsoft and Driver Support configuration classes validate their bounded numeric settings and identifiers.
+## ข้อกำหนดสำคัญ
 
-## Security and deployment notes
-
-- Actual `.env` files, runtime cache, logs and vendor dependencies are ignored by Git. `.env.example` and `.env.production.example` are the only intentionally tracked environment templates.
-- `ERP_API_BASE_URL` and Microsoft identifiers are environment-specific. Production and local Microsoft application registrations must be configured independently.
-- The JWKS cache contains runtime key data. Configure a production absolute directory outside the document root; the provider restricts directory and file permissions where the platform supports them.
-- `config/authorization.php` intentionally remains empty until IT approves role mappings. Code paths that invoke `RoleAuthorizationPolicy` therefore deny access by default. The existing Driver Search, Detail and CSV endpoints do not yet invoke the session/role middleware; production authentication integration for those endpoints remains pending IT confirmation.
-- `DRIVER_FILE_INTEGRATION_ENABLED` is a local-only development switch. Local file endpoints additionally require a loopback request, an ERP-authenticated session, and the existing `driver.read` role permission. The empty authorization map denies every role. Production endpoints fail closed even if the flag is set to `true`.
-- Production ERP authentication/session integration, ERP role mapping and the production CORS origin still require IT confirmation. This configuration document does not define those contracts.
-- Database names, table names, SQL and driver scope remain application business rules and are not environment variables.
+- `ACCOUNT_PROFILE_LOCAL_M365_ENABLED` เปิดได้ด้วยค่า `true` ตรงตัวเท่านั้น ส่วน `DRIVER_SUPPORT_ENABLED` รองรับ true แบบไม่สนตัวพิมพ์หลัง trim; ค่าที่หายหรือผิดรูปแบบไม่อนุญาตให้เปิดบริการ
+- Driver Support รองรับ local/production เมื่อเปิดและตั้ง key ถูกต้องเท่านั้น ค่าใน `$_ENV`, `$_SERVER` และ `getenv()` ต้องไม่ขัดแย้งกัน
+- File API ต้องใช้ `APP_ENV=local`, เปิด Local Profile และ File Integration, เรียกจาก loopback, มี profile session ที่ยังไม่หมดอายุ และ tenant/object ID ตรง allowlist ที่ IT อนุมัติ ดู [File API](driver-file-api.md) สิทธิ์นี้ไม่ใช่ ERP session และไม่ให้สิทธิ์ API อื่น
+- Production File API ตอบ 503 แม้ตั้ง flag เป็น true จนกว่าจะมีการพัฒนาและอนุมัติ trusted ERP authorization
+- `config/authorization.php` ยังว่าง ส่วนที่เรียก RoleAuthorizationPolicy จึง deny by default แต่ Search/Get/Export ยังไม่ได้เรียก middleware ดังกล่าว ต้องให้ IT บังคับสิทธิ์ก่อนเปิดใช้งาน
+- `.env` จริง, vendor, cache และ logs ไม่ควรอยู่ใน Git; ใช้ `.env.example` และ `.env.production.example` เป็นแม่แบบเท่านั้น
+- แยก Microsoft app registration และ ERP API origin ตาม environment; จำกัดสิทธิ์ directory ของ JWKS และ PHP session นอก webroot
+- ชื่อฐานข้อมูล ตาราง SQL และขอบเขตคนขับเป็น business rules ไม่ใช่ environment variables
+- Production domain, CORS, ERP identity/session contract และ role mapping ยังรอ IT ยืนยัน
