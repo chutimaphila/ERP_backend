@@ -125,8 +125,9 @@ final class DriverSupportAuthenticator
     }
 
     /** Read HTTP headers from the current SAPI without consulting query parameters. */
-    public function authenticateFromGlobals(): DriverSupportAuthenticationResult
+    public function authenticateFromGlobals(?array $server = null): DriverSupportAuthenticationResult
     {
+        $server ??= $_SERVER;
         $headers = [];
         if (function_exists('getallheaders')) {
             $sapiHeaders = getallheaders();
@@ -140,9 +141,9 @@ final class DriverSupportAuthenticator
             return $this->authenticate(['X-API-Key' => []]);
         }
 
-        $serverHasHeader = array_key_exists('HTTP_X_API_KEY', $_SERVER);
+        $serverHasHeader = array_key_exists('HTTP_X_API_KEY', $server);
         if ($serverHasHeader) {
-            $serverValue = $_SERVER['HTTP_X_API_KEY'];
+            $serverValue = $server['HTTP_X_API_KEY'];
             if (!is_string($serverValue)) {
                 return $this->authenticate(['X-API-Key' => []]);
             }

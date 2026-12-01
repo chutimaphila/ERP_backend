@@ -109,7 +109,7 @@ final class DriverSupportEndpoint
 
         try {
             $configuration ??= DriverSupportConfig::fromEnvironment();
-            $authentication = (new DriverSupportAuthenticator($configuration))->authenticateFromGlobals();
+            $authentication = (new DriverSupportAuthenticator($configuration))->authenticateFromGlobals($server);
             if (!$authentication->isAuthenticated()) {
                 return self::error($authentication->statusCode(), $authentication->message());
             }
@@ -147,7 +147,8 @@ final class DriverSupportEndpoint
                 $repository,
                 $value
             );
-        } catch (Throwable) {
+        } catch (Throwable $exception) {
+            error_log('[Driver Support] Request processing failed (' . $operation . '; ' . get_class($exception) . ').');
             return self::error(500, 'Unable to retrieve Driver Support data.');
         }
     }
@@ -212,11 +213,18 @@ final class DriverSupportEndpoint
         foreach ($parts as $part) {
             $equalsAt = strpos($part, '=');
             $rawName = $equalsAt === false ? $part : substr($part, 0, $equalsAt);
-            $name = urldecode($rawName);
+            $decodedName = urldecode($rawName);
+            $name = str_replace(['.', ' '], '_', $decodedName);
 
             if ($name === $parameter) {
+                if ($decodedName !== $parameter) {
+                    return true;
+                }
                 $matches++;
             } elseif (str_starts_with($name, $parameter . '[')) {
+                return true;
+            } elseif (trim($name, '_') === $parameter) {
+                // PHP normalizes dots and spaces in names; reject whitespace aliases too.
                 return true;
             }
 

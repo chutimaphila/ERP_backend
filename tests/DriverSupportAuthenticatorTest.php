@@ -42,8 +42,8 @@ foreach ([
     ['APP_ENV' => 'local', 'DRIVER_SUPPORT_ENABLED' => 'true'],
     ['APP_ENV' => 'local', 'DRIVER_SUPPORT_ENABLED' => 'true', 'DRIVER_SUPPORT_API_KEY' => ''],
     ['APP_ENV' => 'local', 'DRIVER_SUPPORT_ENABLED' => 'true', 'DRIVER_SUPPORT_API_KEY' => 'malformed'],
-    ['APP_ENV' => 'production', 'DRIVER_SUPPORT_ENABLED' => 'true', 'DRIVER_SUPPORT_API_KEY' => $syntheticKey],
     ['APP_ENV' => 'development', 'DRIVER_SUPPORT_ENABLED' => 'true', 'DRIVER_SUPPORT_API_KEY' => $syntheticKey],
+    ['DRIVER_SUPPORT_ENABLED' => 'true', 'DRIVER_SUPPORT_API_KEY' => $syntheticKey],
     ['APP_ENV' => 'local', 'DRIVER_SUPPORT_ENABLED' => 'perhaps', 'DRIVER_SUPPORT_API_KEY' => $syntheticKey],
 ] as $invalidConfiguration) {
     $config = DriverSupportConfig::fromEnvironment($invalidConfiguration);
@@ -63,8 +63,8 @@ $environmentCases = [
     [
         ['APP_ENV' => 'production', 'DRIVER_SUPPORT_ENABLED' => 'true', 'DRIVER_SUPPORT_API_KEY' => $syntheticKey],
         [],
-        'unavailable',
-        'Production environment',
+        'ready',
+        'Valid production environment',
     ],
     [
         ['APP_ENV' => 'staging', 'DRIVER_SUPPORT_ENABLED' => 'true', 'DRIVER_SUPPORT_API_KEY' => $syntheticKey],

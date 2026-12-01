@@ -72,7 +72,8 @@ final class DriverSupportConfig
             return new self('disabled', null);
         }
 
-        if (($environment['APP_ENV'] ?? null) !== 'local') {
+        $appEnvironment = $environment['APP_ENV'] ?? null;
+        if (!is_string($appEnvironment) || !in_array($appEnvironment, ['local', 'production'], true)) {
             return new self('unavailable', null);
         }
 

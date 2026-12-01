@@ -1,4 +1,4 @@
-# Driver Support API
+﻿# Driver Support API
 
 เอกสารนี้อธิบาย API แบบ read-only สำหรับเชื่อมต่อระบบ Driver Support กับ ERP backend ใช้ implementation ปัจจุบันเป็นแหล่งอ้างอิง API ทำงานผ่าน backend-to-backend เท่านั้น
 
@@ -32,7 +32,7 @@ DRIVER_SUPPORT_API_KEY=<64-lowercase-hex-characters>
 
 ค่าเริ่มต้นใน template คือ `DRIVER_SUPPORT_ENABLED=false` และไม่มี API key ที่ใช้งานได้ ต้องสร้าง key แบบสุ่ม 64 ตัวอักษร hexadecimal ตัวพิมพ์เล็กและเก็บเป็น secret ใน environment ของ backend ห้ามใส่ key จริงในเอกสารหรือ source control
 
-ระบบ fail closed: ปิดเมื่อ integration ถูก disable; คืน `503` เมื่อเปิดแต่ key หาย/รูปแบบไม่ถูกต้อง, `APP_ENV` ไม่ใช่ `local`, หรือแหล่งค่า environment ขัดแย้งกัน ค่าที่ตั้งใน environment ต้องสอดคล้องกันระหว่าง `$_ENV`, `$_SERVER` และ `getenv()` เมื่อมีค่าจากหลายแหล่ง
+ระบบ fail closed: ปิดเมื่อ integration ถูก disable; คืน `503` เมื่อเปิดแต่ key หาย/รูปแบบไม่ถูกต้อง, `APP_ENV` ไม่ใช่ `local` หรือ `production`, หรือแหล่งค่า environment ขัดแย้งกัน ค่าที่ตั้งใน environment ต้องสอดคล้องกันระหว่าง `$_ENV`, `$_SERVER` และ `getenv()` เมื่อมีค่าจากหลายแหล่ง
 
 ## Service-to-service authentication และข้อกำหนดความปลอดภัย
 
@@ -47,7 +47,7 @@ Accept: application/json
 
 Consuming backend ต้องตรวจ session/token และสิทธิ์ผู้ใช้ก่อนเรียก API และต้องได้ `EMPLOYEE_CODE` จากตัวตนผู้ขับรถที่ผ่านการยืนยันแล้ว ห้ามเชื่อรหัสพนักงานที่ frontend ส่งมาโดยตรงเพื่อเลือกอ่านข้อมูล
 
-Driver Support ปิดโดยค่าเริ่มต้นและ implementation ปัจจุบันรองรับ `APP_ENV=local` เท่านั้น ทุก query อ่านข้อมูล ERP แบบ read-only การติดตั้ง production ต้องผ่าน security review แยกต่างหาก รวมถึง secret management/rotation, TLS และ network controls, least-privilege database account, การตรวจ authorization และการตรวจพฤติกรรม duplicate header ของ web server/proxy ที่จะใช้จริง
+Driver Support ปิดโดยค่าเริ่มต้นและรองรับ `APP_ENV=local` และ `APP_ENV=production` เมื่อ integration เปิดโดยชัดแจ้งและกำหนดค่า valid ทุก query อ่านข้อมูล ERP แบบ read-only ก่อนเปิด production ต้องได้รับอนุมัติและกำหนด HTTPS enforcement, trusted reverse proxy (ห้ามเชื่อ forwarded headers ที่ไม่ trusted), network restrictions, rate limiting, secret provisioning/rotation/revocation, least-privilege database account, consumer-side driver authorization และ duplicate-header handling ที่ web server/proxy
 
 ## รูปแบบ request และ response ร่วม
 
@@ -225,12 +225,12 @@ Driver Support ปิดโดยค่าเริ่มต้นและ impl
 | `400` | `Invalid or missing LICENSE_PLATE.` | ทะเบียนขาด/ไม่ผ่าน validation หรือเกินความยาว |
 | `400` | `Invalid or duplicate request parameter.` | มี query parameter ซ้ำหรือใช้ array syntax |
 | `401` | `Service authentication failed.` | API key ขาด ผิดรูปแบบ ไม่ตรง หรือ header กำกวม |
-| `403` | `Service is not authorized for this resource.` | service identity ไม่มี permission สำหรับ route; route ทั้งสามได้รับ permission ใน configuration ปัจจุบัน |
+| `403` | `Service permission denied.` | service identity ไม่มี permission สำหรับ route; permission ของ service ไม่ครอบคลุม route |
 | `404` | `Driver not found.` | ไม่พบพนักงาน หรือพนักงานไม่ผ่าน eligibility |
 | `404` | `Vehicle not found.` | ไม่พบทะเบียนรถ |
 | `405` | `Method not allowed.` | ใช้ method อื่นที่ไม่ใช่ GET; response ระบุ `Allow: GET` |
 | `500` | `Unable to retrieve Driver Support data.` | query/database failure หรือข้อมูลซ้ำ/ผิดรูปแบบที่ระบบไม่สามารถตอบได้อย่างปลอดภัย |
-| `503` | `Driver Support integration is unavailable.` | integration ปิด, configuration/key ไม่พร้อมหรือผิดรูปแบบ, environment ไม่ใช่ local หรือ environment sources ขัดแย้งกัน |
+| `503` | `Driver Support integration is unavailable.` | integration ปิด, configuration/key ไม่พร้อมหรือผิดรูปแบบ, environment ไม่ใช่ local/production หรือ environment sources ขัดแย้งกัน |
 
 ## ตัวอย่างเรียกใช้งาน
 
@@ -238,7 +238,7 @@ Driver Support ปิดโดยค่าเริ่มต้นและ impl
 
 สร้าง environment เฉพาะ backend integration:
 
-- `driverSupportBaseUrl`: `http://127.0.0.1:8080`
+- `driverSupportBaseUrl`: `http://127.0.0.1:8010`
 - `driverSupportApiKey`: ตั้งเป็น secret value ใน Postman และห้าม export/share ค่านั้น
 
 เลือก method `GET`, ใช้ URL endpoint ข้างต้น, ใส่ query parameter ที่ตรงกับ endpoint และตั้ง `X-API-Key` เป็น `{{driverSupportApiKey}}`; เพิ่ม `Accept: application/json` เพื่อระบุรูปแบบที่ต้องการ
@@ -248,21 +248,21 @@ Driver Support ปิดโดยค่าเริ่มต้นและ impl
 ใช้ placeholder แล้วแทนค่าจาก secret store ใน backend environment; อย่าวาง key จริงลง shell history หรือแชร์ command ที่มี key:
 
 ```sh
-curl --get 'http://127.0.0.1:8080/driver-support/driver.php' \
+curl --get 'http://127.0.0.1:8010/driver-support/driver.php' \
   --data-urlencode 'EMPLOYEE_CODE=<authenticated-driver-code>' \
   --header 'X-API-Key: <secret-from-backend-environment>' \
   --header 'Accept: application/json'
 ```
 
 ```sh
-curl --get 'http://127.0.0.1:8080/driver-support/vehicle.php' \
+curl --get 'http://127.0.0.1:8010/driver-support/vehicle.php' \
   --data-urlencode 'LICENSE_PLATE=<plate>' \
   --header 'X-API-Key: <secret-from-backend-environment>' \
   --header 'Accept: application/json'
 ```
 
 ```sh
-curl --get 'http://127.0.0.1:8080/driver-support/vehicles.php' \
+curl --get 'http://127.0.0.1:8010/driver-support/vehicles.php' \
   --data-urlencode 'EMPLOYEE_CODE=<authenticated-driver-code>' \
   --header 'X-API-Key: <secret-from-backend-environment>' \
   --header 'Accept: application/json'
@@ -281,7 +281,8 @@ curl --get 'http://127.0.0.1:8080/driver-support/vehicles.php' \
 
 - โค้ดปัจจุบันเปิดให้ใช้เฉพาะ `APP_ENV=local`; การตั้ง environment อื่นตอบ `503` โดยตั้งใจ
 - PHP development server ที่ bind `127.0.0.1` ใช้ได้เฉพาะเครื่องเดียวกัน ไม่ใช่ URL สำหรับทดสอบข้ามเครื่อง
-- API key เป็น service-level credential และ service authorization ไม่ได้ให้ข้อมูลว่าผู้เรียกมีสิทธิ์ดู driver รายใด; consuming backend ต้องบังคับ driver-level authorization เอง
+- API key เป็น service-level credential และ API key เป็น service credential ไม่ใช่ driver credential; consuming backend ต้องตรวจ driver-level authorization และผูก EMPLOYEE_CODE กับ identity ที่ยืนยันแล้ว; consuming backend ต้องบังคับ driver-level authorization เอง
 - API 2 ค้นตามทะเบียนโดยไม่มี factory หรือ vehicle status filter; API 3 คืนรายการตาม `DRIVER_CODE` โดยไม่มี factory/status filter
 - ก่อน production ต้องอนุมัติ deployment architecture และ network exposure, TLS, secret provisioning/rotation, database grants, monitoring/log redaction, authorization policy และ duplicate-header enforcement ของ web server/reverse proxy
 - เอกสารนี้ไม่อนุมัติ production deployment และไม่กำหนด hostname, key หรือ production environment values
+

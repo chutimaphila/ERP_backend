@@ -200,8 +200,17 @@ $productionConfig = DriverSupportConfig::fromEnvironment([
     'APP_ENV' => 'production', 'DRIVER_SUPPORT_ENABLED' => 'true', 'DRIVER_SUPPORT_API_KEY' => $apiKey,
 ]);
 $result = runDriverSupportEndpoint('driver', ['EMPLOYEE_CODE' => '000123'], 'EMPLOYEE_CODE=000123', $fixture, $apiKey, 'GET', $productionConfig);
-assertEndpointStatus($result, 503, 'Non-local environment');
-driverSupportEndpointAssert($result['factoryCalls'] === 0, 'Non-local environment reached repository factory.');
+assertEndpointStatus($result, 200, 'Production-enabled integration');
+driverSupportEndpointAssert($result['factoryCalls'] === 1, 'Valid production integration did not reach repository factory.');
+
+foreach ([[], ['APP_ENV' => 'staging']] as $invalidEnvironment) {
+    $environmentWithEnabled = $invalidEnvironment + [
+        'DRIVER_SUPPORT_ENABLED' => 'true',
+        'DRIVER_SUPPORT_API_KEY' => $apiKey,
+    ];
+    $invalidEnvironmentConfig = DriverSupportConfig::fromEnvironment($environmentWithEnabled);
+    driverSupportEndpointAssert($invalidEnvironmentConfig->status() === 'unavailable', 'Enabled integration accepted a missing or unsupported APP_ENV.');
+}
 
 foreach ([
     [
@@ -243,6 +252,12 @@ $invalidInputs = [
     [[], '', 'Missing parameter'],
     [['EMPLOYEE_CODE' => ''], 'EMPLOYEE_CODE=', 'Empty parameter'],
     [['EMPLOYEE_CODE' => ['000123']], 'EMPLOYEE_CODE%5B%5D=000123', 'Array parameter'],
+    [['EMPLOYEE_CODE' => '000123'], 'EMPLOYEE.CODE=000123', 'PHP-normalized parameter name'],
+    [['EMPLOYEE_CODE' => '000123'], 'EMPLOYEE_CODE=000123&EMPLOYEE.CODE=000124', 'Normalized duplicate parameter names'],
+    [['EMPLOYEE_CODE' => '000123'], 'EMPLOYEE_CODE%20=000123', 'Whitespace-normalized parameter name'],
+    [['EMPLOYEE_CODE' => '000123'], '%20EMPLOYEE_CODE=000123', 'Leading-whitespace parameter alias'],
+    [['EMPLOYEE_CODE' => '000123'], 'EMPLOYEE_CODE=000123&EMPLOYEE%5FCODE=000124', 'Mixed canonical and encoded duplicate'],
+    [['EMPLOYEE_CODE' => '000123'], 'EMPLOYEE_CODE=000123&EMPLOYEE_CODE[]=000124', 'Mixed canonical and array alias'],
     [['EMPLOYEE_CODE' => '0001234'], 'EMPLOYEE_CODE=0001234', 'Oversized employee code'],
     [['EMPLOYEE_CODE' => "\xFF"], 'EMPLOYEE_CODE=%FF', 'Malformed UTF-8 parameter'],
     [['EMPLOYEE_CODE' => "000\n12"], 'EMPLOYEE_CODE=bad', 'Control character'],
@@ -250,11 +265,31 @@ $invalidInputs = [
     [['EMPLOYEE_CODE' => '000124'], '%45MPLOYEE_CODE=000123&EMPLOYEE_CODE=000124', 'Encoded duplicate query parameter'],
     [['EMPLOYEE_CODE' => ['000124']], 'EMPLOYEE_CODE%5B%5D=000124', 'Bracketed query parameter'],
 ];
+foreach ([
+    'EMPLOYEE_CODE=000123' => ['EMPLOYEE_CODE' => '000123'],
+    'EMPLOYEE%5FCODE=000123' => ['EMPLOYEE_CODE' => '000123'],
+    'LICENSE%5FPLATE=TH%E0%B8%81-1234' => ['LICENSE_PLATE' => 'THก-1234'],
+] as $raw => $expectedParsed) {
+    parse_str($raw, $parsedByPhp);
+    driverSupportEndpointAssert($parsedByPhp === $expectedParsed, 'PHP query parsing fixture differs from expected canonical parsing.');
+}
 foreach ($invalidInputs as [$query, $rawQuery, $name]) {
     $fixture = new DriverSupportEndpointFixtureRepository(endpointDriverFixture());
     $result = runDriverSupportEndpoint('driver', $query, $rawQuery, $fixture, $apiKey, 'GET', $readyConfig);
     assertEndpointStatus($result, 400, $name);
     driverSupportEndpointAssert($result['factoryCalls'] === 0, $name . ' reached repository factory.');
+}
+
+foreach ([
+    ['vehicle', ['LICENSE_PLATE' => 'THก-1234'], 'LICENSE%5FPLATE=TH%E0%B8%81-1234', 'Encoded canonical plate'],
+    ['vehicles', ['EMPLOYEE_CODE' => '000123'], 'EMPLOYEE%5FCODE=000123', 'Encoded canonical employee code'],
+] as [$operation, $query, $raw, $name]) {
+    $fixture = $operation === 'vehicle'
+        ? new DriverSupportEndpointFixtureRepository(vehicle: endpointVehicleFixture('THก-1234'))
+        : new DriverSupportEndpointFixtureRepository(endpointDriverFixture());
+    $result = runDriverSupportEndpoint($operation, $query, $raw, $fixture, $apiKey, 'GET', $readyConfig);
+    assertEndpointStatus($result, 200, $name);
+    driverSupportEndpointAssert($result['factoryCalls'] === 1, $name . ' did not invoke its repository.');
 }
 
 $tooLongPlate = str_repeat('ก', 51);

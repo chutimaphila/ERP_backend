@@ -35,10 +35,10 @@ Copy `.env.example` to `.env` for local development. Never commit `.env` or put 
 | `MICROSOFT_CLOCK_SKEW` | Allowed token clock skew in seconds | Optional; defaults to `60` | `60` | `0–300`, subject to identity policy |
 | `MICROSOFT_MAX_TOKEN_BYTES` | Maximum accepted ID token size | Optional; defaults to `16384` | `16384` | `1024–65536` |
 | `ACCOUNT_PROFILE_LOCAL_M365_ENABLED` | Enables local Microsoft profile-only endpoints | Optional; defaults to disabled | `false` | Must remain `false`; it is effective only with `APP_ENV=local` |
-| `DRIVER_SUPPORT_ENABLED` | Enables the local Driver Support service endpoint | Optional; defaults to disabled | `false` | Must remain `false`; service is local-only |
-| `DRIVER_SUPPORT_API_KEY` | Local Driver Support API key | Required only when that local service is enabled | Generate a local 64-character lowercase hex key | Do not configure in production |
+| `DRIVER_SUPPORT_ENABLED` | Enables the Driver Support service endpoint | Optional; defaults to disabled | `false` | Keep `false` until production integration is approved |
+| `DRIVER_SUPPORT_API_KEY` | Driver Support service credential | Required only when that local service is enabled | Provision a 64-character lowercase hex key locally | Provision through an approved secret manager; do not commit or log |
 
-`ACCOUNT_PROFILE_LOCAL_M365_ENABLED` accepts only exact `true` to enable. `DRIVER_SUPPORT_ENABLED` accepts case-insensitive `true` after trimming. Missing or invalid values leave development features disabled. The Microsoft and Driver Support configuration classes validate their bounded numeric settings and identifiers.
+`ACCOUNT_PROFILE_LOCAL_M365_ENABLED` accepts only exact `true` to enable. `DRIVER_SUPPORT_ENABLED` accepts case-insensitive `true` after trimming. Missing or invalid values fail closed. Driver Support supports only `local` or `production` when explicitly enabled; keep the production template disabled by default. The Microsoft and Driver Support configuration classes validate their bounded numeric settings and identifiers.
 
 ## Security and deployment notes
 

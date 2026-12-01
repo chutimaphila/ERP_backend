@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "a4d21cb8-86db-4f43-a4e4-f78d013e7e24",
     "name": "Driver Support API",
-    "description": "Collection สำหรับทดสอบ Driver Support API บน local เท่านั้น ตั้งค่า environment variables ก่อนส่ง request และห้ามใช้ API key ใน frontend\n\nBackend ผู้เรียกต้องตรวจ driver-level authorization และกำหนด EMPLOYEE_CODE จาก identity ที่ยืนยันแล้ว",
+    "description": "Collection สำหรับทดสอบ Driver Support API (ค่าเริ่มต้นเป็น local) ตั้งค่า environment variables ก่อนส่ง request และห้ามใช้ API key ใน frontend\n\nBackend ผู้เรียกต้องตรวจ driver-level authorization และกำหนด EMPLOYEE_CODE จาก identity ที่ยืนยันแล้ว",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
