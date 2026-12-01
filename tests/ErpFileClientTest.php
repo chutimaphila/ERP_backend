@@ -35,7 +35,7 @@ $healthClient = new ErpFileClient(static function (string $url, array $options) 
 $health = $healthClient->healthCheckDocument('A B/é+?');
 erpFileAssert($health->body() === $pdf && $health->contentType() === 'application/pdf', 'Valid synthetic PDF was not returned.');
 erpFileAssert($health->filename() === 'employee-health-check.pdf' && $health->disposition() === 'attachment', 'Health document response metadata was not generated safely.');
-erpFileAssert($request['url'] === 'https://kpattgroup.com/api/download/employee_healthcheckup?healthcheck_file=A%20B%2F%C3%A9%2B%3F', 'Health endpoint, fixed host, parameter, or RFC 3986 encoding changed.');
+erpFileAssert($request['url'] === 'https://www.kpattgroup.com/api/download/employee_healthcheckup?healthcheck_file=A%20B%2F%C3%A9%2B%3F', 'Health endpoint, confirmed host, parameter, or RFC 3986 encoding changed.');
 erpFileAssert($request['options']['connect_timeout'] === 5 && $request['options']['timeout'] === 30 && $request['options']['max_response_bytes'] === 20 * 1024 * 1024, 'Health transport bounds changed.');
 erpFileAssert($request['options']['verify_peer'] === true && $request['options']['verify_host'] === 2 && $request['options']['follow_redirects'] === false, 'TLS/redirect controls are unsafe.');
 
@@ -56,7 +56,7 @@ foreach ($images as [$mime, $bytes, $filename]) {
     $image = $client->profileImage('profile/+ ref');
     erpFileAssert($image->contentType() === $mime && $image->filename() === $filename, 'Supported synthetic image was rejected or filename was unsafe.');
     erpFileAssert($image->disposition() === 'inline', 'Profile image disposition changed.');
-    erpFileAssert($imageRequest['url'] === 'https://kpattgroup.com/api/download/employee_profile?profile=profile%2F%2B%20ref', 'Profile endpoint or query encoding changed.');
+    erpFileAssert($imageRequest['url'] === 'https://www.kpattgroup.com/api/download/employee_profile?profile=profile%2F%2B%20ref', 'Profile endpoint, confirmed host, or query encoding changed.');
     erpFileAssert($imageRequest['options']['timeout'] === 15 && $imageRequest['options']['max_response_bytes'] === 5 * 1024 * 1024, 'Profile image transfer limits changed.');
 }
 

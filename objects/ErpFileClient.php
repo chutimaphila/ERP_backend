@@ -5,7 +5,7 @@ declare(strict_types=1);
 /** Binary-only client for the two approved ERP employee file endpoints. */
 final class ErpFileClient
 {
-    private const UPSTREAM_ORIGIN = 'https://kpattgroup.com';
+    private const UPSTREAM_ORIGIN = 'https://www.kpattgroup.com';
     private const CONNECT_TIMEOUT_SECONDS = 5;
 
     private $transport;

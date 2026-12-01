@@ -10,10 +10,10 @@ The upstream contract supplied by IT is:
 
 | SAFE-OP file | Upstream request |
 | --- | --- |
-| Health check | `GET https://kpattgroup.com/api/download/employee_healthcheckup?healthcheck_file={HEALTHCHECKUP_NAME}` |
-| Profile image | `GET https://kpattgroup.com/api/download/employee_profile?profile={PROFILEIMAGE_NAME}` |
+| Health check | `GET https://www.kpattgroup.com/api/download/employee_healthcheckup?healthcheck_file={HEALTHCHECKUP_NAME}` |
+| Profile image | `GET https://www.kpattgroup.com/api/download/employee_profile?profile={PROFILEIMAGE_NAME}` |
 
-SAFE-OP builds these fixed requests using RFC 3986 query encoding. Frontend input cannot select an upstream host, path, parameter name, or filename. The file API is not called by automated tests or development browsers; tests use a mocked transport and synthetic files.
+SAFE-OP builds these fixed requests using RFC 3986 query encoding. Frontend input cannot select an upstream host, path, parameter name, or filename. Automated tests use a mocked transport and synthetic files; they never contact the ERP File API. A live upstream request occurs only after a local request passes the integration, loopback, and applicable user authorization checks.
 
 ## SAFE-OP endpoints
 
@@ -35,13 +35,13 @@ Errors use the existing JSON response envelope and are not forwarded from upstre
 | HTTP | Meaning |
 | --- | --- |
 | 400 | Invalid or ambiguous query parameters or invalid `CODE` |
-| 401 | No valid ERP-authenticated session when local integration is explicitly enabled |
-| 403 | Request is not loopback in local mode, or the existing policy denies `driver.read` |
+| 401 | No valid, unexpired local Microsoft Profile Session (local M365 file policy) |
+| 403 | Request is not loopback, or the verified local tenant/object ID is not allowlisted; the production ERP policy also denies `driver.read` |
 | 404 | Driver/reference or upstream file not found |
 | 405 | Method other than GET |
 | 409 | More than one eligible driver row matches the `CODE` |
 | 502 | Upstream error, unsupported content, MIME/signature mismatch, or transfer failure |
-| 503 | Integration disabled or unavailable |
+| 503 | Integration disabled/unavailable or local allowlist configuration is missing or invalid |
 
 Errors use `Cache-Control: no-store` (endpoint-generated errors add `private`). Upstream response bodies, headers, cookies, filenames, and detailed transport errors are not passed to the caller.
 
@@ -59,7 +59,19 @@ The client buffers no more than the applicable limit and validates the upstream 
 
 ## Authentication and authorization status
 
-`DRIVER_FILE_INTEGRATION_ENABLED` defaults to `false`. Production is always unavailable in this implementation, including when the setting is mistakenly set to `true`. Local activation requires `APP_ENV=local`, an explicit flag, a loopback request, a valid ERP-authenticated session, and the existing `driver.read` role permission. Local Microsoft Profile sessions are not accepted. `config/authorization.php` remains empty, so the current policy denies all roles and no employee file is retrievable through these endpoints.
+`DRIVER_FILE_INTEGRATION_ENABLED` defaults to `false`. Production is always unavailable in this implementation, including when the setting is mistakenly set to `true`; its existing ERP session and `driver.read` authorization path remains unchanged. Local activation requires `APP_ENV=local`, `ACCOUNT_PROFILE_LOCAL_M365_ENABLED=true`, an explicit file integration flag, a loopback request, a valid unexpired Local Microsoft Profile Session, and an exact match to the locally configured verified Microsoft tenant ID and object ID. This permission is limited to these two file endpoints and does not create an ERP session or grant any other permission. Missing, malformed, or conflicting allowlist configuration denies access. Email, domain, role, and frontend-supplied claims are not used for authorization.
+
+For approved local testing, configure the following in the backend's local environment after IT has confirmed that the Microsoft account is company-authorized:
+
+```dotenv
+APP_ENV=local
+ACCOUNT_PROFILE_LOCAL_M365_ENABLED=true
+DRIVER_FILE_INTEGRATION_ENABLED=true
+DRIVER_FILE_LOCAL_M365_TENANT_ID=<IT-approved tenant GUID>
+DRIVER_FILE_LOCAL_M365_OBJECT_ID=<IT-approved test account object GUID>
+```
+
+Obtain the GUIDs through the approved Microsoft/IT administration process and set them only in the developer's untracked local environment. Do not copy them from browser query parameters or hardcode them in tracked source. Keep the feature disabled until approval is confirmed. The upstream file host and endpoint paths are fixed in the backend; do not add the host or document references to frontend configuration.
 
 No roles or user override are configured here. IT must confirm the canonical case-sensitive ERP values for Safety and AdminIT, production authentication/session context, and an immutable trusted identity for the designated IT Support user. The email address alone is not an authorization credential. The future AdminIT override must come from a verified tenant/object ID or an IT-approved immutable ERP subject, not frontend claims.
 

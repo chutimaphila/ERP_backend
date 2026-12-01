@@ -11,7 +11,12 @@ require_once __DIR__ . '/Driver.php';
 /** Shared pipeline for the two fixed, on-demand employee file endpoints. */
 final class DriverFileEndpoint
 {
-    public static function dispatch(string $kind): never
+    /** Optional resolver/client factory are internal seams for synthetic integration tests only. */
+    public static function dispatch(
+        string $kind,
+        ?callable $referenceResolver = null,
+        ?callable $clientFactory = null
+    ): never
     {
         $configuration = DriverFileConfig::fromEnvironment();
         $route = self::route($kind);
@@ -34,25 +39,29 @@ final class DriverFileEndpoint
             DriverFileHttpError::send(503, 'FILE_INTEGRATION_UNAVAILABLE', 'Driver file access is unavailable.');
         }
 
-        if (!in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)) {
+        if (!self::isLoopbackAddress(is_string($_SERVER['REMOTE_ADDR'] ?? null) ? $_SERVER['REMOTE_ADDR'] : '')) {
             DriverFileHttpError::send(403, 'LOCAL_ACCESS_ONLY', 'Driver file access is unavailable.');
         }
 
-        require_once __DIR__ . '/../middleware/require_driver_read_permission.php';
-        requireDriverReadPermission();
+        require_once __DIR__ . '/../middleware/require_driver_file_access.php';
+        requireDriverFileAccess();
 
         try {
-            require_once __DIR__ . '/../config/erp_database.php';
-            $driver = new Driver(Database::connect('kpattgroup_admin'));
-            $reference = $route['reference_method'] === 'healthcheck'
-                ? $driver->getHealthCheckFileReferenceByCode($code)
-                : $driver->getProfileImageFileReferenceByCode($code);
+            if ($referenceResolver !== null) {
+                $reference = $referenceResolver($route['reference_method'], $code);
+            } else {
+                require_once __DIR__ . '/../config/erp_database.php';
+                $driver = new Driver(Database::connect('kpattgroup_admin'));
+                $reference = $route['reference_method'] === 'healthcheck'
+                    ? $driver->getHealthCheckFileReferenceByCode($code)
+                    : $driver->getProfileImageFileReferenceByCode($code);
+            }
 
             if ($reference === null) {
                 DriverFileHttpError::send(404, 'FILE_NOT_FOUND', 'Requested file was not found.');
             }
 
-            $client = new ErpFileClient();
+            $client = $clientFactory !== null ? $clientFactory($route['reference_method']) : new ErpFileClient();
             $file = $route['reference_method'] === 'healthcheck'
                 ? $client->healthCheckDocument($reference)
                 : $client->profileImage($reference);
@@ -79,5 +88,10 @@ final class DriverFileEndpoint
             'profile' => ['reference_method' => 'profile'],
             default => throw new InvalidArgumentException('Unknown driver file operation.'),
         };
+    }
+
+    public static function isLoopbackAddress(string $address): bool
+    {
+        return in_array($address, ['127.0.0.1', '::1'], true);
     }
 }
