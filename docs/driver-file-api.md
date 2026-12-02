@@ -78,6 +78,6 @@ Error ใช้ `Cache-Control: private, no-store` ไม่ส่ง body, head
 
 สิทธิ์ `driver.read` ตรงกับ role `Admin`, `AdminIT` และ `Safety` เท่านั้น โดยใช้ exact role name; role อื่นถูกปฏิเสธ การ login เองยังไม่จำกัด role
 
-Production standalone eligibility ขณะนี้ยัง `DenyAll`; การเปิด feature flag ไม่ทำให้ผู้ใช้ผ่าน authorization ก่อน IT จะอนุมัตินโยบาย eligibility ที่อ้างอิงแหล่งข้อมูลที่เชื่อถือได้ ตัว `ErpFileClient` เดิมคง transport/endpoint/TLS behavior เดิมไว้และไม่เพิ่ม upstream credential; ต้องยืนยันกับ IT ว่า ERP file endpoints ได้รับการป้องกันตาม deployment model หรือระบุ contract ที่อนุมัติก่อนเปิด Production
+Production eligibility ตั้งค่าเริ่มต้นเป็น `deny_all`; IT อาจกำหนด `mapped_user` ได้หลังอนุมัติว่า unique verified ERP identity mapping เพียงพอต่อ eligibility โดยต้องรับทราบว่า schema ไม่มี account-status field การเปิด `DRIVER_FILE_INTEGRATION_ENABLED` เพียงค่าเดียวไม่เปิดการเข้าถึงโดยสมบูรณ์: ต้องเปิด standalone authentication ตาม approval และผ่าน session, eligibility, mapping, `driver.read` และ file feature gate ก่อน ตัว `ErpFileClient` คง transport/endpoint/TLS behavior เดิมและไม่เพิ่ม upstream credential; ต้องยืนยันกับ IT ว่า ERP file endpoints มี authentication/authorization ที่เหมาะกับ deployment model ก่อนเปิด Production file access
 
 ก่อนเปิดใช้งานต้องตรวจ upstream method/status/MIME/ขนาด/rate limits, การป้องกันการเข้าถึง reference โดยไม่ได้รับอนุญาต, PDF production controls, privacy/audit/retention ของเอกสารสุขภาพ รวมถึง HTTPS, network restrictions, secret management, rate limiting และ log review ห้ามเปิด tests/ ผ่าน HTTP

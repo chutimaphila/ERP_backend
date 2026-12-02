@@ -1,6 +1,6 @@
 # SAFE-OP — API เข้าสู่ระบบ Microsoft 365 และข้อมูลบัญชี (Local)
 
-เอกสารนี้อธิบาย สัญญาการรับส่งข้อมูล (API Contract) ของ Backend ใช้สำหรับ local development เท่านั้น ไม่ใช่ ERP authentication หรือ authorization policy
+เอกสารนี้อธิบาย Local Microsoft Account Profile API สำหรับ local development; แยกจาก Production standalone ERP Authentication API ซึ่งอธิบายไว้ในหัวข้อท้ายเอกสาร และไม่ใช่ role/authorization policy โดยตัวมันเอง
 
 ## เปิดใช้งานในเครื่อง
 
@@ -18,7 +18,7 @@ DB_USERNAME=<read-only-account>
 DB_PASSWORD=<local-secret>
 ```
 
-`ACCOUNT_PROFILE_LOCAL_M365_ENABLED` ใน `.env.example` เป็น `false` โดยค่าเริ่มต้น Endpoint สำหรับ exchange, profile และ logout จะตอบ 404 ถ้า `APP_ENV` ไม่ใช่ `local` หรือ flag ไม่ใช่ `true` Production SAFE-OP ต้องใช้ ERP authentication ที่มีอยู่
+`ACCOUNT_PROFILE_LOCAL_M365_ENABLED` ใน `.env.example` เป็น `false` โดยค่าเริ่มต้น Endpoint สำหรับ exchange, profile และ logout จะตอบ 404 ถ้า `APP_ENV` ไม่ใช่ `local` หรือ flag ไม่ใช่ `true` Production ใช้ standalone ERP authentication ที่ระบุในหัวข้อท้ายเอกสาร ไม่ใช้ Local profile session
 
 `FRONTEND_URL` ต้องเป็น frontend origin ตรงตัว เช่น `http://localhost:3000` ไม่มี path หรือ slash ต่อท้าย เพราะ CORS ใช้ string นี้แบบ exact match
 
@@ -184,17 +184,17 @@ Production Search, Detail, Export, Employee Profile Image และ Health Check
 
 ## Standalone ERP Authentication API (Production, disabled by default)
 
-`STANDALONE_ERP_AUTH_ENABLED` defaults to `false`, and `ERP_ACCOUNT_ELIGIBILITY_POLICY` defaults to `deny_all`. When enabled, the backend requires `APP_ENV=production`, an explicit HTTPS `FRONTEND_URL`, valid `MICROSOFT_TENANT_ID` and `MICROSOFT_CLIENT_ID`, an absolute `MICROSOFT_JWKS_CACHE_DIR`, and Secure session cookies. Production credentials are supplied by the deployment environment; Local App Registration settings remain unchanged. The eligibility policy accepts only `deny_all` and `mapped_user`; an unsupported value fails closed by making the Production authentication/protected-request configuration unavailable.
+`STANDALONE_ERP_AUTH_ENABLED` และ `ERP_ACCOUNT_ELIGIBILITY_POLICY` มีค่าเริ่มต้น `false` และ `deny_all` ตามลำดับ เมื่อต้องการเปิดใช้งาน Backend ต้องทำงานด้วย `APP_ENV=production`, กำหนด `FRONTEND_URL` แบบ HTTPS, ตั้ง `MICROSOFT_TENANT_ID`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_JWKS_CACHE_DIR` เป็น absolute path ที่เหมาะสม และใช้ Secure session cookies ค่าจริงของ Production ต้องมาจาก deployment environment; Local App Registration แยกจาก Production policy รับเฉพาะ `deny_all` กับ `mapped_user`; ค่าอื่นทำให้ Production authentication/protected-request configuration unavailable แบบ fail-closed
 
 | Request | Contract |
 |---|---|
-| `POST /api/auth/challenge` | Cookie session + exact configured Origin; returns a one-time nonce and expiry. |
-| `POST /api/auth/microsoft-login` | Cookie session + exact Origin + JSON `{ "id_token": "..." }`; validates Microsoft token, consumes nonce, resolves ERP mapping by tenant/object ID and creates a standalone application session. |
-| `GET /api/account/profile` | Restores only a standalone application session, rechecks the ERP identity mapping and returns `id`, `fullname`, `role`, `posit`, `csrfToken`, and Backend-calculated `permissions`. |
-| `POST /api/account/logout` | Requires standalone session, exact Origin, JSON Content-Type, and the configured CSRF header; invalidates the application session and expires its cookie. |
+| `POST /api/auth/challenge` | ใช้ cookie session และ exact configured Origin; ออก nonce ใช้ครั้งเดียวพร้อม expiry |
+| `POST /api/auth/microsoft-login` | รับ cookie session, exact Origin และ JSON `{ "id_token": "..." }`; validate Microsoft token, consume nonce, lookup mapping ด้วย tenant/object ID แล้วสร้าง standalone application session |
+| `GET /api/account/profile` | Restore standalone session, ตรวจ ERP mapping ใหม่ และคืน `id`, `fullname`, `role`, `posit`, `csrfToken`, `permissions` ที่ Backend คำนวณ |
+| `POST /api/account/logout` | ต้องมี standalone session, exact Origin, JSON Content-Type และ CSRF header; invalidate application session และ expire cookie |
 
-When the selected policy accepts the mapped ERP account, login returns `{ "user": { "id", "fullname", "role", "posit" }, "csrfToken" }` inside the standard `data` envelope. With the default `deny_all` policy, login returns the generic `401 Authentication failed.` response for every identity. It does not return Microsoft or ERP access tokens, email claims, or session identifiers. Existing Local profile exchange, profile and logout contracts remain available only behind their Local flag.
+เมื่อ policy ที่เลือกอนุญาต ERP mapping สำเร็จ login จะคืน `{ "user": { "id", "fullname", "role", "posit" }, "csrfToken" }` ใน standard `data` envelope เมื่อใช้ค่าเริ่มต้น `deny_all` login ตอบ `401 Authentication failed.` แบบทั่วไปสำหรับทุก identity response จะไม่คืน Microsoft/ERP access token, email claim หรือ session identifier Local profile exchange/profile/logout ยังคงแยกและใช้ได้เฉพาะเมื่อ Local flag เปิดใน Local environment
 
-`deny_all` denies every Production account and remains the default. `mapped_user` allows any account whose Microsoft identity has passed tenant/object validation and maps to exactly one ERP user row; it does not filter by role. The verified `users` schema has no account-status field, so `mapped_user` cannot independently establish account activity or other eligibility. IT must explicitly approve unique identity mapping as sufficient eligibility before setting this value. The same policy factory is applied during login, profile restoration and protected Driver Information requests (including Employee File middleware); changing the policy to `deny_all` invalidates an existing session at its next profile/protected request. Keep `STANDALONE_ERP_AUTH_ENABLED=false` until IT approves and deploys all Production requirements. Local profile authentication remains separate.
+`deny_all` ปฏิเสธทุก Production account และเป็นค่าเริ่มต้น `mapped_user` อนุญาตบัญชีที่ผ่าน Microsoft tenant/object validation และ map กับ ERP user ได้เพียงหนึ่งแถว โดยไม่กรอง role schema `users` ไม่มี account-status field จึงยืนยัน active status หรือ eligibility อื่นไม่ได้ IT ต้องอนุมัติให้ unique identity mapping เป็นหลักฐาน eligibility ก่อนเลือกค่านี้ Policy factory เดียวกันใช้ใน login, profile restoration และ protected Driver Information requests (รวม Employee File middleware); หากเปลี่ยนเป็น `deny_all` session เดิมถูก invalidate เมื่อ profile/protected request ครั้งถัดไป จนกว่า IT อนุมัติและ deploy ข้อกำหนด Production ให้คง `STANDALONE_ERP_AUTH_ENABLED=false` ไว้ Local profile authentication แยกจาก Production
 
 Application logout invalidates the ERP application cookie only; it does not sign the user out of Microsoft Entra or clear an upstream ERP session. Microsoft logout is a separate frontend MSAL action. ERP role/profile fields are refreshed from the current identity mapping on profile restoration and before each protected Driver Information request. A deleted or ambiguous mapping invalidates the session.

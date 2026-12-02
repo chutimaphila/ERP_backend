@@ -1,4 +1,4 @@
-# SAFE-OP Backend
+# ERP Backend — SAFE-OP Driver Information
 
 Backend สำหรับระบบข้อมูลพนักงานขับรถของเจ้าหน้าที่ความปลอดภัย (จป.) เชื่อมข้อมูล ERP แบบอ่านอย่างเดียว (Read-only) และให้บริการ API สำหรับระบบ Driver Support แยกจาก API ของผู้ใช้งานทั่วไป
 
@@ -117,22 +117,23 @@ Driver Information หลักใช้ `GET /api/driver/search`, `GET /api/dri
 
 | รายการ | ผล |
 |---|---|
-| Backend regression | 32/32 test files ผ่าน |
-| PHP lint | 92/92 ไฟล์ผ่าน |
-| File authorization HTTP test | ผ่าน 3 รอบติดต่อกัน |
-| Composer validate / platform check | Exit 0; มี metadata warnings เดิม |
-| Composer audit | ไม่พบ security advisories ณ เวลาตรวจ |
-| Local Browser UAT | Microsoft Login, รูปพนักงาน และ PDF จริงผ่านตามผู้ทดสอบ |
+| Backend regression (2 Dec 2026) | 41/41 `*Test.php` scripts ผ่าน, exit 0 |
+| PHP lint | 109/109 ไฟล์ผ่านบน PHP 8.4.27, exit 0 |
+| Composer platform check | ผ่านบน PHP 8.4.27, exit 0 |
+| Composer audit | ไม่พบ security vulnerability advisories, exit 0 |
+| Frontend regression/build | 18 suites / 145 tests ผ่าน; synthetic build verification ถูกบันทึกใน Frontend handover |
+| Production runtime | PHP 8.1/Linux และ Production authentication ยังไม่ผ่าน runtime/UAT verification |
 
-Backend source checkpoint: `9235808859377d4b7d88a2226979b8bbafeda658` (ก่อน commit เอกสาร) Frontend regression 123/123 tests ผ่าน; npm audit ยังพบ 246 รายการ และ `--omit=dev` 239 รายการ (21 critical) ต้องประเมินความเสี่ยงก่อน Go-live ไม่ใช่ผลยืนยัน exploitability ของ bundle
+Backend source checkpoint ก่อนเอกสาร Phase 6: `f948a7bdb54d7a6cb535499dd9122f9a6cfeedd2` (working tree สะอาดก่อนเริ่มเอกสาร) Frontend audit วันที่ 2 ธันวาคม 2026 รายงาน 246 findings (9 low, 129 moderate, 87 high, 21 critical); `--omit=dev` รายงาน 239 (9 low, 129 moderate, 80 high, 21 critical) ต้อง triage ก่อน Go-live ไม่ใช่หลักฐานว่า findings อยู่ใน shipped bundle หรือ exploit ได้ ไม่มีการรัน audit fix
 
 ## 8. การส่งมอบและเงื่อนไข Production
 
 IT ต้องดำเนินการก่อนเปิดใช้งานจริง:
 
-- เชื่อม trusted ERP authentication และบังคับ authorization ใน Search/Get/Export ซึ่งยังไม่มี backend guard
-- กำหนด role `Admin`, `AdminIT` และ `Safety` ผ่าน ERP ส่วนกลาง; ไม่เชื่อ role จาก frontend
-- อนุมัติและพัฒนา Production File Access (ปัจจุบันตอบ 503 แม้เปิด flag)
+- Production standalone ERP authentication มี implementation แล้วแต่ `STANDALONE_ERP_AUTH_ENABLED=false` เป็นค่าเริ่มต้น; ต้องยืนยัน TEAMKPNSYSTEM registration, HTTPS origin/redirect URI, cookie/session/CORS/CSRF topology และอนุมัติเปิดด้วย change record
+- `ERP_ACCOUNT_ELIGIBILITY_POLICY=deny_all` เป็นค่าเริ่มต้น; IT ต้องอนุมัติ `mapped_user` โดยยอมรับว่าฐานข้อมูลไม่มี account active/status field หรือจัดทำ authoritative eligibility requirement ในงานแยก
+- Backend ตรวจ role แบบ exact: `Admin`, `AdminIT` และ `Safety` ได้ `driver.read`; role อื่นถูกปฏิเสธ ทุก protected Driver request refresh mapping/role จาก ERP
+- อนุมัติ Production File Access แยกต่างหาก; upstream ERP file authentication/authorization ยังรอคำยืนยัน แม้ Backend จะ enforce session, eligibility, role, reference, MIME และ size checks
 - ตั้ง HTTPS, domain, CORS, routing และ document root ที่จำกัดเฉพาะ API ที่อนุมัติ ปิดการเข้าถึง internal files
 - กำหนด DB grants เป็น SELECT-only, secret management และ writable session/JWKS directories นอก webroot
 - เปิด Driver Support เฉพาะเมื่ออนุมัติ API key, network restrictions, rate limits และ consumer authorization
@@ -140,6 +141,6 @@ IT ต้องดำเนินการก่อนเปิดใช้ง�
 
 สำหรับ Production ใช้ `.env.production.example` เป็นรายการอ้างอิง ไม่ใช้ placeholder เป็นค่าจริง ติดตั้ง dependencies ด้วย `composer install --no-dev --optimize-autoloader` จาก lockfile ห้ามใช้ `router.php` เป็นตัวแทน Production web server
 
-ก่อน Go-live ให้ทดสอบผู้ใช้ที่ได้รับสิทธิ์และไม่ได้รับสิทธิ์, API routing, การปฏิเสธไฟล์ที่ยังไม่อนุมัติ, Driver Support authentication และการเข้าถึง internal paths เก็บ release artifact และ configuration ที่อนุมัติไว้เพื่อ rollback โดยไม่เปิดระบบที่ยังขาด authorization
+ก่อน Go-live ให้ทดสอบผู้ใช้ที่ได้รับสิทธิ์และไม่ได้รับสิทธิ์, API routing, session expiry/revocation, file access ตาม policy ที่อนุมัติ, Driver Support authentication และการเข้าถึง internal paths เก็บ release artifact และ configuration ที่อนุมัติไว้เพื่อ rollback โดยคง auth/file flags ปิดไว้จนผ่าน approval
 
 Production domain, server type, deployment path และ trusted ERP identity contract ยังรอ IT ยืนยัน คู่มือ Handover กลางอยู่ที่ `docs/it-handover.md` ใน Frontend repository

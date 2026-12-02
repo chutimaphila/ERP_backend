@@ -42,4 +42,4 @@ php -S 127.0.0.1:8000 -t . router.php
 
 เปิดเฉพาะ API ที่ได้รับอนุมัติ ปิดการเข้าถึง `.env`, `.git`, `config/`, `objects/`, `middleware/`, `tests/`, `docs/`, `vendor/`, Composer metadata, utility scripts และ runtime/cache/logs ผ่าน HTTP ไม่เปิด repository ทั้งหมดเป็น public webroot
 
-**สำคัญ:** Routing ไม่ใช่ Authorization; Search/Get/Export ยังต้องมี trusted ERP authentication และ permission enforcement ก่อนเปิด Production ดู [การตั้งค่า Backend](backend-configuration.md)
+**สำคัญ:** Routing ไม่ใช่ Authorization; Search/Get/Export มี server-side standalone ERP authentication และ `driver.read` enforcement แต่ Production authentication ปิดโดย default (`STANDALONE_ERP_AUTH_ENABLED=false`) และ eligibility default เป็น `deny_all` ให้ IT อนุมัติ eligibility, origin, cookie/session topology และ deployment routing ก่อนเปิดใช้ ดู [การตั้งค่า Backend](backend-configuration.md) ส่วน Employee File ต้องยืนยัน upstream file security แยกต่างหาก

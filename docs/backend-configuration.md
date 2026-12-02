@@ -35,6 +35,8 @@
 | `MICROSOFT_CLOCK_SKEW` | Clock skew ของ token (วินาที) | ไม่บังคับ; 60 | 60 | 0–300 |
 | `MICROSOFT_MAX_TOKEN_BYTES` | ขนาด ID token สูงสุด (bytes) | ไม่บังคับ; 16384 | 16384 | 1024–65536 |
 | `ACCOUNT_PROFILE_LOCAL_M365_ENABLED` | เปิด Local Microsoft Profile | ไม่บังคับ; false | false | ต้อง false |
+| `STANDALONE_ERP_AUTH_ENABLED` | เปิด standalone ERP authentication บน Production | ไม่บังคับ; false | false | คง false จน IT อนุมัติ |
+| `ERP_ACCOUNT_ELIGIBILITY_POLICY` | เลือก Production account eligibility | ไม่บังคับ; `deny_all` | `deny_all` | รับเฉพาะ `deny_all` หรือ `mapped_user`; `mapped_user` ต้องได้รับ IT approval |
 | `DRIVER_SUPPORT_ENABLED` | เปิด Driver Support | ไม่บังคับ; false | false | ปิดจนได้รับอนุมัติ |
 | `DRIVER_SUPPORT_API_KEY` | Service API key | บังคับเมื่อเปิด Driver Support | 64 ตัวอักษร hex พิมพ์เล็ก | เก็บใน secret manager ไม่ commit/log |
 | `DRIVER_FILE_INTEGRATION_ENABLED` | เปิด Employee File API | ไม่บังคับ; false | false จนอนุมัติบัญชีทดสอบ | false จนอนุมัติ auth, eligibility และ upstream access |
@@ -54,4 +56,8 @@
 
 ### Standalone ERP Authentication
 
-`STANDALONE_ERP_AUTH_ENABLED=false` and `ERP_ACCOUNT_ELIGIBILITY_POLICY=deny_all` are present in both environment templates. Leave standalone authentication disabled until IT confirms the Production origin, session/cookie topology, read-only database access, and policy approval. `ERP_ACCOUNT_ELIGIBILITY_POLICY` accepts only `deny_all` or `mapped_user`; a missing value defaults to `deny_all`, and an unsupported value makes the Production authentication/protected-request configuration unavailable. `mapped_user` permits any unique ERP identity mapping established by the validated Microsoft tenant/object ID lookup; the verified `users` schema has no account-status field, so this option does not independently establish that an account is active. IT must approve this limitation before setting `mapped_user`. Set `STANDALONE_ERP_AUTH_ENABLED=false` to disable Production authentication; protected requests also re-evaluate the selected policy, so switching to `deny_all` invalidates existing standalone sessions on their next protected request. Enabling still requires Production-only mode, explicit frontend origin, valid Microsoft tenant/client configuration, restricted absolute JWKS cache location, Secure cookies and approved session topology. `DRIVER_FILE_INTEGRATION_ENABLED` must be enabled separately after IT confirms the upstream file access model.
+ตัวอย่าง environment ทั้งสองชุดตั้ง `STANDALONE_ERP_AUTH_ENABLED=false` และ `ERP_ACCOUNT_ELIGIBILITY_POLICY=deny_all` เป็นค่าเริ่มต้น ให้คง authentication ปิดจน IT ยืนยัน Production origin, session/cookie topology, read-only database access และอนุมัติ eligibility policy
+
+`ERP_ACCOUNT_ELIGIBILITY_POLICY` รับเฉพาะ `deny_all` หรือ `mapped_user`; หากไม่กำหนดจะใช้ `deny_all` และค่าที่ไม่รองรับจะทำให้ authentication/protected request configuration ใช้งานไม่ได้แบบ fail-closed `mapped_user` อนุญาตผู้ใช้ที่ Microsoft tenant/object validation ผ่านและ map กับ ERP user ได้เพียงหนึ่ง record โดยไม่กรอง role แต่ schema `users` ที่ตรวจแล้วไม่มี account-status field จึงยืนยันสถานะ active ไม่ได้ IT ต้องอนุมัติข้อจำกัดนี้ก่อนเลือก `mapped_user`
+
+การกำหนด `STANDALONE_ERP_AUTH_ENABLED=false` จะปิด Production authentication; protected requests ใช้ policy ปัจจุบันทุกครั้ง การเปลี่ยนเป็น `deny_all` จะ invalidate standalone session เดิมเมื่อมี profile/protected request ถัดไป การเปิดใช้งานยังต้องตั้ง Production-only mode, HTTPS frontend origin, Microsoft tenant/client IDs, absolute JWKS cache นอก webroot, Secure cookies และ session topology ที่ IT อนุมัติ ส่วน `DRIVER_FILE_INTEGRATION_ENABLED` เป็น feature gate แยกและต้องมีการยืนยัน upstream file access security ก่อนเปิด
