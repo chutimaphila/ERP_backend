@@ -9,8 +9,8 @@
 | `APP_ENV` | เลือกโหมดการทำงาน | ไม่บังคับ; ค่าเริ่มต้น production | local | กำหนด `production` |
 | `DB_HOST` | Host ฐาน MariaDB | บังคับ | 127.0.0.1 | Host/IP ที่ IT อนุมัติ |
 | `DB_PORT` | Port ฐานข้อมูล | ไม่บังคับ; 3306 | 3307 | Port ที่ IT อนุมัติ |
-| `DB_USERNAME` | บัญชีฐานข้อมูล | บังคับ | กำหนดเอง | บัญชี SELECT-only |
-| `DB_PASSWORD` | รหัสผ่านฐานข้อมูล | บังคับนอก Local | ว่างได้เฉพาะฐาน Local ที่อนุญาต | ใช้ deployment secret |
+| `DB_USERNAME` | บัญชีฐานข้อมูลเดิมที่ใช้ร่วมกับ `Database::connect()` | บังคับ | ใช้ local configuration ที่ได้รับอนุมัติ | ใช้ company-managed application account |
+| `DB_PASSWORD` | รหัสผ่านฐานข้อมูลเดิม | บังคับนอก Local | ใช้ local configuration ที่ได้รับอนุมัติ | จัดการผ่านช่องทาง secrets ของบริษัท |
 | `ERP_API_BASE_URL` | Origin ของ ERP API สำหรับ ErpApiClient | เมื่อใช้ ERP API client | https://erp.example.invalid | HTTPS origin ที่ IT อนุมัติ; ไม่มี path/query/user info/fragment |
 | `ERP_API_TIMEOUT` | Timeout ERP (วินาที) | ไม่บังคับ; 15 (1–300) | 15 | ตามนโยบาย IT |
 | `FRONTEND_URL` | Origin ที่อนุญาตสำหรับ CORS | Local default http://localhost:3000 | http://localhost:3000 | HTTPS origin ตรงตัว ไม่มี path/query/credentials/fragment |
@@ -45,10 +45,35 @@
 
 ## ข้อกำหนดสำคัญ
 
+### Shared database infrastructure
+
+- ใช้ `Database::connect($database)` และ environment contract เดิม `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD` ร่วมกับระบบปัจจุบัน ไม่เพิ่ม connection profiles หรือ database accounts สำหรับ Vehicle Inspection เว้นแต่มี business requirement และ approval ใหม่
+- Vehicle Inspection อ่านรถ/พนักงานจาก `kpattgroup_admin`, อ่านลูกค้าจาก `kpattgroup_mk` และเก็บธุรกรรมตรวจสภาพใน `kpattgroup_vehicles`; ชื่อฐานข้อมูลถูกเลือกใน trusted server-side code เท่านั้น
+- นโยบายของบริษัทระบุว่า application account บน Production อ่าน ERP master databases ได้แบบ SELECT-only และมี full database-scoped access ต่อ `kpattgroup_vehicles`; นี่เป็น developer-confirmed requirement ที่ IT ต้องตรวจสอบก่อน deployment ไม่ใช่สิทธิ์ที่ตรวจจาก Production แล้ว
+- Local Development ใช้ authorized local clones ที่ endpoint `127.0.0.1:3307` โดยคง configuration ปัจจุบัน Local root access ไม่ใช่หลักฐานว่า Production least privilege ถูกบังคับใช้
+- ห้ามแก้ข้อมูลหรือ schema ของ ERP master databases รวมถึง local clones ข้อมูล clones เป็นข้อมูลบริษัท ห้าม commit database dumps หรือ sensitive records
+- Application code ต้องไม่เขียนลง ERP master databases; การแบ่งสิทธิ์ Production บังคับผ่าน company-managed MariaDB grants ไม่ใช่ผ่าน `Database::connect()` เพียงอย่างเดียว
+
+### Local schema and Production deployment
+
+- พัฒนาและทดสอบ Vehicle Inspection schemas ใน local; ตารางใหม่ของโมดูลต้องอยู่ใน `kpattgroup_vehicles` เท่านั้น
+- จัดเก็บ approved SQL migration scripts ใน version control พร้อม rollback instructions เมื่อทำได้; destructive changes ต้องได้รับ explicit approval
+- ห้าม migrate local ERP master data ขึ้น Production, ห้าม overwrite ERP master data และห้ามนำ synthetic/temporary inspection records ขึ้น Production
+- ห้ามรัน Production migrations จาก developer workstation บริษัท IT รับผิดชอบตรวจและรัน approved migrations หลังเตรียม Production backup รวมถึง application deployment
+- Deployment flow: วิเคราะห์ requirement → พัฒนา frontend/backend local → ออกแบบ/ทดสอบ schema local → functional, integration, security และ regression tests → เตรียม migrations และ deployment instructions → commit/push approved code → handoff ให้ IT → IT backup/migrate/deploy → production smoke test และ UAT
+
+### Application authorization
+
+- Vehicle Inspection อนุญาต roles `Admin`, `AdminIT` และ `Maintenance`; ทุก endpoint ต้อง enforce backend authorization ทุก request โดย frontend menu visibility ใช้ทดแทนไม่ได้
+- `vehicle.read` ให้เฉพาะ `Admin`, `AdminIT` และ `Maintenance`; `driver.read` คงเดิมเฉพาะ `Admin`, `AdminIT` และ `Safety`. Permission lists ใน account profile คำนวณจาก backend policy เดียวกันและไม่ใช่ตัว enforce สิทธิ์
+- Database/table selection ต้องมาจาก trusted server-side code; ห้ามรับ arbitrary database หรือ table identifiers จาก frontend
+- Microsoft 365 ยืนยัน identity, backend RBAC ควบคุม module/API access และ MariaDB grants ควบคุม database operations; shared database account ไม่ได้แยก database permissions ระหว่าง modules
+- อนาคตพิจารณาแยก database accounts ได้เมื่อมี requirement และ approval ชัดเจนเท่านั้น
+
 - `ACCOUNT_PROFILE_LOCAL_M365_ENABLED` เปิดได้ด้วยค่า `true` ตรงตัวเท่านั้น ส่วน `DRIVER_SUPPORT_ENABLED` รองรับ true แบบไม่สนตัวพิมพ์หลัง trim; ค่าที่หายหรือผิดรูปแบบไม่อนุญาตให้เปิดบริการ
 - Driver Support รองรับ local/production เมื่อเปิดและตั้ง key ถูกต้องเท่านั้น ค่าใน `$_ENV`, `$_SERVER` และ `getenv()` ต้องไม่ขัดแย้งกัน
 - Local File API ต้องใช้ `APP_ENV=local`, เปิด Local Profile และ File Integration, เรียกจาก loopback, มี profile session ที่ยังไม่หมดอายุ และ tenant/object ID ตรง allowlist ที่ IT อนุมัติ ดู [File API](driver-file-api.md) สิทธิ์นี้ไม่ใช่ ERP session และไม่ให้สิทธิ์ API อื่น
-- `config/authorization.php` ให้ `driver.read` เฉพาะ `Admin`, `AdminIT` และ `Safety`; Search/Get/Export กับ Production File APIs เรียก server-side middleware ซึ่ง refresh mapping, eligibility และ role ก่อนเข้าถึงข้อมูล
+- `config/authorization.php` ให้ `driver.read` เฉพาะ `Admin`, `AdminIT` และ `Safety` และ `vehicle.read` เฉพาะ `Admin`, `AdminIT` และ `Maintenance`; Search/Get/Export กับ Production File APIs เรียก server-side middleware ซึ่ง refresh mapping, eligibility และ role ก่อนเข้าถึงข้อมูล
 - `.env` จริง, vendor, cache และ logs ไม่ควรอยู่ใน Git; ใช้ `.env.example` และ `.env.production.example` เป็นแม่แบบเท่านั้น
 - แยก Microsoft app registration และ ERP API origin ตาม environment; จำกัดสิทธิ์ directory ของ JWKS และ PHP session นอก webroot
 - ชื่อฐานข้อมูล ตาราง SQL และขอบเขตคนขับเป็น business rules ไม่ใช่ environment variables

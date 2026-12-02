@@ -42,16 +42,18 @@ composer check-platform-reqs
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-ตั้งค่า DB และ origin ตาม [คู่มือ Configuration](docs/backend-configuration.md) โดยใช้บัญชีอ่านอย่างเดียวที่ได้รับอนุมัติ ห้ามใส่ secret จริงใน Git
+ใช้ local database configuration เดิมที่ชี้ไปยัง authorized local ERP clones ตาม [คู่มือ Configuration](docs/backend-configuration.md) ห้ามเชื่อมต่อ production จาก workstation ห้ามแก้ ERP master data แม้เป็น local clone และห้ามใส่ secret หรือข้อมูลบริษัทใน Git
 
 ```dotenv
 APP_ENV=local
 DB_HOST=127.0.0.1
 DB_PORT=3307
-DB_USERNAME=<read-only-account>
+DB_USERNAME=<existing-local-account>
 DB_PASSWORD=<local-secret>
 FRONTEND_URL=http://localhost:3000
 ```
+
+คง `DB_HOST`, `DB_PORT`, `DB_USERNAME` และ `DB_PASSWORD` ใน local configuration เดิม ใช้ `Database::connect()` สำหรับ Vehicle Inspection และระบบเดิมร่วมกัน โดย application จะอ่าน ERP และเขียนเฉพาะฐาน `kpattgroup_vehicles` ตาม business policy
 
 ตัวอย่าง port เป็นค่าของ Local baseline ไม่ใช่ข้อกำหนด Production เปิดบริการ:
 
@@ -133,14 +135,23 @@ IT ต้องดำเนินการก่อนเปิดใช้ง�
 - Production standalone ERP authentication มี implementation แล้วแต่ `STANDALONE_ERP_AUTH_ENABLED=false` เป็นค่าเริ่มต้น; ต้องยืนยัน TEAMKPNSYSTEM registration, HTTPS origin/redirect URI, cookie/session/CORS/CSRF topology และอนุมัติเปิดด้วย change record
 - `ERP_ACCOUNT_ELIGIBILITY_POLICY=deny_all` เป็นค่าเริ่มต้น; IT ต้องอนุมัติ `mapped_user` โดยยอมรับว่าฐานข้อมูลไม่มี account active/status field หรือจัดทำ authoritative eligibility requirement ในงานแยก
 - Backend ตรวจ role แบบ exact: `Admin`, `AdminIT` และ `Safety` ได้ `driver.read`; role อื่นถูกปฏิเสธ ทุก protected Driver request refresh mapping/role จาก ERP
+- Vehicle Inspection ใช้ permission แยก `vehicle.read` สำหรับ `Admin`, `AdminIT` และ `Maintenance`; `Safety` และ role อื่นไม่ได้รับ permission นี้ ทุก Vehicle Inspection endpoint ต้องมี backend guard และ revalidate trusted ERP principal/eligibility
 - อนุมัติ Production File Access แยกต่างหาก; upstream ERP file authentication/authorization ยังรอคำยืนยัน แม้ Backend จะ enforce session, eligibility, role, reference, MIME และ size checks
 - ตั้ง HTTPS, domain, CORS, routing และ document root ที่จำกัดเฉพาะ API ที่อนุมัติ ปิดการเข้าถึง internal files
-- กำหนด DB grants เป็น SELECT-only, secret management และ writable session/JWKS directories นอก webroot
+- ยืนยันกับ IT ว่า production application account มี SELECT-only บน ERP master databases และสิทธิ์เต็มเฉพาะ `kpattgroup_vehicles`; Production grants เป็น company-managed และยังไม่ถือว่า verified จน IT ยืนยัน จัดการ secrets และ writable session/JWKS directories นอก webroot
 - เปิด Driver Support เฉพาะเมื่ออนุมัติ API key, network restrictions, rate limits และ consumer authorization
 - ประเมิน dependency risks และทดสอบบน target runtime
 
 สำหรับ Production ใช้ `.env.production.example` เป็นรายการอ้างอิง ไม่ใช้ placeholder เป็นค่าจริง ติดตั้ง dependencies ด้วย `composer install --no-dev --optimize-autoloader` จาก lockfile ห้ามใช้ `router.php` เป็นตัวแทน Production web server
 
 ก่อน Go-live ให้ทดสอบผู้ใช้ที่ได้รับสิทธิ์และไม่ได้รับสิทธิ์, API routing, session expiry/revocation, file access ตาม policy ที่อนุมัติ, Driver Support authentication และการเข้าถึง internal paths เก็บ release artifact และ configuration ที่อนุมัติไว้เพื่อ rollback โดยคง auth/file flags ปิดไว้จนผ่าน approval
+
+### Vehicle Inspection development and deployment
+
+พัฒนาและทดสอบกับ authorized local clones เท่านั้น โดยคง local DB configuration เดิมและไม่แก้ ERP master data ข้อมูล clone เป็นข้อมูลบริษัท ต้องป้องกันไม่ให้เผยแพร่หรือ commit dumps/records ลง Git
+
+พัฒนา schema ของ inspection ใน `kpattgroup_vehicles` และเก็บ approved SQL migrations พร้อม rollback instructions ใน source control ห้าม migration จาก local ERP clones กลับไป production, ห้ามนำ synthetic/test records ไป production และห้าม workstation เชื่อมต่อ production เพื่อรัน migration บริษัท IT ต้องเตรียม production backup และเป็นผู้ตรวจ/รัน approved migration กับ deploy application; destructive change ต้องได้รับ explicit approval
+
+Workflow: วิเคราะห์ requirement → พัฒนา frontend/backend ใน local → ออกแบบและทดสอบ schema ใน local → functional/integration/security/regression tests → เตรียม migrations และ deployment instructions → commit/push approved source → handoff code และ migrations ให้ IT → IT backup, migrate และ deploy → production smoke test และ UAT
 
 Production domain, server type, deployment path และ trusted ERP identity contract ยังรอ IT ยืนยัน คู่มือ Handover กลางอยู่ที่ `docs/it-handover.md` ใน Frontend repository

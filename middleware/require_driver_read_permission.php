@@ -6,28 +6,39 @@ require_once __DIR__ . '/../config/erp_api.php';
 require_once __DIR__ . '/../objects/Permission.php';
 require_once __DIR__ . '/../objects/RoleAuthorizationPolicy.php';
 
-/** Require one current, trusted ERP principal with the shared Driver Information permission. */
-function requireDriverReadPermission(): array
+/** Resolve and authorize one current ERP principal for a trusted backend permission. */
+function requireProtectedErpPermission(
+    string $permission,
+    string $resourceName,
+    string $unavailableCode,
+    callable $sendAuthorizationError,
+    bool $allowLocalDriverBypass = false
+): array
 {
     header('Cache-Control: private, no-store');
+    $logResourceName = $resourceName === 'Driver Information' ? 'Driver' : 'Vehicle';
 
     try {
         $environment = ErpApiConfig::getAppEnvironment();
     } catch (Throwable) {
-        driverAuthorizationError(503, 'DRIVER_ACCESS_UNAVAILABLE', 'Driver Information is unavailable.');
+        $sendAuthorizationError(503, $unavailableCode, $resourceName . ' is unavailable.');
     }
 
-    // Existing local Driver Information development workflow is loopback-only.
-    // It does not create or claim an authenticated ERP identity.
     if ($environment === 'local') {
-        if (!in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)) {
-            driverAuthorizationError(403, 'LOCAL_ACCESS_ONLY', 'Driver Information is unavailable.');
+        if ($allowLocalDriverBypass) {
+            // Preserve the existing Driver Information loopback development workflow.
+            // This bypass does not create or claim an authenticated ERP identity.
+            if (!in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)) {
+                $sendAuthorizationError(403, 'LOCAL_ACCESS_ONLY', $resourceName . ' is unavailable.');
+            }
+            return [];
         }
-        return [];
+
+        $sendAuthorizationError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
     }
 
     if ($environment !== 'production') {
-        driverAuthorizationError(503, 'DRIVER_ACCESS_UNAVAILABLE', 'Driver Information is unavailable.');
+        $sendAuthorizationError(503, $unavailableCode, $resourceName . ' is unavailable.');
     }
 
     try {
@@ -35,7 +46,7 @@ function requireDriverReadPermission(): array
         StandaloneAuthConfig::assertAvailable();
         require_once __DIR__ . '/../objects/AuthSession.php';
         if (AuthSession::authenticationType() !== 'standalone') {
-            driverAuthorizationError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
+            $sendAuthorizationError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
         }
 
         require_once __DIR__ . '/../config/microsoft_auth.php';
@@ -51,15 +62,15 @@ function requireDriverReadPermission(): array
         );
         $principal = $resolver->resolve();
     } catch (StandaloneAuthenticationRequired) {
-        driverAuthorizationError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
+        $sendAuthorizationError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
     } catch (StandaloneIdentityRejected | StandaloneAccountIneligible) {
-        driverAuthorizationError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
+        $sendAuthorizationError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
     } catch (AccountProfileLookupException) {
-        error_log('[Driver Authorization] ERP identity refresh failed.');
-        driverAuthorizationError(503, 'DRIVER_ACCESS_UNAVAILABLE', 'Driver Information is unavailable.');
+        error_log('[' . $logResourceName . ' Authorization] ERP identity refresh failed.');
+        $sendAuthorizationError(503, $unavailableCode, $resourceName . ' is unavailable.');
     } catch (Throwable) {
-        error_log('[Driver Authorization] Authorization dependencies are unavailable.');
-        driverAuthorizationError(503, 'DRIVER_ACCESS_UNAVAILABLE', 'Driver Information is unavailable.');
+        error_log('[' . $logResourceName . ' Authorization] Authorization dependencies are unavailable.');
+        $sendAuthorizationError(503, $unavailableCode, $resourceName . ' is unavailable.');
     }
 
     try {
@@ -67,15 +78,27 @@ function requireDriverReadPermission(): array
             require __DIR__ . '/../config/authorization.php'
         );
     } catch (Throwable) {
-        error_log('[Driver Authorization] Policy configuration is invalid.');
-        driverAuthorizationError(503, 'DRIVER_ACCESS_UNAVAILABLE', 'Driver Information is unavailable.');
+        error_log('[' . $logResourceName . ' Authorization] Policy configuration is invalid.');
+        $sendAuthorizationError(503, $unavailableCode, $resourceName . ' is unavailable.');
     }
 
-    if (!$rolePolicy->allows($principal->role(), Permission::DRIVER_READ)) {
-        driverAuthorizationError(403, 'PERMISSION_DENIED', 'Permission denied.');
+    if (!$rolePolicy->allows($principal->role(), $permission)) {
+        $sendAuthorizationError(403, 'PERMISSION_DENIED', 'Permission denied.');
     }
 
     return $principal->sessionUser();
+}
+
+/** Require the existing Driver Information permission and development policy. */
+function requireDriverReadPermission(): array
+{
+    return requireProtectedErpPermission(
+        Permission::DRIVER_READ,
+        'Driver Information',
+        'DRIVER_ACCESS_UNAVAILABLE',
+        'driverAuthorizationError',
+        true
+    );
 }
 
 function driverAuthorizationError(int $status, string $code, string $message): never

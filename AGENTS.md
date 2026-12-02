@@ -59,7 +59,7 @@ Established stack before separation (verify against composer.json and lock file)
   - Phase A, Phase B, Phase C.1, Phase C.2, the C.3 authorization policy, Phase 2 standalone ERP authentication API foundation and Phase 3 Driver Information authorization/file-access gates are implemented with known limitations. Preserve Microsoft ID token validation, trusted JWKS handling, ERP adapter, AuthSession and role policy components.
   - Local Microsoft Account Profile exchange, profile and logout endpoints remain behind `APP_ENV=local` and `ACCOUNT_PROFILE_LOCAL_M365_ENABLED=true`; their profile-only session remains isolated and does not authenticate ERP operations. Local Driver Information APIs retain a loopback-only development bypass; Local files retain their Microsoft identity allowlist.
   - The standalone Production ERP Authentication API uses the verified Microsoft tenant/object ID and read-only ERP identity lookup; it does not use the unverified ERP `/api/user/365login` contract. `STANDALONE_ERP_AUTH_ENABLED` defaults to false and `ERP_ACCOUNT_ELIGIBILITY_POLICY` defaults to `deny_all`. IT may explicitly select `mapped_user` only after accepting unique ERP identity mapping as eligibility; the verified schema has no account-status field. Login, profile restoration and protected requests use the same policy factory. Production remains disabled until IT approval and deployment configuration.
-  - `config/authorization.php` grants only `driver.read` to exact roles `Admin`, `AdminIT` and `Safety`; all other roles are denied. Production Search/Detail/Export and Employee File APIs revalidate identity, eligibility and role before accessing driver data. `DRIVER_FILE_INTEGRATION_ENABLED` remains false by default; the upstream ERP file access security contract remains pending IT confirmation.
+  - `config/authorization.php` grants `driver.read` to exact roles `Admin`, `AdminIT` and `Safety`, and `vehicle.read` to `Admin`, `AdminIT` and `Maintenance`. Production Search/Detail/Export and Employee File APIs revalidate identity, eligibility and role before accessing driver data; Vehicle Inspection uses its own read guard and the same trusted principal/eligibility infrastructure. `DRIVER_FILE_INTEGRATION_ENABLED` remains false by default; the upstream ERP file access security contract remains pending IT confirmation.
   - Next priority: obtain IT confirmation for account eligibility, Production origin and cookie/session topology, read-only identity lookup access, TEAMKPNSYSTEM redirect configuration, Linux/PHP target compatibility and upstream employee-file endpoint protection. Frontend Production credential/menu integration is implemented; preserve it unless a verified defect appears. Do not change Driver Support contracts.
   - Known limitations: PHP 8.1 and Linux runtime have not been verified. The 2026-12-02 Composer audit on local PHP 8.4.27 found no advisories; this does not replace a target-runtime audit. Production authentication remains disabled by default (`STANDALONE_ERP_AUTH_ENABLED=false`, `ERP_ACCOUNT_ELIGIBILITY_POLICY=deny_all`); `mapped_user` requires explicit IT approval because the verified users schema has no active-status field. Production upstream employee-file authentication/authorization remains unverified. Keep session storage and JWKS cache outside the public web root with restricted filesystem access. Git ignore rules do not replace HTTP or filesystem access controls.
 - Do not reopen accepted authentication or transport phases without evidence of regression or a material defect. No production readiness approval has been granted.
@@ -72,3 +72,104 @@ Established stack before separation (verify against composer.json and lock file)
 - Do not modify E:\ERP_frontend or E:\safety-officer.
 - Stop and report if the repository root is incorrect.
 - Never discard existing uncommitted changes.
+
+## Vehicle Inspection Database Access Policy
+
+This policy applies to Vehicle Inspection and does not loosen the existing
+SAFE-OP, Driver Support, or other ERP data access requirements.
+
+### Existing ERP Master Databases — Read-only
+
+- Treat `kpattgroup_admin`, `kpattgroup_mk`, `kpattgroup_op`,
+  `kpattgroup_user`, and every other existing ERP master database as
+  read-only within Vehicle Inspection.
+- Permit `SELECT` only. Do not execute `INSERT`, `UPDATE`, `DELETE`,
+  `REPLACE`, or any schema/data-changing operation against these databases.
+- Never modify ERP master data or schemas.
+- Use database credentials whose grants enforce read-only access to the
+  authorized ERP schemas/tables; application checks alone are insufficient.
+- Continue to preserve existing SAFE-OP read-only rules and shared queries.
+
+### Module-owned Vehicle Inspection Database
+
+- `kpattgroup_vehicles` is the only database owned by this module and the
+  only database where Vehicle Inspection may have write or schema privileges.
+- Approved module operations may include `SELECT`, `INSERT`, `UPDATE`,
+  `DELETE`, `CREATE TABLE`, `ALTER TABLE`, and schema migrations, scoped to
+  `kpattgroup_vehicles` only.
+- Destructive operations require explicit approval.
+- Use transactions, constraints, indexes, and validation where appropriate.
+- Never grant Vehicle Inspection write/schema privileges on an ERP master
+  database or any other database.
+
+### Shared Database Infrastructure
+
+- Reuse the existing `Database::connect(string $database)`, PDO setup,
+  connection cache and `DB_HOST`, `DB_PORT`, `DB_USERNAME`, `DB_PASSWORD`
+  environment contract. Preserve existing SAFE-OP and Driver Support callers.
+- Do not add database connection profiles or database accounts solely for
+  Vehicle Inspection unless an approved future requirement needs them.
+- Vehicle Inspection reads vehicle and employee data from
+  `kpattgroup_admin`, customer data from `kpattgroup_mk`, and stores inspection
+  transactions in `kpattgroup_vehicles`. Database/table names must be fixed in
+  trusted server-side code; never accept arbitrary identifiers from requests.
+- The developer has confirmed that the company provides a Production
+  application account with SELECT-only access to ERP master databases and
+  full database-scoped access to `kpattgroup_vehicles`. Company IT must verify
+  these Production grants before deployment; do not claim they were
+  independently verified. Do not connect to Production from a developer
+  workstation or modify Production accounts/grants.
+- Local development and tests use authorized local ERP clones at
+  `127.0.0.1:3307`; preserve the existing local DB configuration. Local root
+  privileges are not evidence of Production least-privilege enforcement.
+- Never modify ERP master data, including local clones. Protect cloned company
+  data; never commit database dumps or sensitive records. Vehicle Inspection
+  application code may write/schema-change only `kpattgroup_vehicles`.
+- Destructive operations in `kpattgroup_vehicles` require explicit approval.
+
+### Schema and Deployment Workflow
+
+- Develop and test Vehicle Inspection schemas locally. New module tables belong
+  only in `kpattgroup_vehicles`.
+- Store approved SQL migrations in version control and include rollback
+  instructions where practical. Never migrate local ERP master data to
+  Production, overwrite Production ERP master data, or migrate synthetic/test
+  inspection records to Production.
+- Never execute Production migrations from a developer workstation. Company IT
+  must prepare a Production backup and execute approved migrations and
+  application deployment.
+- Follow this workflow: analyze requirements; develop frontend/backend locally;
+  design and test schemas locally; run functional, integration, security and
+  regression checks; prepare SQL migrations and deployment instructions;
+  commit/push approved source; hand off code/migrations to IT; IT backs up,
+  migrates and deploys; then run Production smoke tests and UAT.
+
+### Vehicle Inspection Authorization
+
+- Permit only `Admin`, `AdminIT` and `Maintenance`. Every Vehicle Inspection
+  endpoint must enforce authorization on the backend for each request; frontend
+  menu visibility is not authorization.
+- Microsoft 365 authentication verifies identity, backend RBAC controls
+  module/API access and MariaDB grants constrain database operations. A shared
+  application account does not independently isolate permissions between
+  modules. Additional database accounts require a future explicit requirement
+  and approval.
+
+### Database Migration Policy
+
+- The developer is authorized to prepare and perform approved database migrations for kpattgroup_vehicles.
+- Develop and test all database schema changes locally before production migration.
+- Create and modify tables only within kpattgroup_vehicles.
+- Preserve existing ERP master databases as read-only.
+- Maintain version-controlled SQL migration scripts.
+- Verify schema compatibility before applying migrations.
+- Ensure a production backup is available before migration.
+- Prepare rollback instructions where practical.
+- Never migrate local ERP master data back to production.
+- Never migrate temporary or synthetic test records to production.
+- Never overwrite existing production data without explicit approval.
+- Destructive operations require explicit approval.
+- Production migration must be performed through the company's authorized database access mechanism.
+- The developer's local workstation cannot directly connect to the production database.
+- Do not attempt to bypass production network restrictions.
+- Coordinate application deployment and environment configuration with the company IT administrator.

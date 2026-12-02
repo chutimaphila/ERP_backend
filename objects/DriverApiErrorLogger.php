@@ -5,7 +5,7 @@ declare(strict_types=1);
 /** Log only allowlisted operation labels and exception types for Driver API failures. */
 final class DriverApiErrorLogger
 {
-    private const OPERATIONS = ['search', 'get', 'export'];
+    private const OPERATIONS = ['search', 'get', 'export', 'vehicle'];
 
     public static function logFailure(string $operation, Throwable $exception): void
     {
