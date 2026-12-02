@@ -66,7 +66,7 @@ try {
         static fn(VerifiedMicrosoftIdentity $identity): ErpUserPrincipal =>
             (new AccountProfileLookup(Database::connect('kpattgroup_user')))
                 ->findForVerifiedProductionIdentity($identity, $microsoftConfig->tenantId()),
-        new DenyAllErpAccountEligibilityPolicy(),
+        StandaloneAuthConfig::createEligibilityPolicy(),
         static fn(ErpUserPrincipal $principal): string => AuthSession::createStandaloneAuthenticatedSession($principal)
     );
     $result = $service->authenticate($payload['id_token']);

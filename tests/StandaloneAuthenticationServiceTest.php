@@ -11,11 +11,6 @@ function standaloneServiceAssert(bool $condition, string $message): void
     if (!$condition) throw new RuntimeException($message);
 }
 
-final class SyntheticEligibleErpAccountPolicy implements ErpAccountEligibilityPolicy
-{
-    public function isEligible(ErpUserPrincipal $principal): bool { return true; }
-}
-
 function standaloneServiceIdentity(string $nonce = 'synthetic-nonce'): VerifiedMicrosoftIdentity
 {
     return new VerifiedMicrosoftIdentity([
@@ -46,7 +41,7 @@ $service = new StandaloneAuthenticationService(
         standaloneServiceAssert($identity->objectId() === $principal->objectId(), 'Lookup received an unverified identifier.');
         return $principal;
     },
-    new SyntheticEligibleErpAccountPolicy(),
+    new MappedUserErpAccountEligibilityPolicy(),
     static function (ErpUserPrincipal $resolved) use (&$calls): string {
         $calls[] = 'session';
         standaloneServiceAssert($resolved->role() === 'Managing Director', 'Non-driver role was filtered during login.');
@@ -70,7 +65,7 @@ $wrongNonce = new StandaloneAuthenticationService(
     static fn(): VerifiedMicrosoftIdentity => standaloneServiceIdentity(),
     static fn(): bool => false,
     static function () use (&$lookupCalls): ErpUserPrincipal { $lookupCalls++; return $GLOBALS['principal']; },
-    new SyntheticEligibleErpAccountPolicy(),
+    new MappedUserErpAccountEligibilityPolicy(),
     static function () use (&$sessionCalls): string { $sessionCalls++; return str_repeat('b', 64); }
 );
 try {
@@ -84,7 +79,7 @@ $invalidToken = new StandaloneAuthenticationService(
     static fn(): never => throw new RuntimeException('invalid token'),
     static fn(): bool => throw new RuntimeException('nonce called for invalid token'),
     static fn(): ErpUserPrincipal => throw new RuntimeException('lookup called for invalid token'),
-    new SyntheticEligibleErpAccountPolicy(),
+    new MappedUserErpAccountEligibilityPolicy(),
     static fn(): string => throw new RuntimeException('session called for invalid token')
 );
 try {
@@ -111,7 +106,7 @@ foreach ([new AccountProfileNotFoundException(), new AccountProfileAmbiguousExce
         static fn(): VerifiedMicrosoftIdentity => standaloneServiceIdentity(),
         static fn(): bool => true,
         static function () use ($mappingFailure) { throw $mappingFailure; },
-        new SyntheticEligibleErpAccountPolicy(),
+        new MappedUserErpAccountEligibilityPolicy(),
         static fn(): string => throw new RuntimeException('Invalid mapping created a session.')
     );
     try {

@@ -168,4 +168,29 @@ try {
     principalResolverAssert($denyAllInvalidated, 'DenyAll eligibility did not revoke the session.');
 }
 
+$originalPolicyEnvironment = $_ENV;
+try {
+    $_ENV['ERP_ACCOUNT_ELIGIBILITY_POLICY'] = 'mapped_user';
+    $mappedNonDriver = resolverFixture(
+        lookup: static fn() => resolverPrincipal('Managing Director'),
+        eligibility: StandaloneAuthConfig::createEligibilityPolicy()
+    )->resolve();
+    principalResolverAssert($mappedNonDriver->role() === 'Managing Director', 'Mapped-user policy rejected a non-driver role.');
+
+    $_ENV['ERP_ACCOUNT_ELIGIBILITY_POLICY'] = 'deny_all';
+    $revokedByPolicyChange = false;
+    try {
+        resolverFixture(
+            lookup: static fn() => resolverPrincipal('Managing Director'),
+            eligibility: StandaloneAuthConfig::createEligibilityPolicy(),
+            invalidated: $revokedByPolicyChange
+        )->resolve();
+        throw new RuntimeException('Existing mapped-user session survived a switch to deny_all.');
+    } catch (StandaloneAccountIneligible) {
+        principalResolverAssert($revokedByPolicyChange, 'Switching policy to deny_all did not revoke the session.');
+    }
+} finally {
+    $_ENV = $originalPolicyEnvironment;
+}
+
 echo "Standalone principal resolver tests passed.\n";

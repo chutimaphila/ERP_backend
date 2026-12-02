@@ -47,7 +47,7 @@ function requireDriverReadPermission(): array
         $resolver = StandalonePrincipalResolver::forCurrentSession(
             new AccountProfileLookup(Database::connect('kpattgroup_user')),
             $microsoftConfig->tenantId(),
-            new DenyAllErpAccountEligibilityPolicy()
+            StandaloneAuthConfig::createEligibilityPolicy()
         );
         $principal = $resolver->resolve();
     } catch (StandaloneAuthenticationRequired) {

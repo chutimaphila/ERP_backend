@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../objects/StandaloneAuthConfig.php';
+require_once __DIR__ . '/../objects/ErpUserPrincipal.php';
 
 function standaloneConfigAssert(bool $condition, string $message): void
 {
@@ -13,6 +14,11 @@ $original = $_ENV;
 try {
     unset($_ENV['STANDALONE_ERP_AUTH_ENABLED']);
     standaloneConfigAssert(!StandaloneAuthConfig::isEnabled(), 'Standalone authentication did not default to disabled.');
+    unset($_ENV['ERP_ACCOUNT_ELIGIBILITY_POLICY']);
+    standaloneConfigAssert(
+        StandaloneAuthConfig::createEligibilityPolicy() instanceof DenyAllErpAccountEligibilityPolicy,
+        'Missing eligibility policy did not default to deny_all.'
+    );
     try {
         StandaloneAuthConfig::assertAvailable();
         throw new RuntimeException('Disabled standalone authentication was available.');
@@ -53,6 +59,31 @@ try {
     }
     $_ENV['AUTH_COOKIE_SECURE'] = 'true';
     StandaloneAuthConfig::assertAvailable();
+
+    $_ENV['ERP_ACCOUNT_ELIGIBILITY_POLICY'] = 'deny_all';
+    standaloneConfigAssert(StandaloneAuthConfig::createEligibilityPolicy() instanceof DenyAllErpAccountEligibilityPolicy, 'Explicit deny_all policy was not selected.');
+    $_ENV['ERP_ACCOUNT_ELIGIBILITY_POLICY'] = 'mapped_user';
+    $mappedPolicy = StandaloneAuthConfig::createEligibilityPolicy();
+    standaloneConfigAssert($mappedPolicy instanceof MappedUserErpAccountEligibilityPolicy, 'mapped_user policy was not selected.');
+    $nonDriver = new ErpUserPrincipal('73', 'Managing Director', '11111111-2222-4333-8444-555555555555', 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee');
+    standaloneConfigAssert($mappedPolicy->isEligible($nonDriver), 'Mapped non-driver account was rejected by the eligibility policy.');
+    $invalidId = new ErpUserPrincipal('0', 'Safety', '11111111-2222-4333-8444-555555555555', 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee');
+    standaloneConfigAssert(!$mappedPolicy->isEligible($invalidId), 'Mapped-user policy accepted a non-positive ERP record ID.');
+
+    foreach (['unsupported', '', 'DENY_ALL', true] as $invalidPolicy) {
+        $_ENV['ERP_ACCOUNT_ELIGIBILITY_POLICY'] = $invalidPolicy;
+        try {
+            StandaloneAuthConfig::createEligibilityPolicy();
+            throw new RuntimeException('Invalid eligibility policy was accepted.');
+        } catch (InvalidArgumentException) {
+        }
+    }
+    $_ENV['ERP_ACCOUNT_ELIGIBILITY_POLICY'] = 'unsupported';
+    try {
+        StandaloneAuthConfig::assertAvailable();
+        throw new RuntimeException('Production authentication accepted an unsupported eligibility policy.');
+    } catch (InvalidArgumentException) {
+    }
 } finally {
     $_ENV = $original;
 }

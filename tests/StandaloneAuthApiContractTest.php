@@ -10,19 +10,21 @@ function standaloneContractAssert(bool $condition, string $message): void
 $login = file_get_contents(__DIR__ . '/../auth/microsoft-login.php');
 $challenge = file_get_contents(__DIR__ . '/../auth/challenge.php');
 $profile = file_get_contents(__DIR__ . '/../account/profile.php');
+$driverAuthorization = file_get_contents(__DIR__ . '/../middleware/require_driver_read_permission.php');
 $resolver = file_get_contents(__DIR__ . '/../objects/StandalonePrincipalResolver.php');
 $logout = file_get_contents(__DIR__ . '/../account/logout.php');
 $routes = file_get_contents(__DIR__ . '/../config/api_routes.php');
-foreach ([$login, $challenge, $profile, $resolver, $logout, $routes] as $source) {
+foreach ([$login, $challenge, $profile, $driverAuthorization, $resolver, $logout, $routes] as $source) {
     standaloneContractAssert(is_string($source), 'Authentication API source or routing file is missing.');
 }
 standaloneContractAssert(str_contains($routes, "'/api/auth/microsoft-login'"), 'Standalone login route is not registered.');
 standaloneContractAssert(str_contains($login, 'MicrosoftIdTokenValidator') || str_contains($login, 'createTokenValidator'), 'Login does not use the trusted Microsoft validator.');
-standaloneContractAssert(str_contains($login, 'DenyAllErpAccountEligibilityPolicy'), 'Production eligibility does not fail closed.');
+standaloneContractAssert(str_contains($login, 'StandaloneAuthConfig::createEligibilityPolicy()'), 'Production login does not use the shared fail-closed eligibility policy.');
 standaloneContractAssert(str_contains($challenge, 'AuthSession::createPreAuthNonce()'), 'Challenge does not create a server-bound nonce.');
 standaloneContractAssert(str_contains($resolver, 'AuthSession::authenticationType()'), 'Profile restore does not use the validated application session type.');
 standaloneContractAssert(str_contains($resolver, 'findForStandaloneSessionIdentity'), 'Reusable session resolver does not recheck the current ERP mapping.');
-standaloneContractAssert(str_contains($profile, 'DenyAllErpAccountEligibilityPolicy'), 'Profile restore does not re-evaluate fail-closed eligibility.');
+standaloneContractAssert(str_contains($profile, 'StandaloneAuthConfig::createEligibilityPolicy()'), 'Profile restore does not re-evaluate the shared eligibility policy.');
+standaloneContractAssert(str_contains($driverAuthorization, 'StandaloneAuthConfig::createEligibilityPolicy()'), 'Protected Driver requests do not use the shared eligibility policy.');
 standaloneContractAssert(str_contains($profile, "'permissions' => \$rolePolicy->permissionsForRole"), 'Profile response does not expose Backend-calculated effective permissions.');
 standaloneContractAssert(str_contains($logout, 'AuthSession::verifyCsrfToken'), 'Standalone logout does not validate CSRF.');
 standaloneContractAssert(str_contains($logout, "AuthSession::authenticationType() !== 'standalone'"), 'Standalone logout could destroy an upstream ERP session.');

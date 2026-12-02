@@ -42,7 +42,7 @@ try {
         $resolver = StandalonePrincipalResolver::forCurrentSession(
             new AccountProfileLookup(Database::connect('kpattgroup_user')),
             $microsoftConfig->tenantId(),
-            new DenyAllErpAccountEligibilityPolicy()
+            StandaloneAuthConfig::createEligibilityPolicy()
         );
         $principal = $resolver->resolve();
         $rolePolicy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/authorization.php');
