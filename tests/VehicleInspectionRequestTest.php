@@ -50,6 +50,7 @@ $vehicle = [
     'registrationPlate' => 'SYNTHETIC-001',
     'driverName' => null,
     'customerFactory' => null,
+    'customerShortName' => null,
     'drivingLicenseType' => null,
 ];
 $lookupResult = VehicleInspectionRequest::lookup(
@@ -62,6 +63,7 @@ $lookupResult = VehicleInspectionRequest::lookup(
 vehicleInspectionRequestAssert($lookupPlate === 'SYNTHETIC-001', 'Lookup did not receive the trimmed exact plate.');
 vehicleInspectionRequestAssert($lookupResult === $vehicle && is_string($lookupResult['vehicleId']), 'Lookup did not preserve the repository response shape.');
 vehicleInspectionRequestAssert(array_keys($lookupResult) === array_keys($vehicle), 'Lookup exposed unexpected fields.');
+vehicleInspectionRequestAssert(count($lookupResult) === 6, 'Vehicle lookup did not preserve the six-field response contract.');
 vehicleInspectionRequestReject(['plate' => ['ambiguous']], 'plate%5B%5D=ambiguous');
 try {
     VehicleInspectionRequest::lookup('SYNTHETIC-001', static function (): never {

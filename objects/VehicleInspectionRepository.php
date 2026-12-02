@@ -14,7 +14,7 @@ final class VehicleInspectionRepository
     /**
      * Find one vehicle by its stored registration plate.
      *
-     * @return array{vehicleId:string,registrationPlate:string,driverName:?string,customerFactory:?string,drivingLicenseType:?string}|null
+     * @return array{vehicleId:string,registrationPlate:string,driverName:?string,customerFactory:?string,customerShortName:?string,drivingLicenseType:?string}|null
      */
     public function findByRegistrationPlate(string $registrationPlate): ?array
     {
@@ -59,11 +59,14 @@ final class VehicleInspectionRepository
         $driverName = $this->optionalString($vehicle['DRIVER_NAME'] ?? null);
         $customerCode = $this->optionalString($vehicle['M_CUSTOMER'] ?? null);
 
+        $customer = $this->findCustomerNames($customerCode);
+
         return [
             'vehicleId' => (string) $vehicleId,
             'registrationPlate' => $storedPlate,
             'driverName' => $driverName,
-            'customerFactory' => $this->findCustomerName($customerCode),
+            'customerFactory' => $customer['customerFactory'],
+            'customerShortName' => $customer['customerShortName'],
             'drivingLicenseType' => $this->findDrivingLicenseType($driverCode, $driverName),
         ];
     }
@@ -103,38 +106,55 @@ final class VehicleInspectionRepository
         return $this->optionalString($employee['DRIVER_LC_TYPE'] ?? null);
     }
 
-    private function findCustomerName(?string $customerCode): ?string
+    /** @return array{customerFactory:?string,customerShortName:?string} */
+    private function findCustomerNames(?string $customerCode): array
     {
+        $emptyNames = ['customerFactory' => null, 'customerShortName' => null];
         if ($customerCode === null) {
-            return null;
+            return $emptyNames;
         }
 
         $statement = $this->customerConnection->prepare(
-            'SELECT FULL_NAME FROM customer_data WHERE CODE = :customer_code'
+            'SELECT FULL_NAME, SHORT_NAME FROM customer_data WHERE CODE = :customer_code'
         );
         $statement->bindValue(':customer_code', $customerCode, PDO::PARAM_STR);
         $statement->execute();
         $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
 
         if ($rows === []) {
-            return null;
+            return $emptyNames;
         }
 
         $resolvedName = null;
-        $first = true;
+        $resolvedShortName = null;
+        $firstName = true;
+        $firstShortName = true;
+        $ambiguousName = false;
+        $ambiguousShortName = false;
+
         foreach ($rows as $row) {
             $name = $this->optionalString($row['FULL_NAME'] ?? null);
-            if ($first) {
+            $shortName = $this->optionalString($row['SHORT_NAME'] ?? null);
+
+            if ($firstName) {
                 $resolvedName = $name;
-                $first = false;
-                continue;
+                $firstName = false;
+            } elseif ($name !== $resolvedName) {
+                $ambiguousName = true;
             }
-            if ($name !== $resolvedName) {
-                return null;
+
+            if ($firstShortName) {
+                $resolvedShortName = $shortName;
+                $firstShortName = false;
+            } elseif ($shortName !== $resolvedShortName) {
+                $ambiguousShortName = true;
             }
         }
 
-        return $resolvedName;
+        return [
+            'customerFactory' => $ambiguousName ? null : $resolvedName,
+            'customerShortName' => $ambiguousShortName ? null : $resolvedShortName,
+        ];
     }
 
     private function optionalString(mixed $value): ?string

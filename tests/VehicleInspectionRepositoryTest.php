@@ -56,7 +56,7 @@ final class VehicleInspectionFixtureStatement extends PDOStatement
                     'employee' => array_intersect_key($row, array_flip([
                         'EMPLOYEE_CODE', 'FNAME', 'LNAME', 'DRIVER_LC_TYPE',
                     ])),
-                    default => ['FULL_NAME' => $row['FULL_NAME'] ?? null],
+                    default => array_intersect_key($row, array_flip(['FULL_NAME', 'SHORT_NAME'])),
                 };
             }
         }
@@ -121,7 +121,7 @@ function vehicleInspectionRepository(array $overrides = []): array
     $customer = new VehicleInspectionFixturePdo(
         [],
         [],
-        [['CODE' => 'FACTORY-001', 'FULL_NAME' => 'Synthetic Factory']]
+        [['CODE' => 'FACTORY-001', 'FULL_NAME' => 'Synthetic Factory', 'SHORT_NAME' => 'Synthetic Co.']]
     );
     return [new VehicleInspectionRepository($admin, $customer), $admin, $customer];
 }
@@ -133,15 +133,20 @@ vehicleInspectionAssert($complete === [
     'registrationPlate' => 'SYNTHETIC-001',
     'driverName' => 'Synthetic Driver',
     'customerFactory' => 'Synthetic Factory',
+    'customerShortName' => 'Synthetic Co.',
     'drivingLicenseType' => 'TYPE-1',
 ], 'Complete lookup did not return the expected public data shape.');
 vehicleInspectionAssert(is_string($complete['vehicleId']), 'Vehicle ID was not converted to a string.');
 vehicleInspectionAssert(array_keys($complete) === [
-    'vehicleId', 'registrationPlate', 'driverName', 'customerFactory', 'drivingLicenseType',
+    'vehicleId', 'registrationPlate', 'driverName', 'customerFactory', 'customerShortName', 'drivingLicenseType',
 ], 'Unexpected result fields were exposed.');
 vehicleInspectionAssert(str_contains($admin->executed[0]['sql'], 'WHERE VH_REGIS_PLATE = :registration_plate_indexed'), 'Plate lookup was not exact equality.');
 vehicleInspectionAssert(str_contains($admin->executed[0]['sql'], 'BINARY VH_REGIS_PLATE = BINARY :registration_plate_exact'), 'Plate lookup did not enforce exact stored bytes.');
 vehicleInspectionAssert(!str_contains($admin->executed[0]['sql'], 'LIKE'), 'Plate lookup used wildcard matching.');
+vehicleInspectionAssert(
+    str_contains($customer->executed[0]['sql'], 'SELECT FULL_NAME, SHORT_NAME FROM customer_data WHERE CODE = :customer_code'),
+    'Customer full and short names were not resolved in the existing single query.'
+);
 vehicleInspectionAssert($admin->executed[0]['bindings'][':registration_plate_indexed'] === ['SYNTHETIC-001', PDO::PARAM_STR], 'Indexed plate parameter was not bound as a string.');
 vehicleInspectionAssert($admin->executed[0]['bindings'][':registration_plate_exact'] === ['SYNTHETIC-001', PDO::PARAM_STR], 'Exact plate parameter was not bound as a string.');
 vehicleInspectionAssert(
@@ -205,13 +210,38 @@ vehicleInspectionAssert($conflict['drivingLicenseType'] === null, 'Conflicting d
 vehicleInspectionAssert($repository->findByRegistrationPlate('SYNTHETIC-001')['customerFactory'] === null, 'Missing customer code was not null.');
 [$repository, , $customer] = vehicleInspectionRepository();
 $customer->customers = [];
-vehicleInspectionAssert($repository->findByRegistrationPlate('SYNTHETIC-001')['customerFactory'] === null, 'Unmatched customer was not null.');
+$unmatchedCustomer = $repository->findByRegistrationPlate('SYNTHETIC-001');
+vehicleInspectionAssert($unmatchedCustomer['customerFactory'] === null, 'Unmatched customer full name was not null.');
+vehicleInspectionAssert($unmatchedCustomer['customerShortName'] === null, 'Unmatched customer short name was not null.');
 [$repository, , $customer] = vehicleInspectionRepository();
-$customer->customers[] = ['CODE' => 'FACTORY-001', 'FULL_NAME' => 'Synthetic Factory'];
-vehicleInspectionAssert($repository->findByRegistrationPlate('SYNTHETIC-001')['customerFactory'] === 'Synthetic Factory', 'Consistent duplicate customer names were not resolved.');
+$customer->customers[] = ['CODE' => 'FACTORY-001', 'FULL_NAME' => 'Synthetic Factory', 'SHORT_NAME' => 'Synthetic Co.'];
+$duplicateCustomer = $repository->findByRegistrationPlate('SYNTHETIC-001');
+vehicleInspectionAssert($duplicateCustomer['customerFactory'] === 'Synthetic Factory', 'Consistent duplicate customer names were not resolved.');
+vehicleInspectionAssert($duplicateCustomer['customerShortName'] === 'Synthetic Co.', 'Consistent duplicate short names were not resolved.');
 [$repository, , $customer] = vehicleInspectionRepository();
-$customer->customers[] = ['CODE' => 'FACTORY-001', 'FULL_NAME' => 'Conflicting Synthetic Factory'];
-vehicleInspectionAssert($repository->findByRegistrationPlate('SYNTHETIC-001')['customerFactory'] === null, 'Conflicting duplicate customer names were not rejected.');
+$customer->customers[] = ['CODE' => 'FACTORY-001', 'FULL_NAME' => 'Conflicting Synthetic Factory', 'SHORT_NAME' => 'Synthetic Co.'];
+$conflictingNames = $repository->findByRegistrationPlate('SYNTHETIC-001');
+vehicleInspectionAssert($conflictingNames['customerFactory'] === null, 'Conflicting duplicate customer names were not rejected.');
+vehicleInspectionAssert($conflictingNames['customerShortName'] === 'Synthetic Co.', 'Unambiguous duplicate short name was discarded.');
+
+[$repository, , $customer] = vehicleInspectionRepository();
+$customer->customers[0]['SHORT_NAME'] = null;
+vehicleInspectionAssert(
+    $repository->findByRegistrationPlate('SYNTHETIC-001')['customerShortName'] === null,
+    'Missing customer short name was not normalized to null.'
+);
+
+[$repository, , $customer] = vehicleInspectionRepository();
+$customer->customers[0]['FULL_NAME'] = null;
+$missingFullName = $repository->findByRegistrationPlate('SYNTHETIC-001');
+vehicleInspectionAssert($missingFullName['customerFactory'] === null, 'Missing customer full name was not normalized to null.');
+vehicleInspectionAssert($missingFullName['customerShortName'] === 'Synthetic Co.', 'A valid short name was lost when the full name was missing.');
+
+[$repository, , $customer] = vehicleInspectionRepository();
+$customer->customers[] = ['CODE' => 'FACTORY-001', 'FULL_NAME' => 'Synthetic Factory', 'SHORT_NAME' => 'Other Co.'];
+$conflictingShortNames = $repository->findByRegistrationPlate('SYNTHETIC-001');
+vehicleInspectionAssert($conflictingShortNames['customerFactory'] === 'Synthetic Factory', 'Conflicting short names changed the existing full-name resolution.');
+vehicleInspectionAssert($conflictingShortNames['customerShortName'] === null, 'Conflicting duplicate short names were not rejected.');
 
 [$repository, $admin] = vehicleInspectionRepository();
 $admin->failOn = 'vehicle';

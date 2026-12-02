@@ -58,6 +58,7 @@ Established stack before separation (verify against composer.json and lock file)
 - Project scope includes Driver Information search, detail, export, employee profile images and health-check PDFs. ERP employee data is strictly read-only. Accident Report APIs, permissions, workflows and schemas are outside scope; preserve any legacy files unless a separate cleanup checkpoint is approved.
   - Phase A, Phase B, Phase C.1, Phase C.2, the C.3 authorization policy, Phase 2 standalone ERP authentication API foundation and Phase 3 Driver Information authorization/file-access gates are implemented with known limitations. Preserve Microsoft ID token validation, trusted JWKS handling, ERP adapter, AuthSession and role policy components.
   - Local Microsoft Account Profile exchange, profile and logout endpoints remain behind `APP_ENV=local` and `ACCOUNT_PROFILE_LOCAL_M365_ENABLED=true`; their profile-only session remains isolated and does not authenticate ERP operations. Local Driver Information APIs retain a loopback-only development bypass; Local files retain their Microsoft identity allowlist.
+  - Local Vehicle Inspection requests may use a separate, backend-established Local Microsoft Profile session only when `APP_ENV=local`, Local Profile is enabled, and `REMOTE_ADDR` is loopback. The backend verifies the session tenant and re-resolves its email/object ID through the existing ERP account mapping, then checks the current ERP role for `vehicle.read` on every request. Loopback alone is not authentication; forwarding headers are not trusted. Production continues to require the standalone ERP session and eligibility policy.
   - The standalone Production ERP Authentication API uses the verified Microsoft tenant/object ID and read-only ERP identity lookup; it does not use the unverified ERP `/api/user/365login` contract. `STANDALONE_ERP_AUTH_ENABLED` defaults to false and `ERP_ACCOUNT_ELIGIBILITY_POLICY` defaults to `deny_all`. IT may explicitly select `mapped_user` only after accepting unique ERP identity mapping as eligibility; the verified schema has no account-status field. Login, profile restoration and protected requests use the same policy factory. Production remains disabled until IT approval and deployment configuration.
   - `config/authorization.php` grants `driver.read` to exact roles `Admin`, `AdminIT` and `Safety`, and `vehicle.read` to `Admin`, `AdminIT` and `Maintenance`. Production Search/Detail/Export and Employee File APIs revalidate identity, eligibility and role before accessing driver data; Vehicle Inspection uses its own read guard and the same trusted principal/eligibility infrastructure. `DRIVER_FILE_INTEGRATION_ENABLED` remains false by default; the upstream ERP file access security contract remains pending IT confirmation.
   - Next priority: obtain IT confirmation for account eligibility, Production origin and cookie/session topology, read-only identity lookup access, TEAMKPNSYSTEM redirect configuration, Linux/PHP target compatibility and upstream employee-file endpoint protection. Frontend Production credential/menu integration is implemented; preserve it unless a verified defect appears. Do not change Driver Support contracts.
@@ -149,6 +150,14 @@ SAFE-OP, Driver Support, or other ERP data access requirements.
 - Permit only `Admin`, `AdminIT` and `Maintenance`. Every Vehicle Inspection
   endpoint must enforce authorization on the backend for each request; frontend
   menu visibility is not authorization.
+- For local Vehicle Inspection access only, require `APP_ENV=local`,
+  `ACCOUNT_PROFILE_LOCAL_M365_ENABLED=true`, a loopback `REMOTE_ADDR`, a valid
+  non-expired backend-established Local Microsoft Profile session, a unique
+  ERP identity mapping, and a fresh backend role check. Never accept frontend
+  roles/permissions or `X-Forwarded-For` as identity or origin proof.
+- Local Profile sessions remain profile-only and must never satisfy Production
+  ERP authentication. Production continues to require the standalone ERP
+  session, current identity/eligibility resolution, and `vehicle.read` policy.
 - Microsoft 365 authentication verifies identity, backend RBAC controls
   module/API access and MariaDB grants constrain database operations. A shared
   application account does not independently isolate permissions between

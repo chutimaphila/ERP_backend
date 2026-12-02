@@ -64,6 +64,7 @@
 
 ### Application authorization
 
+- Local Vehicle Inspection requests also require `APP_ENV=local`, `ACCOUNT_PROFILE_LOCAL_M365_ENABLED=true`, loopback `REMOTE_ADDR`, and a valid, non-expired backend-established Local Microsoft Profile session. The backend verifies the session tenant, maps its email/object ID through the existing ERP account mapping, and resolves the current role on every request. It ignores forwarding headers and frontend-supplied roles/permissions. This local profile session never satisfies Production authentication; Production continues using the existing ERP session and eligibility policy.
 - Vehicle Inspection อนุญาต roles `Admin`, `AdminIT` และ `Maintenance`; ทุก endpoint ต้อง enforce backend authorization ทุก request โดย frontend menu visibility ใช้ทดแทนไม่ได้
 - `vehicle.read` ให้เฉพาะ `Admin`, `AdminIT` และ `Maintenance`; `driver.read` คงเดิมเฉพาะ `Admin`, `AdminIT` และ `Safety`. Permission lists ใน account profile คำนวณจาก backend policy เดียวกันและไม่ใช่ตัว enforce สิทธิ์
 - Database/table selection ต้องมาจาก trusted server-side code; ห้ามรับ arbitrary database หรือ table identifiers จาก frontend
