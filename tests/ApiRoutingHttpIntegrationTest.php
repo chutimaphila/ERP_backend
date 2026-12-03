@@ -127,6 +127,8 @@ try {
 
     [$vehicleStatus, $vehicleBody] = apiRoutingRequest($base . '/api/vehicle-inspection/vehicle?plate=SYNTHETIC-001&role=Admin');
     apiRoutingAssert($vehicleStatus === 401 && str_contains($vehicleBody, 'AUTHENTICATION_REQUIRED'), 'Vehicle lookup did not reject an unauthenticated request before database access.');
+    [$vehicleSearchStatus, $vehicleSearchBody] = apiRoutingRequest($base . '/api/vehicle-inspection/search?keyword=SYNTHETIC&role=Admin');
+    apiRoutingAssert($vehicleSearchStatus === 401 && str_contains($vehicleSearchBody, 'AUTHENTICATION_REQUIRED'), 'Vehicle search did not reject an unauthenticated request before database access.');
 
     [$incidentStatus, $incidentBody] = apiRoutingRequest($base . '/download/incident_report.php');
     apiRoutingAssert($incidentStatus === 200 && $incidentBody === '', 'Legacy empty Incident Report placeholder compatibility changed.');

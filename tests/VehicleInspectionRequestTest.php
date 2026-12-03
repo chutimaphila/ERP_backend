@@ -48,6 +48,7 @@ $lookupPlate = null;
 $vehicle = [
     'vehicleId' => '42',
     'registrationPlate' => 'SYNTHETIC-001',
+    'vehicleType' => 'BUS',
     'driverName' => null,
     'customerFactory' => null,
     'customerShortName' => null,
@@ -63,7 +64,7 @@ $lookupResult = VehicleInspectionRequest::lookup(
 vehicleInspectionRequestAssert($lookupPlate === 'SYNTHETIC-001', 'Lookup did not receive the trimmed exact plate.');
 vehicleInspectionRequestAssert($lookupResult === $vehicle && is_string($lookupResult['vehicleId']), 'Lookup did not preserve the repository response shape.');
 vehicleInspectionRequestAssert(array_keys($lookupResult) === array_keys($vehicle), 'Lookup exposed unexpected fields.');
-vehicleInspectionRequestAssert(count($lookupResult) === 6, 'Vehicle lookup did not preserve the six-field response contract.');
+vehicleInspectionRequestAssert(count($lookupResult) === 7, 'Vehicle lookup did not preserve the existing fields and add vehicleType.');
 vehicleInspectionRequestReject(['plate' => ['ambiguous']], 'plate%5B%5D=ambiguous');
 try {
     VehicleInspectionRequest::lookup('SYNTHETIC-001', static function (): never {
@@ -73,5 +74,44 @@ try {
 } catch (InvalidArgumentException $e) {
     vehicleInspectionRequestAssert($e->getMessage() === 'Synthetic backend configuration failure.', 'Backend failure was changed during lookup.');
 }
+
+function vehicleInspectionSearchReject(array $query, string $rawQuery): void
+{
+    try {
+        VehicleInspectionRequest::vehicleSearch($query, $rawQuery);
+    } catch (InvalidArgumentException) {
+        return;
+    }
+    throw new RuntimeException('Invalid vehicle search query was accepted.');
+}
+
+vehicleInspectionSearchReject([], '');
+vehicleInspectionSearchReject(['keyword' => '  '], 'keyword=++');
+vehicleInspectionSearchReject(['keyword' => ['TEST']], 'keyword%5B%5D=TEST');
+vehicleInspectionSearchReject(['keyword' => str_repeat('A', 51)], 'keyword=' . str_repeat('A', 51));
+vehicleInspectionSearchReject(['keyword' => "bad\nvalue"], 'keyword=bad%0Avalue');
+vehicleInspectionSearchReject(['keyword' => "\xFF"], 'keyword=%FF');
+vehicleInspectionSearchReject(['keyword' => 'TEST'], 'keyword=TEST&keyword=OTHER');
+vehicleInspectionSearchReject(['keyword' => 'TEST', 'page' => '1'], 'keyword=TEST&page=1&page=2');
+vehicleInspectionSearchReject(['keyword' => 'TEST', 'limit' => '0'], 'keyword=TEST&limit=0');
+$searchParameters = VehicleInspectionRequest::vehicleSearch(
+    ['keyword' => '  TEST  ', 'page' => '2', 'limit' => '20'],
+    'keyword=++TEST++&page=2&limit=20'
+);
+vehicleInspectionRequestAssert($searchParameters === [
+    'keyword' => 'TEST', 'page' => 2, 'limit' => 20, 'offset' => 20,
+], 'Search parameters were not normalized/paginated correctly.');
+$capped = VehicleInspectionRequest::vehicleSearch(
+    ['keyword' => 'TEST', 'limit' => '9999'],
+    'keyword=TEST&limit=9999'
+);
+vehicleInspectionRequestAssert($capped['limit'] === 1000, 'Search limit was not bounded by the existing maximum.');
+$defaults = VehicleInspectionRequest::vehicleSearch(['keyword' => 'TEST'], 'keyword=TEST');
+vehicleInspectionRequestAssert($defaults['page'] === 1 && $defaults['limit'] === 1000, 'Search defaults did not follow Driver Search conventions.');
+$thaiKeyword = "\xE0\xB8\x97\xE0\xB8\xB0\xE0\xB9\x80\xE0\xB8\x9A\xE0\xB8\xB5\xE0\xB8\xA2\xE0\xB8\x99";
+vehicleInspectionRequestAssert(
+    VehicleInspectionRequest::vehicleSearch(['keyword' => $thaiKeyword], 'keyword=thai')['keyword'] === $thaiKeyword,
+    'Valid UTF-8 Thai keyword was rejected.'
+);
 
 echo "VehicleInspectionRequest tests passed.\n";

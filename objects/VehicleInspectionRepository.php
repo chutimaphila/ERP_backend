@@ -14,7 +14,7 @@ final class VehicleInspectionRepository
     /**
      * Find one vehicle by its stored registration plate.
      *
-     * @return array{vehicleId:string,registrationPlate:string,driverName:?string,customerFactory:?string,customerShortName:?string,drivingLicenseType:?string}|null
+     * @return array{vehicleId:string,registrationPlate:string,vehicleType:?string,driverName:?string,customerFactory:?string,customerShortName:?string,drivingLicenseType:?string}|null
      */
     public function findByRegistrationPlate(string $registrationPlate): ?array
     {
@@ -25,7 +25,7 @@ final class VehicleInspectionRepository
         // The equality predicate can use the unique plate index. The binary
         // comparison enforces exact stored bytes regardless of column collation.
         $vehicleStatement = $this->adminConnection->prepare(
-            'SELECT ID, VH_REGIS_PLATE, DRIVER_CODE, DRIVER_NAME, M_CUSTOMER ' .
+            'SELECT ID, VH_REGIS_PLATE, VH_TYPE, DRIVER_CODE, DRIVER_NAME, M_CUSTOMER ' .
             'FROM vehicles_data ' .
             'WHERE VH_REGIS_PLATE = :registration_plate_indexed ' .
             'AND BINARY VH_REGIS_PLATE = BINARY :registration_plate_exact ' .
@@ -64,11 +64,122 @@ final class VehicleInspectionRepository
         return [
             'vehicleId' => (string) $vehicleId,
             'registrationPlate' => $storedPlate,
+            'vehicleType' => $this->optionalString($vehicle['VH_TYPE'] ?? null),
             'driverName' => $driverName,
             'customerFactory' => $customer['customerFactory'],
             'customerShortName' => $customer['customerShortName'],
             'drivingLicenseType' => $this->findDrivingLicenseType($driverCode, $driverName),
         ];
+    }
+
+    /**
+     * Search vehicles by a literal substring of their registration plate.
+     * Matching follows the column collation; result ordering is stable by plate and ID.
+     *
+     * @return array{records:array<int,array{vehicleId:string,registrationPlate:string,vehicleType:?string,customerShortName:?string}>,total:int}
+     */
+    public function searchByRegistrationPlate(string $keyword, int $limit = 50, int $offset = 0): array
+    {
+        if ($keyword === '' || trim($keyword) === '') {
+            throw new InvalidArgumentException('Search keyword is required.');
+        }
+        $limit = max(1, min($limit, 1000));
+        $offset = max(0, $offset);
+        if ($offset > PHP_INT_MAX - $limit) {
+            throw new InvalidArgumentException('Search offset is too large.');
+        }
+
+        $pattern = '%' . self::escapeLikeKeyword($keyword) . '%';
+        $count = $this->adminConnection->prepare(
+            "SELECT COUNT(*) FROM vehicles_data WHERE VH_REGIS_PLATE LIKE :plate_pattern ESCAPE '!'"
+        );
+        $count->bindValue(':plate_pattern', $pattern, PDO::PARAM_STR);
+        $count->execute();
+        $total = (int) $count->fetchColumn();
+
+        $vehicles = $this->adminConnection->prepare(
+            "SELECT ID, VH_REGIS_PLATE, VH_TYPE, M_CUSTOMER " .
+            "FROM vehicles_data WHERE VH_REGIS_PLATE LIKE :plate_pattern ESCAPE '!' " .
+            'ORDER BY VH_REGIS_PLATE ASC, ID ASC LIMIT :limit OFFSET :offset'
+        );
+        $vehicles->bindValue(':plate_pattern', $pattern, PDO::PARAM_STR);
+        $vehicles->bindValue(':limit', $limit, PDO::PARAM_INT);
+        $vehicles->bindValue(':offset', $offset, PDO::PARAM_INT);
+        $vehicles->execute();
+        $vehicleRows = $vehicles->fetchAll(PDO::FETCH_ASSOC);
+
+        $customerCodes = [];
+        foreach ($vehicleRows as $row) {
+            $code = $this->optionalString($row['M_CUSTOMER'] ?? null);
+            if ($code !== null) {
+                $customerCodes[$code] = $code;
+            }
+        }
+        $shortNames = $this->findCustomerShortNames(array_values($customerCodes));
+
+        $records = [];
+        foreach ($vehicleRows as $row) {
+            $vehicleId = $row['ID'] ?? null;
+            $plate = $row['VH_REGIS_PLATE'] ?? null;
+            if (
+                (!is_int($vehicleId) && !is_string($vehicleId)) ||
+                (string) $vehicleId === '' ||
+                !is_string($plate) || $plate === ''
+            ) {
+                throw new UnexpectedValueException('Vehicle master data is invalid.');
+            }
+            $code = $this->optionalString($row['M_CUSTOMER'] ?? null);
+            $records[] = [
+                'vehicleId' => (string) $vehicleId,
+                'registrationPlate' => $plate,
+                'vehicleType' => $this->optionalString($row['VH_TYPE'] ?? null),
+                'customerShortName' => $code === null ? null : ($shortNames[$code] ?? null),
+            ];
+        }
+
+        return ['records' => $records, 'total' => $total];
+    }
+
+    private static function escapeLikeKeyword(string $keyword): string
+    {
+        return strtr($keyword, ['!' => '!!', '%' => '!%', '_' => '!_']);
+    }
+
+    /** @param array<int,string> $customerCodes @return array<string,?string> */
+    private function findCustomerShortNames(array $customerCodes): array
+    {
+        if ($customerCodes === []) {
+            return [];
+        }
+        $placeholders = [];
+        foreach ($customerCodes as $index => $code) {
+            $placeholders[] = ':customer_' . $index;
+        }
+        $statement = $this->customerConnection->prepare(
+            'SELECT CODE, SHORT_NAME FROM customer_data WHERE CODE IN (' . implode(', ', $placeholders) . ')'
+        );
+        foreach ($customerCodes as $index => $code) {
+            $statement->bindValue(':customer_' . $index, $code, PDO::PARAM_STR);
+        }
+        $statement->execute();
+        $values = [];
+        $ambiguous = [];
+        foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $code = $this->optionalString($row['CODE'] ?? null);
+            if ($code === null) {
+                continue;
+            }
+            $name = $this->optionalString($row['SHORT_NAME'] ?? null);
+            if (!array_key_exists($code, $values)) {
+                $values[$code] = $name;
+            } elseif ($values[$code] !== $name) {
+                $ambiguous[$code] = true;
+            }
+        }
+        foreach (array_keys($ambiguous) as $code) {
+            $values[$code] = null;
+        }
+        return $values;
     }
 
     private function findDrivingLicenseType(?string $driverCode, ?string $vehicleDriverName): ?string

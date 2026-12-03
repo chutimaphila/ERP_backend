@@ -23,6 +23,7 @@ return [
     '/api/driver-support/vehicle' => ['file' => __DIR__ . '/../driver-support/vehicle.php', 'method' => 'GET'],
     '/api/driver-support/vehicles' => ['file' => __DIR__ . '/../driver-support/vehicles.php', 'method' => 'GET'],
     '/api/vehicle-inspection/vehicle' => ['file' => __DIR__ . '/../vehicle-inspection/vehicle.php', 'method' => 'GET'],
+    '/api/vehicle-inspection/search' => ['file' => __DIR__ . '/../vehicle-inspection/search.php', 'method' => 'GET'],
 
     // Existing paths remain available for callers during migration.
     '/account/profile.php' => ['file' => __DIR__ . '/../account/profile.php', 'method' => 'GET'],

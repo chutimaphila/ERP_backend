@@ -15,6 +15,7 @@ final class VehicleInspectionFixtureStatement extends PDOStatement
 {
     private array $bindings = [];
     private array $rows = [];
+    private mixed $column = false;
 
     public function __construct(private VehicleInspectionFixturePdo $pdo, private string $sql)
     {
@@ -31,6 +32,28 @@ final class VehicleInspectionFixtureStatement extends PDOStatement
         $this->pdo->executed[] = ['sql' => $this->sql, 'bindings' => $this->bindings];
         if ($this->pdo->failOn === $this->table()) {
             throw new PDOException('Synthetic database failure.');
+        }
+
+        if ($this->table() === 'vehicle' && str_contains($this->sql, 'COUNT(*)')) {
+            $pattern = $this->bindings[':plate_pattern'][0];
+            $this->column = count(array_filter($this->pdo->vehicles, fn ($row) => $this->matchesLike((string) ($row['VH_REGIS_PLATE'] ?? ''), $pattern)));
+            return true;
+        }
+        if ($this->table() === 'vehicle' && str_contains($this->sql, 'LIKE')) {
+            $pattern = $this->bindings[':plate_pattern'][0];
+            $matches = array_values(array_filter($this->pdo->vehicles, fn ($row) => $this->matchesLike((string) ($row['VH_REGIS_PLATE'] ?? ''), $pattern)));
+            usort($matches, fn ($a, $b) => [$a['VH_REGIS_PLATE'], $a['ID']] <=> [$b['VH_REGIS_PLATE'], $b['ID']]);
+            $this->rows = array_slice($matches, $this->bindings[':offset'][0], $this->bindings[':limit'][0]);
+            return true;
+        }
+        if ($this->table() === 'customer' && str_contains($this->sql, 'CODE IN')) {
+            $codes = array_column($this->bindings, 0);
+            foreach ($this->pdo->customers as $row) {
+                if (in_array($row['CODE'] ?? null, $codes, true)) {
+                    $this->rows[] = array_intersect_key($row, array_flip(['CODE', 'SHORT_NAME']));
+                }
+            }
+            return true;
         }
 
         $needle = $this->bindings[
@@ -51,12 +74,12 @@ final class VehicleInspectionFixtureStatement extends PDOStatement
             if (($row[$key] ?? null) === $needle) {
                 $this->rows[] = match ($this->table()) {
                     'vehicle' => array_intersect_key($row, array_flip([
-                        'ID', 'VH_REGIS_PLATE', 'DRIVER_CODE', 'DRIVER_NAME', 'M_CUSTOMER',
+                        'ID', 'VH_REGIS_PLATE', 'VH_TYPE', 'DRIVER_CODE', 'DRIVER_NAME', 'M_CUSTOMER',
                     ])),
                     'employee' => array_intersect_key($row, array_flip([
                         'EMPLOYEE_CODE', 'FNAME', 'LNAME', 'DRIVER_LC_TYPE',
                     ])),
-                    default => array_intersect_key($row, array_flip(['FULL_NAME', 'SHORT_NAME'])),
+                    default => array_intersect_key($row, array_flip(['CODE', 'FULL_NAME', 'SHORT_NAME'])),
                 };
             }
         }
@@ -69,6 +92,28 @@ final class VehicleInspectionFixtureStatement extends PDOStatement
     public function fetchAll(int $mode = PDO::FETCH_DEFAULT, mixed ...$args): array
     {
         return $this->rows;
+    }
+
+    public function fetchColumn(int $column = 0): mixed
+    {
+        return $this->column;
+    }
+
+    private function matchesLike(string $value, string $pattern): bool
+    {
+        $regex = '';
+        for ($i = 0, $length = strlen($pattern); $i < $length; $i++) {
+            if ($pattern[$i] === '!' && $i + 1 < $length) {
+                $regex .= preg_quote($pattern[++$i], '/');
+            } elseif ($pattern[$i] === '%') {
+                $regex .= '.*';
+            } elseif ($pattern[$i] === '_') {
+                $regex .= '.';
+            } else {
+                $regex .= preg_quote($pattern[$i], '/');
+            }
+        }
+        return preg_match('/^' . $regex . '$/us', $value) === 1;
     }
 
     private function table(): string
@@ -131,6 +176,7 @@ $complete = $repository->findByRegistrationPlate('SYNTHETIC-001');
 vehicleInspectionAssert($complete === [
     'vehicleId' => '42',
     'registrationPlate' => 'SYNTHETIC-001',
+    'vehicleType' => 'SYNTHETIC-TRUCK',
     'driverName' => 'Synthetic Driver',
     'customerFactory' => 'Synthetic Factory',
     'customerShortName' => 'Synthetic Co.',
@@ -138,7 +184,7 @@ vehicleInspectionAssert($complete === [
 ], 'Complete lookup did not return the expected public data shape.');
 vehicleInspectionAssert(is_string($complete['vehicleId']), 'Vehicle ID was not converted to a string.');
 vehicleInspectionAssert(array_keys($complete) === [
-    'vehicleId', 'registrationPlate', 'driverName', 'customerFactory', 'customerShortName', 'drivingLicenseType',
+    'vehicleId', 'registrationPlate', 'vehicleType', 'driverName', 'customerFactory', 'customerShortName', 'drivingLicenseType',
 ], 'Unexpected result fields were exposed.');
 vehicleInspectionAssert(str_contains($admin->executed[0]['sql'], 'WHERE VH_REGIS_PLATE = :registration_plate_indexed'), 'Plate lookup was not exact equality.');
 vehicleInspectionAssert(str_contains($admin->executed[0]['sql'], 'BINARY VH_REGIS_PLATE = BINARY :registration_plate_exact'), 'Plate lookup did not enforce exact stored bytes.');
@@ -154,7 +200,7 @@ vehicleInspectionAssert(
     $customer->executed[0]['bindings'][':customer_code'] === ['FACTORY-001', PDO::PARAM_STR],
     'Employee or customer input was not bound as a string parameter.'
 );
-vehicleInspectionAssert(!str_contains($admin->executed[0]['sql'], 'VH_TYPE'), 'Vehicle type was unnecessarily filtered.');
+vehicleInspectionAssert(str_contains($admin->executed[0]['sql'], 'VH_TYPE'), 'Vehicle type was not selected from ERP data.');
 
 [$repository, $admin] = vehicleInspectionRepository(['VH_REGIS_PLATE' => 'SYNTHETIC-002']);
 vehicleInspectionAssert($repository->findByRegistrationPlate('UNKNOWN') === null, 'Unknown plate was not distinguished from a found vehicle.');
@@ -260,5 +306,42 @@ try {
     throw new RuntimeException('Blank registration plate was accepted.');
 } catch (InvalidArgumentException) {
 }
+
+foreach (['BUS', 'MINIBUS', 'VAN', 'PICKUP', 'VEHICLE_ADDON', null, 'UNEXPECTED'] as $type) {
+    [$repository] = vehicleInspectionRepository(['VH_TYPE' => $type]);
+    vehicleInspectionAssert(
+        $repository->findByRegistrationPlate('SYNTHETIC-001')['vehicleType'] === $type,
+        'Vehicle type was mapped or lost for ' . (string) $type . '.'
+    );
+}
+
+[$repository, $admin, $customer] = vehicleInspectionRepository();
+$admin->vehicles = [
+    ['ID' => 12, 'VH_REGIS_PLATE' => 'BUS-TEST-001', 'VH_TYPE' => 'BUS', 'M_CUSTOMER' => 'FACTORY-001'],
+    ['ID' => 10, 'VH_REGIS_PLATE' => 'TEST-002', 'VH_TYPE' => 'VAN', 'M_CUSTOMER' => 'FACTORY-001'],
+    ['ID' => 11, 'VH_REGIS_PLATE' => 'TEST-001', 'VH_TYPE' => 'MINIBUS', 'M_CUSTOMER' => 'MISSING'],
+    ['ID' => 13, 'VH_REGIS_PLATE' => "\xE0\xB8\x97\xE0\xB8\xB0\xE0\xB9\x80\xE0\xB8\x9A\xE0\xB8\xB5\xE0\xB8\xA2\xE0\xB8\x99-TEST", 'VH_TYPE' => 'VEHICLE_ADDON', 'M_CUSTOMER' => 'FACTORY-001'],
+    ['ID' => 14, 'VH_REGIS_PLATE' => 'TEST%_LITERAL', 'VH_TYPE' => null, 'M_CUSTOMER' => 'FACTORY-001'],
+];
+$customerLookupsBeforeSearch = count($customer->executed);
+$search = $repository->searchByRegistrationPlate('TEST', 2, 0);
+vehicleInspectionAssert($search['total'] === 5 && count($search['records']) === 2, 'Partial vehicle search total or limit was incorrect.');
+vehicleInspectionAssert(count(array_filter($admin->executed, fn ($query) => str_contains($query['sql'], 'ORDER BY VH_REGIS_PLATE ASC, ID ASC'))) === 1, 'Vehicle results were not deterministically ordered.');
+vehicleInspectionAssert(str_contains($admin->executed[0]['sql'], "ESCAPE '!'") && str_contains($admin->executed[0]['bindings'][':plate_pattern'][0], '%'), 'Search did not use escaped prepared LIKE matching.');
+vehicleInspectionAssert(count($customer->executed) - $customerLookupsBeforeSearch === 1, 'Customer lookup used N+1 queries.');
+$firstPageIds = array_column($search['records'], 'vehicleId');
+$laterPage = $repository->searchByRegistrationPlate('TEST', 2, 2);
+vehicleInspectionAssert(count(array_intersect($firstPageIds, array_column($laterPage['records'], 'vehicleId'))) === 0, 'Pagination repeated results across pages.');
+$empty = $repository->searchByRegistrationPlate('NO-MATCH');
+vehicleInspectionAssert($empty === ['records' => [], 'total' => 0], 'No-match search did not return an empty result.');
+$literalWildcard = $repository->searchByRegistrationPlate('%_');
+vehicleInspectionAssert($literalWildcard['total'] === 1 && $literalWildcard['records'][0]['registrationPlate'] === 'TEST%_LITERAL', 'LIKE wildcard characters were not treated literally.');
+$thaiSearch = $repository->searchByRegistrationPlate("\xE0\xB8\x97\xE0\xB8\xB0\xE0\xB9\x80\xE0\xB8\x9A");
+vehicleInspectionAssert($thaiSearch['total'] === 1, 'Thai registration keyword did not match.');
+$customer->customers[] = ['CODE' => 'FACTORY-001', 'SHORT_NAME' => 'Different Synthetic Co.'];
+$ambiguous = $repository->searchByRegistrationPlate('BUS-TEST');
+vehicleInspectionAssert($ambiguous['records'][0]['customerShortName'] === null, 'Ambiguous customer short name was not null.');
+$injection = $repository->searchByRegistrationPlate("' OR 1=1 --");
+vehicleInspectionAssert($injection['total'] === 0, 'SQL-like input was interpreted as SQL.');
 
 echo "VehicleInspectionRepository tests passed.\n";
