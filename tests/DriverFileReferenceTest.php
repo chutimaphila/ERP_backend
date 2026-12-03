@@ -71,6 +71,43 @@ $profileSelect = [];
 preg_match('/SELECT\s+(.*?)\s+FROM/s', $profilePdo->executed[0]['query'], $profileSelect);
 driverFileRefAssert(trim($profileSelect[1]) === 'PROFILEIMAGE_NAME', 'Profile lookup selected unrelated columns.');
 
+$documentReference = 'synthetic-document-reference';
+$documentPdo = new DriverFileRefPdo([['EMPLOYEE_CODE' => '001234', 'CRIMINALRECORD_NAME' => $documentReference]]);
+driverFileRefAssert((new Driver($documentPdo))->getDocumentReferenceByEmployeeCode('001234', 'criminalrecord') === $documentReference, 'Criminal record reference lookup failed.');
+$documentQuery = $documentPdo->executed[0];
+driverFileRefAssert(str_contains($documentQuery['query'], 'SELECT EMPLOYEE_CODE, CRIMINALRECORD_NAME'), 'Criminal record lookup selected an incorrect source column.');
+driverFileRefAssert(str_contains($documentQuery['query'], 'EMPLOYEE_CODE = :employee_code') && str_contains($documentQuery['query'], 'LIMIT 2'), 'Document lookup did not enforce driver scope and duplicate detection.');
+driverFileRefAssert($documentQuery['bindings'][':employee_code'] === ['001234', PDO::PARAM_STR], 'Employee code was not bound as a string.');
+$licensePdo = new DriverFileRefPdo([['EMPLOYEE_CODE' => '001234', 'DRIVINGLICENSE_NAME' => 'synthetic-license-file']]);
+driverFileRefAssert((new Driver($licensePdo))->getDocumentReferenceByEmployeeCode('001234', 'drivinglicense') === 'synthetic-license-file', 'Driving license reference lookup failed.');
+driverFileRefAssert(str_contains($licensePdo->executed[0]['query'], 'SELECT EMPLOYEE_CODE, DRIVINGLICENSE_NAME'), 'License lookup selected an incorrect source column.');
+foreach ([[], [['CRIMINALRECORD_NAME' => null]], [['CRIMINALRECORD_NAME' => '']], [['CRIMINALRECORD_NAME' => '   ']]] as $rows) {
+    driverFileRefAssert((new Driver(new DriverFileRefPdo($rows)))->getDocumentReferenceByEmployeeCode('001234', 'criminalrecord') === null, 'Missing criminal record reference was not handled as absent.');
+}
+try {
+    (new Driver(new DriverFileRefPdo()))->getDocumentReferenceByEmployeeCode('001234', 'PROFILEIMAGE_NAME');
+    throw new RuntimeException('Unapproved document type was accepted.');
+} catch (InvalidArgumentException) {
+}
+foreach (['', '1234567', "bad\ncode"] as $invalidEmployeeCode) {
+    $invalidDocumentPdo = new DriverFileRefPdo();
+    try {
+        (new Driver($invalidDocumentPdo))->getDocumentReferenceByEmployeeCode($invalidEmployeeCode, 'drivinglicense');
+        throw new RuntimeException('Invalid employee code was accepted.');
+    } catch (InvalidArgumentException) {
+        driverFileRefAssert($invalidDocumentPdo->executed === [], 'Invalid employee code reached the database.');
+    }
+}
+try {
+    (new Driver(new DriverFileRefPdo([
+        ['EMPLOYEE_CODE' => '001234', 'DRIVINGLICENSE_NAME' => 'synthetic-private-file'],
+        ['EMPLOYEE_CODE' => '001234', 'DRIVINGLICENSE_NAME' => 'synthetic-private-file'],
+    ])))->getDocumentReferenceByEmployeeCode('001234', 'drivinglicense');
+    throw new RuntimeException('Ambiguous employee document lookup was accepted.');
+} catch (DriverDocumentReferenceAmbiguousException $exception) {
+    driverFileRefAssert(!str_contains($exception->getMessage(), 'synthetic-private-file'), 'Document reference leaked in ambiguity error.');
+}
+
 foreach ([[], [['HEALTHCHECKUP_NAME' => null]], [['HEALTHCHECKUP_NAME' => '']], [['HEALTHCHECKUP_NAME' => '   ']]] as $rows) {
     driverFileRefAssert((new Driver(new DriverFileRefPdo($rows)))->getHealthCheckFileReferenceByCode($code) === null, 'Missing/empty health reference was not handled as absent.');
 }

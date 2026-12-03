@@ -2,18 +2,20 @@
 
 declare(strict_types=1);
 
-/** Binary-only client for the two approved ERP employee file endpoints. */
+/** Binary-only client for fixed ERP employee file endpoints. */
 final class ErpFileClient
 {
     private const UPSTREAM_ORIGIN = 'https://www.kpattgroup.com';
     private const CONNECT_TIMEOUT_SECONDS = 5;
 
     private $transport;
+    private string $upstreamOrigin;
 
     /** @param callable|null $transport Test seam: ($url, $options): array */
-    public function __construct(?callable $transport = null)
+    public function __construct(?callable $transport = null, ?string $baseUrl = null)
     {
         $this->transport = $transport;
+        $this->upstreamOrigin = $baseUrl === null ? self::UPSTREAM_ORIGIN : self::validateBaseUrl($baseUrl);
     }
 
     public function healthCheckDocument(string $reference): ErpFileResponse
@@ -46,6 +48,40 @@ final class ErpFileClient
         );
     }
 
+    /** Retrieve a criminal record file from the fixed ERP route. */
+    public function criminalRecordDocument(string $reference): ErpFileResponse
+    {
+        return $this->download(
+            $reference,
+            '/api/download/employee_criminalrecord',
+            'criminalrecord_file',
+            ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'],
+            20 * 1024 * 1024,
+            30,
+            null,
+            null,
+            'attachment',
+            'employee-criminal-record'
+        );
+    }
+
+    /** Retrieve a driving license file from the fixed ERP route. */
+    public function drivingLicenseDocument(string $reference): ErpFileResponse
+    {
+        return $this->download(
+            $reference,
+            '/api/download/employee_drivinglicense',
+            'drivinglicense',
+            ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'],
+            20 * 1024 * 1024,
+            30,
+            null,
+            null,
+            'attachment',
+            'employee-driving-license'
+        );
+    }
+
     private function download(
         string $reference,
         string $path,
@@ -55,12 +91,13 @@ final class ErpFileClient
         int $timeout,
         ?string $fixedMimeType,
         ?string $fixedFilename,
-        string $disposition
+        string $disposition,
+        ?string $generatedFilenamePrefix = null
     ): ErpFileResponse {
         self::validateReference($reference);
 
         $query = http_build_query([$parameter => $reference], '', '&', PHP_QUERY_RFC3986);
-        $url = self::UPSTREAM_ORIGIN . $path . '?' . $query;
+        $url = $this->upstreamOrigin . $path . '?' . $query;
         $options = [
             'accept' => implode(', ', $allowedMimeTypes),
             'connect_timeout' => self::CONNECT_TIMEOUT_SECONDS,
@@ -99,6 +136,10 @@ final class ErpFileClient
             throw new ErpFileException('upstream_http_error');
         }
 
+        if ($result['body'] === '') {
+            throw new ErpFileException('empty_response');
+        }
+
         $mimeType = strtolower(trim(explode(';', $result['content_type'], 2)[0]));
         if (!in_array($mimeType, $allowedMimeTypes, true)) {
             throw new ErpFileException('unsupported_content_type');
@@ -119,12 +160,21 @@ final class ErpFileClient
             throw new ErpFileException('unsupported_content_type');
         }
 
-        $filename = $fixedFilename ?? match ($signatureMimeType) {
-            'image/jpeg' => 'employee-profile-image.jpg',
-            'image/png' => 'employee-profile-image.png',
-            'image/webp' => 'employee-profile-image.webp',
+        $extension = match ($signatureMimeType) {
+            'application/pdf' => '.pdf',
+            'image/jpeg' => '.jpg',
+            'image/png' => '.png',
+            'image/webp' => '.webp',
             default => throw new ErpFileException('unsupported_content_type'),
         };
+        $filename = $fixedFilename ?? ($generatedFilenamePrefix !== null
+            ? $generatedFilenamePrefix . $extension
+            : match ($signatureMimeType) {
+                'image/jpeg' => 'employee-profile-image.jpg',
+                'image/png' => 'employee-profile-image.png',
+                'image/webp' => 'employee-profile-image.webp',
+                default => throw new ErpFileException('unsupported_content_type'),
+            });
 
         return new ErpFileResponse($result['body'], $signatureMimeType, $filename, $disposition);
     }
@@ -140,6 +190,22 @@ final class ErpFileClient
         ) {
             throw new ErpFileException('invalid_reference');
         }
+    }
+
+    private static function validateBaseUrl(string $baseUrl): string
+    {
+        if ($baseUrl === '' || trim($baseUrl) !== $baseUrl || preg_match('/[\x00-\x20\x7f]/', $baseUrl) === 1) {
+            throw new InvalidArgumentException('Invalid ERP file service origin.');
+        }
+        $parts = parse_url($baseUrl);
+        if (!is_array($parts) || strtolower((string) ($parts['scheme'] ?? '')) !== 'https' ||
+            !is_string($parts['host'] ?? null) || $parts['host'] === '' ||
+            isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment']) ||
+            (isset($parts['path']) && !in_array($parts['path'], ['', '/'], true)) ||
+            (isset($parts['port']) && ($parts['port'] < 1 || $parts['port'] > 65535))) {
+            throw new InvalidArgumentException('Invalid ERP file service origin.');
+        }
+        return rtrim($baseUrl, '/');
     }
 
     private static function detectMimeType(string $body): ?string
@@ -236,7 +302,7 @@ final class ErpFileException extends RuntimeException
 {
     private const SAFE_REASONS = [
         'invalid_reference', 'upstream_unavailable', 'upstream_invalid_response',
-        'file_too_large', 'file_not_found', 'upstream_http_error',
+        'file_too_large', 'file_not_found', 'upstream_http_error', 'empty_response',
         'unsupported_content_type', 'content_type_mismatch',
         'transport_initialization_failed', 'transport_configuration_failed',
     ];

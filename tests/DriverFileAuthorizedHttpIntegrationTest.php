@@ -100,6 +100,8 @@ try {
         ['/api/driver/health-check-document?code=EMP001', 'application/pdf'],
         ['/api/download/employee_healthcheckup?healthcheck_file=EMP001', 'application/pdf'],
         ['/driver/health-check-document.php?code=EMP001', 'application/pdf'],
+        ['/api/driver/document?employeeCode=000123&type=criminalrecord', 'application/pdf'],
+        ['/api/driver/document?employeeCode=000123&type=drivinglicense', 'image/png'],
         ['/api/driver/profile-image?code=EMP001', 'image/png'],
         ['/api/download/employee_profile?profile=EMP001', 'image/png'],
         ['/driver/profile-image.php?code=EMP001', 'image/png'],

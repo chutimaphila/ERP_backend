@@ -15,6 +15,7 @@ URL หลักขึ้นต้นด้วย `/api/` และไม่ม�
 | `/api/driver/read.php` | GET | `driver/read.php` | — (compatibility) |
 | `/api/driver/search` | GET | `driver/read.php` | `/driver/search.php` (compatibility) |
 | `/api/driver/get` | GET | `driver/get.php` | `/driver/get.php` |
+| `/api/driver/document` | GET | `driver/document.php` | — |
 | `/api/driver/export` | GET | `driver/export.php` | `/driver/export.php` |
 | `/api/driver/profile-image` | GET | `driver/profile-image.php` | `/driver/profile-image.php` |
 | `/api/driver/health-check-document` | GET | `driver/health-check-document.php` | `/driver/health-check-document.php` |

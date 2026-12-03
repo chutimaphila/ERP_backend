@@ -21,6 +21,7 @@ return [
     '/api/driver/export' => ['file' => __DIR__ . '/../driver/export.php', 'method' => 'GET'],
     '/api/driver/profile-image' => ['file' => __DIR__ . '/../driver/profile-image.php', 'method' => 'GET'],
     '/api/driver/health-check-document' => ['file' => __DIR__ . '/../driver/health-check-document.php', 'method' => 'GET'],
+    '/api/driver/document' => ['file' => __DIR__ . '/../driver/document.php', 'method' => 'GET'],
     '/api/download/employee_profile' => ['file' => __DIR__ . '/../driver/profile-image.php', 'method' => 'GET'],
     '/api/download/employee_healthcheckup' => ['file' => __DIR__ . '/../driver/health-check-document.php', 'method' => 'GET'],
     '/api/driver-support/driver' => ['file' => __DIR__ . '/../driver-support/driver.php', 'method' => 'GET'],

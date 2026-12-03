@@ -17,6 +17,28 @@ driverFileRequestAssert(DriverFileRequest::code(['code' => 'A-B_1'], 'code=A%2DB
 driverFileRequestAssert(DriverFileRequest::code(['profile' => '000123'], 'profile=000123', ['profile']) === '000123', 'Profile parameter or leading zeros changed.');
 driverFileRequestAssert(DriverFileRequest::code(['healthcheck_file' => 'A-B_1'], 'healthcheck_file=A-B_1', ['healthcheck_file']) === 'A-B_1', 'Health-check parameter was rejected.');
 
+$documentRequest = DriverFileRequest::employeeDocument(
+    ['employeeCode' => '  001234  ', 'type' => 'criminalrecord'],
+    'employeeCode=++001234++&type=criminalrecord'
+);
+driverFileRequestAssert($documentRequest === ['employeeCode' => '001234', 'type' => 'criminalrecord'], 'Document request fields were not normalized.');
+foreach ([
+    [[], ''],
+    [['employeeCode' => '001234', 'type' => 'criminalrecord'], 'employeeCode=001234&employeeCode=002345&type=criminalrecord'],
+    [['employeeCode' => '001234', 'type' => 'criminalrecord'], 'employeeCode=001234&type=criminalrecord&extra=x'],
+    [['employeeCode' => '1234567', 'type' => 'criminalrecord'], 'employeeCode=1234567&type=criminalrecord'],
+    [['employeeCode' => "bad\ncode", 'type' => 'criminalrecord'], 'employeeCode=bad%0Acode&type=criminalrecord'],
+    [['employeeCode' => "\xFF", 'type' => 'criminalrecord'], 'employeeCode=%FF&type=criminalrecord'],
+    [['employeeCode' => '001234', 'type' => 'unknown'], 'employeeCode=001234&type=unknown'],
+    [['employeeCode' => ['001234'], 'type' => 'criminalrecord'], 'employeeCode%5B%5D=001234&type=criminalrecord'],
+] as [$query, $raw]) {
+    try {
+        DriverFileRequest::employeeDocument($query, $raw);
+        throw new RuntimeException('Invalid employee document request was accepted.');
+    } catch (InvalidArgumentException) {
+    }
+}
+
 $invalid = [
     [['code' => 'second'], 'code=first&code=second'],
     [['code' => 'A'], '%63ode=A'],

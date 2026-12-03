@@ -78,6 +78,7 @@ $syntheticEmployeeCode = 'T00001';
 $fixture = [
     'CODE' => $syntheticCode,
     'EMPLOYEE_CODE' => $syntheticEmployeeCode,
+    'REGISTOR' => '2567-01-15',
     'UDATE' => '2031-02-03 04:05:06',
 ];
 
@@ -86,11 +87,13 @@ $driver = new Driver($pdo);
 $searchRows = $driver->search('', 10, 0);
 driverIdentifierAssert($searchRows[0]['CODE'] === $syntheticCode, 'Search did not preserve synthetic CODE.');
 driverIdentifierAssert($searchRows[0]['EMPLOYEE_CODE'] === $syntheticEmployeeCode, 'Search did not preserve EMPLOYEE_CODE independently.');
+driverIdentifierAssert($searchRows[0]['REGISTOR'] === '2567-01-15', 'Search did not preserve REGISTOR in the stored calendar/value.');
 driverIdentifierAssert($searchRows[0]['UDATE'] === '2031-02-03 04:05:06', 'Search did not preserve UDATE.');
 driverIdentifierAssert($searchRows[0]['CODE'] !== $searchRows[0]['EMPLOYEE_CODE'], 'Identifier fields were conflated.');
 $selectMatch = [];
 driverIdentifierAssert(preg_match('/SELECT\s+(.*?)\s+FROM/s', $pdo->executed[0]['query'], $selectMatch) === 1, 'Search SELECT list could not be inspected.');
 driverIdentifierAssert(array_map('trim', explode(',', $selectMatch[1])) === DriverFieldPolicy::employeeFields(), 'Search SELECT field set is not the exact API policy.');
+driverIdentifierAssert(in_array('REGISTOR', array_map('trim', explode(',', $selectMatch[1])), true), 'Search SELECT omitted REGISTOR.');
 driverIdentifierAssert($pdo->executed[0]['bindings'][':limit'] === [10, PDO::PARAM_INT], 'Search limit binding changed.');
 driverIdentifierAssert($pdo->executed[0]['bindings'][':offset'] === [0, PDO::PARAM_INT], 'Search offset binding changed.');
 driverIdentifierAssert(str_contains($pdo->executed[0]['query'], 'ORDER BY EMPLOYEE_CODE ASC'), 'Search ordering changed.');
@@ -99,8 +102,11 @@ $detail = $driver->getByCode($syntheticCode);
 $detailQuery = $pdo->executed[1];
 $detailSelectMatch = [];
 driverIdentifierAssert(preg_match('/SELECT\s+(.*?)\s+FROM/s', $detailQuery['query'], $detailSelectMatch) === 1, 'Detail SELECT list could not be inspected.');
-driverIdentifierAssert(array_map('trim', explode(',', $detailSelectMatch[1])) === DriverFieldPolicy::employeeFields(), 'Detail SELECT field set differs from the API policy.');
+driverIdentifierAssert(array_map('trim', explode(',', $detailSelectMatch[1])) === array_merge(
+    DriverFieldPolicy::employeeFields(), ['CRIMINALRECORD_NAME', 'DRIVINGLICENSE_NAME']
+), 'Detail SELECT field set differs from the API policy plus approved metadata sources.');
 driverIdentifierAssert($detail['CODE'] === $syntheticCode, 'Detail did not preserve synthetic CODE.');
+driverIdentifierAssert($detail['REGISTOR'] === '2567-01-15', 'Detail did not preserve REGISTOR in the stored calendar/value.');
 driverIdentifierAssert($detail['UDATE'] === '2031-02-03 04:05:06', 'Detail SELECT does not preserve UDATE.');
 driverIdentifierAssert(str_contains($detailQuery['query'], 'TRIM(CODE) = :code'), 'Detail lookup does not use CODE.');
 driverIdentifierAssert(!str_contains($detailQuery['query'], 'TRIM(EMPLOYEE_CODE)'), 'Detail lookup unexpectedly uses EMPLOYEE_CODE.');
@@ -122,6 +128,7 @@ $allQuery = $pdo->executed[3]['query'];
 $allSelectMatch = [];
 driverIdentifierAssert(preg_match('/SELECT\s+(.*?)\s+FROM/s', $allQuery, $allSelectMatch) === 1, 'getAll SELECT list could not be inspected.');
 driverIdentifierAssert(array_map('trim', explode(',', $allSelectMatch[1])) === DriverFieldPolicy::employeeFields(), 'getAll SELECT field set differs from the API policy.');
+driverIdentifierAssert(in_array('REGISTOR', array_map('trim', explode(',', $allSelectMatch[1])), true), 'getAll SELECT omitted REGISTOR.');
 driverIdentifierAssert(str_contains($allQuery, 'ORDER BY EMPLOYEE_CODE ASC'), 'getAll ordering changed.');
 driverIdentifierAssert(str_contains($allQuery, 'TRIM(POSIT) IN (\'Driver\', \'Driver Subcontract\', \'Driver Addon\', \'Driver Standy\')'), 'getAll driver position scope changed.');
 driverIdentifierAssert(str_contains($allQuery, 'RESIGN IS NULL'), 'getAll active-driver scope changed.');
@@ -152,6 +159,7 @@ driverIdentifierAssert(strlen($syntheticCode) === 32 && preg_match('/^[a-f0-9]{3
 $export = file_get_contents(__DIR__ . '/../driver/export.php');
 driverIdentifierAssert(is_string($export), 'Could not read export endpoint source.');
 driverIdentifierAssert(!in_array('CODE', DriverFieldPolicy::csvFields(), true), 'CODE was added to CSV source allowlist.');
+driverIdentifierAssert(!in_array('REGISTOR', DriverFieldPolicy::csvFields(), true), 'REGISTOR was added to CSV source allowlist.');
 driverIdentifierAssert(in_array('EMPLOYEE_CODE', DriverFieldPolicy::csvFields(), true), 'EMPLOYEE_CODE was removed from CSV source allowlist.');
 
 echo "Driver identifier regression tests passed.\n";

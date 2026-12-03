@@ -16,6 +16,7 @@ final class DriverFieldPolicy
         'DRIVER_LC_TYPE',
         'DRIVER_LC_EXP',
         'HEALTHCHECKUP_DATE',
+        'REGISTOR',
         'M_CUSTOMER',
         'UDATE',
         'CUSTOMER_FULL_NAME',
@@ -26,7 +27,7 @@ final class DriverFieldPolicy
     private const EMPLOYEE_FIELDS = [
         'CODE', 'EMPLOYEE_CODE', 'TITLE_NAME', 'FNAME', 'LNAME',
         'EMPLOYEE_TYPE', 'POSIT', 'DRIVER_LC_NO', 'DRIVER_LC_TYPE',
-        'DRIVER_LC_EXP', 'HEALTHCHECKUP_DATE', 'M_CUSTOMER', 'UDATE',
+        'DRIVER_LC_EXP', 'HEALTHCHECKUP_DATE', 'REGISTOR', 'M_CUSTOMER', 'UDATE',
     ];
 
     private const CSV_COLUMNS = [
@@ -136,6 +137,26 @@ final class DriverFieldPolicy
         $response['vehicles'] = $row['vehicles'] ?? [];
 
         return $response;
+    }
+
+    /** Add document availability flags to protected Driver Detail only. */
+    public static function toDetailApiResponse(array $row): array
+    {
+        $response = self::toApiResponse($row);
+        $response['documents'] = [
+            'criminalRecord' => [
+                'available' => self::hasDocumentReference($row['CRIMINALRECORD_NAME'] ?? null),
+            ],
+            'drivingLicense' => [
+                'available' => self::hasDocumentReference($row['DRIVINGLICENSE_NAME'] ?? null),
+            ],
+        ];
+        return $response;
+    }
+
+    private static function hasDocumentReference(mixed $reference): bool
+    {
+        return is_string($reference) && trim($reference) !== '';
     }
 
     public static function toCsvRow(array $row): array

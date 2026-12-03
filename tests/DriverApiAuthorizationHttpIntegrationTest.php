@@ -66,6 +66,7 @@ try {
         '/driver/search.php?keyword=synthetic',
         '/api/driver/get?code=synthetic-code',
         '/driver/get.php?code=synthetic-code',
+        '/api/driver/document?employeeCode=000123&type=criminalrecord',
         '/api/driver/export?keyword=synthetic',
         '/driver/export.php?keyword=synthetic',
         '/api/driver/profile-image?code=synthetic-code',

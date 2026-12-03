@@ -50,7 +50,7 @@ try {
         200,
         'success',
         'Driver retrieved successfully.',
-        DriverFieldPolicy::toApiResponse($result)
+        DriverFieldPolicy::toDetailApiResponse($result)
     );
 } catch (Throwable $e) {
     DriverApiErrorLogger::logFailure('get', $e);

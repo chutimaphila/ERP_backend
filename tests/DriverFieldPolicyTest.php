@@ -31,7 +31,7 @@ function fieldPolicyRejects(callable $action, array $forbiddenMessages = []): vo
 $expectedApiFields = [
     'CODE', 'EMPLOYEE_CODE', 'TITLE_NAME', 'FNAME', 'LNAME',
     'EMPLOYEE_TYPE', 'POSIT', 'DRIVER_LC_NO', 'DRIVER_LC_TYPE',
-    'DRIVER_LC_EXP', 'HEALTHCHECKUP_DATE', 'M_CUSTOMER', 'UDATE',
+    'DRIVER_LC_EXP', 'HEALTHCHECKUP_DATE', 'REGISTOR', 'M_CUSTOMER', 'UDATE',
     'CUSTOMER_FULL_NAME', 'CUSTOMER_SHORT_NAME', 'vehicles',
 ];
 $expectedCsvFields = [
@@ -43,7 +43,7 @@ $expectedCsvFields = [
 ];
 $prohibitedFields = [
     'ID', 'RFID', 'EnglishTitlename', 'EnglishFirstname',
-    'EnglishLastname', 'REGISTOR', 'IDCARD_EXP', 'TEL', 'ADDRESS',
+    'EnglishLastname', 'IDCARD_EXP', 'TEL', 'ADDRESS',
     'DISTRICTS', 'AMPHURES', 'PROVINCES', 'ZIPCODE', 'DRIVER_LC_ISSUE',
     'DRIVER_LC_ISSUE_LOCA', 'CRIMINALRECORD_NAME', 'PROFILEIMAGE_NAME',
     'IDCARD_NAME', 'DRIVINGLICENSE_NAME', 'RESIGN', 'HEALTHCHECKUP_NAME',
@@ -70,6 +70,7 @@ $fixture = [
     'DRIVER_LC_TYPE' => null,
     'DRIVER_LC_EXP' => '2030-01-01',
     'HEALTHCHECKUP_DATE' => null,
+    'REGISTOR' => '2567-01-15',
     'M_CUSTOMER' => 'SYN01',
     'UDATE' => '2031-02-03 04:05:06',
     'ID' => 'synthetic-internal-id',
@@ -86,6 +87,7 @@ fieldPolicyAssert($apiRow['EMPLOYEE_CODE'] === $fixture['EMPLOYEE_CODE'], 'EMPLO
 fieldPolicyAssert($apiRow['CODE'] !== $apiRow['EMPLOYEE_CODE'], 'Identifiers were conflated.');
 fieldPolicyAssert($apiRow['DRIVER_LC_TYPE'] === null, 'Explicit null was not preserved.');
 fieldPolicyAssert($apiRow['HEALTHCHECKUP_DATE'] === null, 'Explicit health date null was not preserved.');
+fieldPolicyAssert($apiRow['REGISTOR'] === '2567-01-15', 'REGISTOR was converted instead of preserving the stored date value.');
 fieldPolicyAssert($apiRow['UDATE'] === '2031-02-03 04:05:06', 'UDATE source value was changed.');
 fieldPolicyAssert($fixture === $original, 'API mapping mutated its input.');
 
@@ -93,6 +95,7 @@ foreach ($prohibitedFields as $field) {
     fieldPolicyAssert(!array_key_exists($field, $apiRow), 'Prohibited field exposed: ' . $field);
 }
 fieldPolicyAssert(!array_key_exists('EXTRA_FIELD', $apiRow), 'Unknown API field was exposed.');
+fieldPolicyAssert(!array_key_exists('documents', $apiRow), 'Document metadata leaked into the paginated search response.');
 
 $csvRow = DriverFieldPolicy::toCsvRow($fixture);
 fieldPolicyAssert(array_keys($csvRow) === $expectedCsvFields, 'CSV mapper returned an unexpected source-field set.');
@@ -100,7 +103,26 @@ fieldPolicyAssert(!array_key_exists('CODE', $csvRow), 'CODE was included in CSV.
 fieldPolicyAssert(!array_key_exists('M_CUSTOMER', $csvRow), 'M_CUSTOMER was included in CSV.');
 fieldPolicyAssert($csvRow['DRIVER_LC_TYPE'] === null, 'CSV mapping did not preserve null.');
 fieldPolicyAssert($csvRow['UDATE'] === '2031-02-03 04:05:06', 'UDATE was omitted from CSV row mapping.');
+fieldPolicyAssert(!array_key_exists('REGISTOR', $csvRow), 'REGISTOR was added to CSV output.');
 fieldPolicyAssert($fixture === $original, 'CSV mapping mutated its input.');
+
+$detail = DriverFieldPolicy::toDetailApiResponse($fixture + [
+    'CRIMINALRECORD_NAME' => 'synthetic-criminal-record.pdf',
+    'DRIVINGLICENSE_NAME' => 'synthetic-license.png',
+]);
+fieldPolicyAssert($detail['documents'] === [
+    'criminalRecord' => ['available' => true],
+    'drivingLicense' => ['available' => true],
+], 'Detail metadata did not expose document availability flags.');
+fieldPolicyAssert(!array_key_exists('CRIMINALRECORD_NAME', $detail) && !array_key_exists('DRIVINGLICENSE_NAME', $detail), 'Stored document filenames leaked through Driver Detail.');
+$missingDocuments = DriverFieldPolicy::toDetailApiResponse([
+    'CODE' => 'synthetic-code', 'EMPLOYEE_CODE' => 'T00001',
+    'CRIMINALRECORD_NAME' => null, 'DRIVINGLICENSE_NAME' => '',
+]);
+fieldPolicyAssert($missingDocuments['documents'] === [
+    'criminalRecord' => ['available' => false],
+    'drivingLicense' => ['available' => false],
+], 'Null/empty document references were not reported as unavailable.');
 
 $missingOptional = DriverFieldPolicy::toApiResponse([
     'CODE' => 'synthetic-code',
@@ -108,12 +130,25 @@ $missingOptional = DriverFieldPolicy::toApiResponse([
 ]);
 fieldPolicyAssert($missingOptional['TITLE_NAME'] === null, 'Missing optional API field did not map to null.');
 fieldPolicyAssert($missingOptional['UDATE'] === null, 'Missing UDATE did not follow optional-field null semantics.');
+fieldPolicyAssert($missingOptional['REGISTOR'] === null, 'Missing REGISTOR did not map to null.');
 $nullUdateRow = DriverFieldPolicy::toApiResponse([
     'CODE' => 'synthetic-code-null-date',
     'EMPLOYEE_CODE' => 'synthetic-employee-null-date',
     'UDATE' => null,
 ]);
 fieldPolicyAssert($nullUdateRow['UDATE'] === null, 'Explicit null UDATE was not preserved.');
+$nullRegistorRow = DriverFieldPolicy::toApiResponse([
+    'CODE' => 'synthetic-code-null-registor',
+    'EMPLOYEE_CODE' => 'synthetic-employee-null-registor',
+    'REGISTOR' => null,
+]);
+fieldPolicyAssert($nullRegistorRow['REGISTOR'] === null, 'Explicit null REGISTOR was not preserved.');
+$zeroRegistorRow = DriverFieldPolicy::toApiResponse([
+    'CODE' => 'synthetic-code-zero-registor',
+    'EMPLOYEE_CODE' => 'synthetic-employee-zero-registor',
+    'REGISTOR' => '0000-00-00',
+]);
+fieldPolicyAssert($zeroRegistorRow['REGISTOR'] === '0000-00-00', 'REGISTOR zero-date handling diverged from the existing raw date-field convention.');
 $hexCodeRow = DriverFieldPolicy::toApiResponse([
     'CODE' => '0123456789abcdef0123456789abcdef',
     'EMPLOYEE_CODE' => 'T00002',
@@ -123,8 +158,10 @@ fieldPolicyAssert($hexCodeRow['CODE'] === '0123456789abcdef0123456789abcdef', 'E
 $searchEndpoint = file_get_contents(__DIR__ . '/../driver/read.php');
 $detailEndpoint = file_get_contents(__DIR__ . '/../driver/get.php');
 fieldPolicyAssert(is_string($searchEndpoint) && is_string($detailEndpoint), 'Could not inspect API endpoint sources.');
+$driverRepositorySource = file_get_contents(__DIR__ . '/../objects/Driver.php');
+fieldPolicyAssert(is_string($driverRepositorySource) && str_contains($driverRepositorySource, 'CRIMINALRECORD_NAME, DRIVINGLICENSE_NAME'), 'Driver Detail does not retrieve document metadata source columns.');
 fieldPolicyAssert(str_contains($searchEndpoint, "[DriverFieldPolicy::class, 'toApiResponse']"), 'Driver read endpoint does not apply the response allowlist.');
-fieldPolicyAssert(str_contains($detailEndpoint, 'DriverFieldPolicy::toApiResponse($result)'), 'Detail endpoint does not apply the response allowlist.');
+fieldPolicyAssert(str_contains($detailEndpoint, 'DriverFieldPolicy::toDetailApiResponse($result)'), 'Detail endpoint does not apply the detail response allowlist.');
 fieldPolicyAssert(str_contains($searchEndpoint, "'data' => \$drivers"), 'Driver read success envelope data key changed.');
 fieldPolicyAssert(str_contains($searchEndpoint, "'Unable to retrieve driver information.'"), 'Driver read error response is not generic.');
 fieldPolicyAssert(!str_contains($searchEndpoint, "sendResponse(500, 'error', \$e->getMessage())"), 'Driver read response exposes raw exception messages.');

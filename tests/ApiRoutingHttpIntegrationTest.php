@@ -91,6 +91,9 @@ try {
     [$duplicateStatus] = apiRoutingRequest($base . '/api/driver/health-check-document?code=first&code=second');
     apiRoutingAssert($duplicateStatus === 400, 'Query parameters were not preserved by router dispatch.');
 
+    [$documentStatus, $documentBody] = apiRoutingRequest($base . '/api/driver/document?employeeCode=000123&type=criminalrecord');
+    apiRoutingAssert($documentStatus === 503 && str_contains($documentBody, 'FILE_INTEGRATION_UNAVAILABLE'), 'Document endpoint did not use the shared file feature gate.');
+
     foreach ([
         '/api/driver-support/driver',
         '/driver-support/driver.php',

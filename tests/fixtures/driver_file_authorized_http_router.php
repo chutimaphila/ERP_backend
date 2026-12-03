@@ -79,6 +79,7 @@ $fileRoutes = [
     '/api/driver/health-check-document' => 'healthcheck',
     '/api/download/employee_healthcheckup' => 'healthcheck',
     '/driver/health-check-document.php' => 'healthcheck',
+    '/api/driver/document' => 'document',
 ];
 if (is_string($path) && isset($fileRoutes[$path])) {
     require_once __DIR__ . '/../../config/use_local_profile_session.php';
@@ -91,7 +92,7 @@ if (is_string($path) && isset($fileRoutes[$path])) {
         return 'synthetic-reference';
     };
     $factory = static function (string $kind) use ($marker): ErpFileClient {
-        $mime = $kind === 'healthcheck' ? 'application/pdf' : 'image/png';
+        $mime = in_array($kind, ['healthcheck', 'criminalrecord'], true) ? 'application/pdf' : 'image/png';
         return new ErpFileClient(static function (string $url, array $options) use ($marker, $mime): array {
             file_put_contents($marker . '.upstream', 'called');
             return [
