@@ -133,7 +133,7 @@ final class ErpFileClient
             throw new ErpFileException('file_not_found');
         }
         if ($result['status'] < 200 || $result['status'] >= 300) {
-            throw new ErpFileException('upstream_http_error');
+            throw new ErpFileException('upstream_http_error', $result['status']);
         }
 
         if ($result['body'] === '') {
@@ -307,13 +307,17 @@ final class ErpFileException extends RuntimeException
         'transport_initialization_failed', 'transport_configuration_failed',
     ];
 
-    public function __construct(private string $reason)
+    public function __construct(private string $reason, private ?int $upstreamStatus = null)
     {
         if (!in_array($reason, self::SAFE_REASONS, true)) {
             $this->reason = 'upstream_unavailable';
+        }
+        if ($upstreamStatus !== null && ($upstreamStatus < 100 || $upstreamStatus > 599)) {
+            $this->upstreamStatus = null;
         }
         parent::__construct($this->reason);
     }
 
     public function reason(): string { return $this->reason; }
+    public function upstreamStatus(): ?int { return $this->upstreamStatus; }
 }

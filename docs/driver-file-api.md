@@ -100,4 +100,13 @@ All employee file methods use the configured `ERP_API_BASE_URL` origin and the e
 
 The backend route is `GET /api/driver/document?employeeCode={EMPLOYEE_CODE}&type={criminalrecord|drivinglicense}`. It resolves the reference from the database; the caller cannot supply a filename, database column or upstream URL. It returns a binary attachment with a generated filename and private no-store caching when authorized and enabled.
 
+The fixed Frontend-compatible routes are also available:
+
+| Document | Backend request | Server-side reference |
+|---|---|---|
+| Driving license | `GET /api/download/employee_drivinglicense?drivinglicense={EMPLOYEE_CODE}` | `employee_mt.DRIVINGLICENSE_NAME` |
+| Criminal record | `GET /api/download/employee_criminalrecord?criminalrecord_file={EMPLOYEE_CODE}` | `employee_mt.CRIMINALRECORD_NAME` |
+
+`EMPLOYEE_CODE` is validated as a string (up to 6 UTF-8 characters), so leading zeroes such as `000123` are preserved. Each fixed route accepts only its documented query parameter exactly once. The query value is used only to look up the active driver's document reference with a prepared statement; it is never treated as a filename, path, database column, or upstream URL. Missing references return `404 FILE_NOT_FOUND`. Both routes use the same authentication, authorization, Local loopback and identity restrictions, file validation, response headers, and error contract as the existing employee file routes. The generic `/api/driver/document` route remains available.
+
 Criminal Record and Driving License routes reuse `requireDriverFileAccess()` and the existing `DRIVER_FILE_INTEGRATION_ENABLED` gate. In Local, the configured Microsoft profile session and identity allowlist are required; in Production, the existing standalone ERP session and `driver.read` role policy apply. The shared file gate defaults to false. No new role, document permission or document-only gate is introduced. Production upstream access remains unverified and was not attempted.

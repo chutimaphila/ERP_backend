@@ -80,6 +80,8 @@ $fileRoutes = [
     '/api/download/employee_healthcheckup' => 'healthcheck',
     '/driver/health-check-document.php' => 'healthcheck',
     '/api/driver/document' => 'document',
+    '/api/download/employee_drivinglicense' => 'drivinglicense',
+    '/api/download/employee_criminalrecord' => 'criminalrecord',
 ];
 if (is_string($path) && isset($fileRoutes[$path])) {
     require_once __DIR__ . '/../../config/use_local_profile_session.php';
@@ -87,8 +89,11 @@ if (is_string($path) && isset($fileRoutes[$path])) {
     require_once __DIR__ . '/../../objects/DriverFileEndpoint.php';
     require_once __DIR__ . '/synthetic_employee_files.php';
     $marker = getenv('SAFEOP_DRIVER_FILE_TEST_MARKER');
-    $resolver = static function (string $kind, string $code) use ($marker): string {
-        file_put_contents($marker . '.lookup', $kind . ':' . $code);
+    $resolver = static function (string $kind, string $code) use ($marker): ?string {
+        file_put_contents($marker . '.lookup', $kind . ':' . $code . "\n", FILE_APPEND);
+        if ($code === 'MISSNG') {
+            return null;
+        }
         return 'synthetic-reference';
     };
     $factory = static function (string $kind) use ($marker): ErpFileClient {

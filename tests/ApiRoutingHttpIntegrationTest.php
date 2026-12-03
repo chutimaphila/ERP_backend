@@ -84,6 +84,8 @@ try {
         '/driver/health-check-document.php?code=synthetic-code',
         '/api/download/employee_profile?profile=synthetic-code',
         '/api/download/employee_healthcheckup?healthcheck_file=synthetic-code',
+        '/api/download/employee_drivinglicense?drivinglicense=000123',
+        '/api/download/employee_criminalrecord?criminalrecord_file=KPN006',
     ] as $path) {
         [$status, $body] = apiRoutingRequest($base . $path);
         apiRoutingAssert($status === 503 && str_contains($body, 'FILE_INTEGRATION_UNAVAILABLE'), 'Canonical/legacy file route did not reach its existing handler: ' . $path . ' (HTTP ' . $status . ', ' . $body . ').');
@@ -93,6 +95,13 @@ try {
 
     [$documentStatus, $documentBody] = apiRoutingRequest($base . '/api/driver/document?employeeCode=000123&type=criminalrecord');
     apiRoutingAssert($documentStatus === 503 && str_contains($documentBody, 'FILE_INTEGRATION_UNAVAILABLE'), 'Document endpoint did not use the shared file feature gate.');
+    foreach ([
+        '/api/download/employee_drivinglicense',
+        '/api/download/employee_criminalrecord?drivinglicense=000123',
+    ] as $invalidDocumentPath) {
+        [$status] = apiRoutingRequest($base . $invalidDocumentPath);
+        apiRoutingAssert($status === 400, 'Fixed document route accepted a missing or incorrect query parameter.');
+    }
 
     foreach ([
         '/api/driver-support/driver',

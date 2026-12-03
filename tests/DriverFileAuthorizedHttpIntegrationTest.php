@@ -85,8 +85,14 @@ try {
     }
     authorizedFileHttpAssert($ready, 'Loopback PHP server did not start.');
 
-    [$status] = authorizedFileHttpRequest($base . '/api/driver/health-check-document?code=EMP001');
-    authorizedFileHttpAssert($status === 401, 'Missing profile session was not rejected.');
+    foreach ([
+        '/api/driver/health-check-document?code=EMP001',
+        '/api/download/employee_criminalrecord?criminalrecord_file=KPN006',
+        '/api/download/employee_drivinglicense?drivinglicense=000123',
+    ] as $protectedPath) {
+        [$status] = authorizedFileHttpRequest($base . $protectedPath);
+        authorizedFileHttpAssert($status === 401, 'Missing profile session was not rejected for ' . $protectedPath . '.');
+    }
     authorizedFileHttpAssert(!file_exists($markerFiles[0]) && !file_exists($markerFiles[1]), 'Unauthenticated request reached reference lookup/upstream.');
 
     [$loginStatus, $loginBody, $loginHeaders] = authorizedFileHttpRequest($base . '/__test/session?variant=approved');
@@ -102,17 +108,29 @@ try {
         ['/driver/health-check-document.php?code=EMP001', 'application/pdf'],
         ['/api/driver/document?employeeCode=000123&type=criminalrecord', 'application/pdf'],
         ['/api/driver/document?employeeCode=000123&type=drivinglicense', 'image/png'],
+        ['/api/download/employee_criminalrecord?criminalrecord_file=KPN006', 'application/pdf'],
+        ['/api/download/employee_drivinglicense?drivinglicense=000123', 'image/png'],
+        ['/api/download/employee_criminalrecord?criminalrecord_file=MISSNG', 'application/pdf', 404],
         ['/api/driver/profile-image?code=EMP001', 'image/png'],
         ['/api/download/employee_profile?profile=EMP001', 'image/png'],
         ['/driver/profile-image.php?code=EMP001', 'image/png'],
-    ] as [$path, $mime]) {
+    ] as $fileCase) {
+        [$path, $mime] = $fileCase;
+        $expectedStatus = $fileCase[2] ?? 200;
         [$status, $body, $headers] = authorizedFileHttpRequest($base . $path, $cookie);
-        authorizedFileHttpAssert($status === 200, 'Authorized local endpoint failed for ' . $path . ' (HTTP ' . $status . ', body=' . $body . ').');
+        authorizedFileHttpAssert($status === $expectedStatus, 'Authorized local endpoint failed for ' . $path . ' (HTTP ' . $status . ', body=' . $body . ').');
+        if ($status === 404) {
+            authorizedFileHttpAssert(str_contains($body, 'FILE_NOT_FOUND'), 'Missing document did not use the existing file-not-found contract.');
+            continue;
+        }
         authorizedFileHttpAssert(in_array('Content-Type: ' . $mime, $headers, true), 'Synthetic file MIME type mismatch.');
         authorizedFileHttpAssert(in_array('Cache-Control: private, no-store', $headers, true), 'Authorized file response omitted no-store.');
+        authorizedFileHttpAssert(in_array('X-Content-Type-Options: nosniff', $headers, true), 'Authorized file response omitted nosniff.');
         authorizedFileHttpAssert($mime === 'application/pdf' ? str_starts_with($body, '%PDF-1.4') : str_starts_with($body, "\x89PNG"), 'Synthetic binary body was invalid.');
     }
     authorizedFileHttpAssert(file_exists($markerFiles[0]) && file_exists($markerFiles[1]), 'Authorized request did not use the synthetic repository/client.');
+    $lookupCalls = file_get_contents($markerFiles[0]);
+    authorizedFileHttpAssert(str_contains($lookupCalls, "criminalrecord:KPN006\n") && str_contains($lookupCalls, "drivinglicense:000123\n"), 'Fixed document routes did not resolve their expected references using string employee codes.');
 
     unlink($markerFiles[0]);
     unlink($markerFiles[1]);
@@ -120,6 +138,8 @@ try {
     $otherCookie = authorizedFileCookie($otherHeaders);
     [$status] = authorizedFileHttpRequest($base . '/api/driver/profile-image?code=EMP001', $otherCookie);
     authorizedFileHttpAssert($status === 403, 'Non-allowlisted profile identity was accepted.');
+    [$documentDeniedStatus] = authorizedFileHttpRequest($base . '/api/download/employee_drivinglicense?drivinglicense=000123', $otherCookie);
+    authorizedFileHttpAssert($documentDeniedStatus === 403, 'Non-allowlisted identity was accepted by the driving-license route.');
     authorizedFileHttpAssert(!file_exists($markerFiles[0]) && !file_exists($markerFiles[1]), 'Denied identity reached reference lookup/upstream.');
 
     [, , $expiredHeaders] = authorizedFileHttpRequest($base . '/__test/session?variant=expired');

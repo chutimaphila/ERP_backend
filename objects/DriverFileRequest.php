@@ -6,9 +6,22 @@ declare(strict_types=1);
 final class DriverFileRequest
 {
     /** @return array{employeeCode:string,type:string} */
-    public static function employeeDocument(array $query, string $rawQuery): array
+    public static function employeeDocument(
+        array $query,
+        string $rawQuery,
+        ?string $parameterName = null,
+        ?string $fixedType = null
+    ): array
     {
-        $expected = ['employeeCode', 'type'];
+        $fixedRoutes = [
+            'criminalrecord_file' => 'criminalrecord',
+            'drivinglicense' => 'drivinglicense',
+        ];
+        if (($parameterName === null && $fixedType !== null) ||
+            ($parameterName !== null && ($fixedRoutes[$parameterName] ?? null) !== $fixedType)) {
+            throw new InvalidArgumentException('Invalid employee document route.');
+        }
+        $expected = $parameterName === null ? ['employeeCode', 'type'] : [$parameterName];
         $seen = [];
         foreach (explode('&', $rawQuery) as $part) {
             if ($part === '' || !str_contains($part, '=')) {
@@ -22,20 +35,24 @@ final class DriverFileRequest
             $seen[$name] = true;
         }
         if (count($seen) !== count($expected) || array_diff(array_keys($query), $expected) !== [] ||
-            array_diff($expected, array_keys($query)) !== [] ||
-            !is_string($query['employeeCode']) || !is_string($query['type'])) {
+            array_diff($expected, array_keys($query)) !== []) {
             throw new InvalidArgumentException('Invalid request parameters.');
         }
 
-        $employeeCode = trim($query['employeeCode']);
+        $employeeCodeParameter = $parameterName ?? 'employeeCode';
+        if (!is_string($query[$employeeCodeParameter])) {
+            throw new InvalidArgumentException('Invalid request parameters.');
+        }
+        $employeeCode = trim($query[$employeeCodeParameter]);
         if ($employeeCode === '' || preg_match('//u', $employeeCode) !== 1 ||
             mb_strlen($employeeCode, 'UTF-8') > 6 || preg_match('/[\x00-\x1F\x7F]/', $employeeCode) === 1) {
             throw new InvalidArgumentException('Invalid employee code.');
         }
-        if (!in_array($query['type'], ['criminalrecord', 'drivinglicense'], true)) {
+        $type = $fixedType ?? ($query['type'] ?? null);
+        if (!is_string($type) || !in_array($type, ['criminalrecord', 'drivinglicense'], true)) {
             throw new InvalidArgumentException('Unsupported employee document type.');
         }
-        return ['employeeCode' => $employeeCode, 'type' => $query['type']];
+        return ['employeeCode' => $employeeCode, 'type' => $type];
     }
 
     /** @param list<string> $allowedParameterNames */

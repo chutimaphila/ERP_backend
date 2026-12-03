@@ -103,9 +103,14 @@ erpFileFails('empty_response', static function (): void {
     (new ErpFileClient(static fn() => ['status' => 200, 'content_type' => 'application/pdf', 'body' => '']))->criminalRecordDocument('safe-ref');
 });
 foreach ([401, 403, 500] as $status) {
-    erpFileFails('upstream_http_error', static function () use ($status): void {
+    try {
         (new ErpFileClient(static fn() => ['status' => $status, 'content_type' => 'application/pdf', 'body' => 'private upstream response']))->drivingLicenseDocument('safe-ref');
-    }, ['private upstream response']);
+        throw new RuntimeException('Expected upstream HTTP error was not thrown.');
+    } catch (ErpFileException $exception) {
+        erpFileAssert($exception->reason() === 'upstream_http_error', 'Unexpected safe upstream error reason.');
+        erpFileAssert($exception->upstreamStatus() === $status, 'Safe upstream HTTP status was not retained for server diagnostics.');
+        erpFileAssert(!str_contains($exception->getMessage(), 'private upstream response'), 'Upstream body leaked through exception.');
+    }
 }
 erpFileFails('unsupported_content_type', static function (): void {
     (new ErpFileClient(static fn() => ['status' => 200, 'content_type' => 'text/html', 'body' => '<html>login</html>']))->drivingLicenseDocument('safe-ref');

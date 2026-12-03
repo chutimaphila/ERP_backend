@@ -26,6 +26,16 @@ foreach ($driverPaths as $path => $file) {
 
 $documentRoute = $routes['/api/driver/document'] ?? null;
 driverApiAuthorizationAssert(is_array($documentRoute) && realpath($documentRoute['file']) === realpath(__DIR__ . '/../driver/document.php') && $documentRoute['method'] === 'GET', 'Employee document route is not mapped to its fixed backend handler.');
+$fixedDocumentRoutes = [
+    '/api/download/employee_drivinglicense' => ['driver/driving-license-document.php', "DriverFileEndpoint::dispatch('drivinglicense')"],
+    '/api/download/employee_criminalrecord' => ['driver/criminal-record-document.php', "DriverFileEndpoint::dispatch('criminalrecord')"],
+];
+foreach ($fixedDocumentRoutes as $path => [$file, $dispatch]) {
+    $route = $routes[$path] ?? null;
+    driverApiAuthorizationAssert(is_array($route) && realpath($route['file']) === realpath(__DIR__ . '/../' . $file) && $route['method'] === 'GET', 'Fixed employee document route mapping is incorrect: ' . $path);
+    $handler = file_get_contents(__DIR__ . '/../' . $file);
+    driverApiAuthorizationAssert(is_string($handler) && str_contains($handler, $dispatch), 'Fixed employee document handler does not use the shared file pipeline: ' . $path);
+}
 $documentHandler = file_get_contents(__DIR__ . '/../driver/document.php');
 driverApiAuthorizationAssert(is_string($documentHandler) && str_contains($documentHandler, "DriverFileEndpoint::dispatch('document')"), 'Employee document route does not use the shared employee file pipeline.');
 

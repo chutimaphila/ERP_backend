@@ -33,6 +33,11 @@ final class DriverFileEndpoint
                 $documentRequest = DriverFileRequest::employeeDocument($query, $rawQuery);
                 $identifier = $documentRequest['employeeCode'];
                 $route = self::route($documentRequest['type']);
+            } elseif (in_array($kind, ['criminalrecord', 'drivinglicense'], true)) {
+                $parameterName = $kind === 'criminalrecord' ? 'criminalrecord_file' : 'drivinglicense';
+                $documentRequest = DriverFileRequest::employeeDocument($query, $rawQuery, $parameterName, $kind);
+                $identifier = $documentRequest['employeeCode'];
+                $route = self::route($documentRequest['type']);
             } else {
                 $identifier = DriverFileRequest::code(
                     $query,
@@ -93,7 +98,11 @@ final class DriverFileEndpoint
             if ($exception->reason() === 'file_not_found') {
                 DriverFileHttpError::send(404, 'FILE_NOT_FOUND', 'Requested file was not found.');
             }
-            error_log('[Driver File API] upstream operation failed.');
+            $diagnostic = $exception->reason();
+            if ($exception->upstreamStatus() !== null) {
+                $diagnostic .= '; upstream_http=' . $exception->upstreamStatus();
+            }
+            error_log('[Driver File API] upstream operation failed (' . $diagnostic . ').');
             DriverFileHttpError::send(502, 'FILE_UNAVAILABLE', 'Requested file is unavailable.');
         } catch (Throwable) {
             error_log('[Driver File API] file retrieval failed.');

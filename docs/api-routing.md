@@ -21,6 +21,8 @@ URL หลักขึ้นต้นด้วย `/api/` และไม่ม�
 | `/api/driver/health-check-document` | GET | `driver/health-check-document.php` | `/driver/health-check-document.php` |
 | `/api/download/employee_profile` | GET | `driver/profile-image.php` | — |
 | `/api/download/employee_healthcheckup` | GET | `driver/health-check-document.php` | — |
+| `/api/download/employee_drivinglicense` | GET | `driver/driving-license-document.php` | — |
+| `/api/download/employee_criminalrecord` | GET | `driver/criminal-record-document.php` | — |
 | `/api/driver-support/driver` | GET | `driver-support/driver.php` | `/driver-support/driver.php` |
 | `/api/driver-support/vehicle` | GET | `driver-support/vehicle.php` | `/driver-support/vehicle.php` |
 | `/api/driver-support/vehicles` | GET | `driver-support/vehicles.php` | `/driver-support/vehicles.php` |
