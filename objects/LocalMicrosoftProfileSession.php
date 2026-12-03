@@ -47,9 +47,12 @@ final class LocalMicrosoftProfileSession
             'tenant' => $tenant,
             'authenticated_at' => $now,
             'last_activity_at' => $now,
-            'idle_expires_at' => $now + AuthConfig::sessionIdleTimeout(),
             'absolute_expires_at' => $now + AuthConfig::sessionAbsoluteTimeout(),
         ]];
+        $_SESSION[self::KEY]['idle_expires_at'] = AuthConfig::sessionIdleExpiresAt(
+            $now,
+            $_SESSION[self::KEY]['absolute_expires_at']
+        );
     }
 
     /** @internal Keep ERP/profile separation testable without fabricating an ERP session. */
@@ -113,18 +116,29 @@ final class LocalMicrosoftProfileSession
             !is_string($email) || filter_var($email, FILTER_VALIDATE_EMAIL) === false ||
             !is_string($oid) || $oid === '' || !is_string($tenant) || $tenant === '' ||
             !is_int($authenticatedAt) || !is_int($lastActivityAt) ||
-            !is_int($idleExpiresAt) || !is_int($absoluteExpiresAt) ||
-            $authenticatedAt > $now || $lastActivityAt > $now ||
-            min($idleExpiresAt, $lastActivityAt + AuthConfig::sessionIdleTimeout(), $absoluteExpiresAt,
-                $authenticatedAt + AuthConfig::sessionAbsoluteTimeout()) <= $now
+            !is_int($idleExpiresAt) || !is_int($absoluteExpiresAt)
         ) {
             unset($_SESSION[self::KEY]);
             return null;
         }
 
+        $idleTimeout = AuthConfig::sessionIdleTimeout();
+        $expired =
+            $absoluteExpiresAt <= $now ||
+            $authenticatedAt + AuthConfig::sessionAbsoluteTimeout() <= $now;
+        if ($idleTimeout > 0) {
+            $expired = $expired ||
+                $idleExpiresAt <= $now ||
+                $lastActivityAt + $idleTimeout <= $now;
+        }
+        if ($authenticatedAt > $now || $lastActivityAt > $now || $expired) {
+            unset($_SESSION[self::KEY]);
+            return null;
+        }
+
         $_SESSION[self::KEY]['last_activity_at'] = $now;
-        $_SESSION[self::KEY]['idle_expires_at'] = min(
-            $now + AuthConfig::sessionIdleTimeout(),
+        $_SESSION[self::KEY]['idle_expires_at'] = AuthConfig::sessionIdleExpiresAt(
+            $now,
             $absoluteExpiresAt
         );
         return ['email' => $email, 'oid' => $oid, 'tenant' => $tenant];

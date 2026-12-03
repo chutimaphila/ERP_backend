@@ -107,7 +107,7 @@ class Driver
     public function getByCode(string $code)
     {
         $query = "
-            SELECT " . $this->getSelectColumns() . "
+            SELECT " . $this->getSelectColumns() . ", CRIMINALRECORD_NAME, DRIVINGLICENSE_NAME
             FROM " . $this->employeeTable . "
         " . $this->getBaseWhereClause() . "
             AND TRIM(CODE) = :code
@@ -119,6 +119,45 @@ class Driver
         $stmt->execute();
 
         return $stmt->fetch();
+    }
+
+    /** Read one document reference only for a currently eligible driver. */
+    public function getDocumentReferenceByEmployeeCode(string $employeeCode, string $documentType): ?string
+    {
+        $employeeCode = trim($employeeCode);
+        if ($employeeCode === '' || preg_match('//u', $employeeCode) !== 1 ||
+            mb_strlen($employeeCode, 'UTF-8') > 6 || preg_match('/[\x00-\x1F\x7F]/', $employeeCode) === 1) {
+            throw new InvalidArgumentException('Invalid employee code.');
+        }
+        $column = match ($documentType) {
+            'criminalrecord' => 'CRIMINALRECORD_NAME',
+            'drivinglicense' => 'DRIVINGLICENSE_NAME',
+            default => throw new InvalidArgumentException('Unsupported employee document type.'),
+        };
+
+        $statement = $this->conn->prepare(
+            "SELECT EMPLOYEE_CODE, {$column} FROM {$this->employeeTable} " .
+            $this->getBaseWhereClause() .
+            ' AND EMPLOYEE_CODE = :employee_code LIMIT 2'
+        );
+        $statement->bindValue(':employee_code', $employeeCode, PDO::PARAM_STR);
+        $statement->execute();
+        $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+        if (count($rows) > 1) {
+            throw new DriverDocumentReferenceAmbiguousException('Employee document reference is ambiguous.');
+        }
+        if ($rows === []) {
+            return null;
+        }
+
+        $reference = $rows[0][$column] ?? null;
+        if ($reference === null || (is_string($reference) && trim($reference) === '')) {
+            return null;
+        }
+        if (!is_string($reference)) {
+            throw new UnexpectedValueException('Employee document reference is invalid.');
+        }
+        return $reference;
     }
 
     /** Return a file reference only when its dedicated endpoint requests it. */
@@ -220,5 +259,9 @@ class Driver
 }
 
 final class DriverFileReferenceAmbiguousException extends RuntimeException
+{
+}
+
+final class DriverDocumentReferenceAmbiguousException extends RuntimeException
 {
 }

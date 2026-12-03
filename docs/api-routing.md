@@ -11,11 +11,18 @@ URL หลักขึ้นต้นด้วย `/api/` และไม่ม�
 | `/api/auth/challenge` | POST | `auth/challenge.php` | `/auth/challenge.php` |
 | `/api/auth/microsoft-profile-exchange` | POST | `auth/microsoft-profile-exchange.php` | `/auth/microsoft-profile-exchange.php` |
 | `/api/auth/microsoft-login` | POST | `auth/microsoft-login.php` | `/auth/microsoft-login.php` |
-| `/api/driver/search` | GET | `driver/search.php` | `/driver/search.php` |
+| `/api/driver/read` | GET | `driver/read.php` | `/driver/read.php` |
+| `/api/driver/read.php` | GET | `driver/read.php` | — (compatibility) |
+| `/api/driver/search` | GET | `driver/read.php` | `/driver/search.php` (compatibility) |
 | `/api/driver/get` | GET | `driver/get.php` | `/driver/get.php` |
+| `/api/driver/document` | GET | `driver/document.php` | — |
 | `/api/driver/export` | GET | `driver/export.php` | `/driver/export.php` |
 | `/api/driver/profile-image` | GET | `driver/profile-image.php` | `/driver/profile-image.php` |
 | `/api/driver/health-check-document` | GET | `driver/health-check-document.php` | `/driver/health-check-document.php` |
+| `/api/download/employee_profile` | GET | `driver/profile-image.php` | — |
+| `/api/download/employee_healthcheckup` | GET | `driver/health-check-document.php` | — |
+| `/api/download/employee_drivinglicense` | GET | `driver/driving-license-document.php` | — |
+| `/api/download/employee_criminalrecord` | GET | `driver/criminal-record-document.php` | — |
 | `/api/driver-support/driver` | GET | `driver-support/driver.php` | `/driver-support/driver.php` |
 | `/api/driver-support/vehicle` | GET | `driver-support/vehicle.php` | `/driver-support/vehicle.php` |
 | `/api/driver-support/vehicles` | GET | `driver-support/vehicles.php` | `/driver-support/vehicles.php` |

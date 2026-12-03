@@ -8,7 +8,7 @@ require_once __DIR__ . '/DriverFileResponseSender.php';
 require_once __DIR__ . '/ErpFileClient.php';
 require_once __DIR__ . '/Driver.php';
 
-/** Shared pipeline for the two fixed, on-demand employee file endpoints. */
+/** Shared pipeline for the fixed, on-demand employee file endpoints. */
 final class DriverFileEndpoint
 {
     /** Optional resolver/client factory are internal seams for synthetic integration tests only. */
@@ -19,7 +19,7 @@ final class DriverFileEndpoint
     ): never
     {
         $configuration = DriverFileConfig::fromEnvironment();
-        $route = self::route($kind);
+        $route = null;
 
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
             header('Allow: GET');
@@ -27,10 +27,25 @@ final class DriverFileEndpoint
         }
 
         try {
-            $code = DriverFileRequest::code(
-                $_GET,
-                is_string($_SERVER['QUERY_STRING'] ?? null) ? $_SERVER['QUERY_STRING'] : ''
-            );
+            $query = $_GET;
+            $rawQuery = is_string($_SERVER['QUERY_STRING'] ?? null) ? $_SERVER['QUERY_STRING'] : '';
+            if ($kind === 'document') {
+                $documentRequest = DriverFileRequest::employeeDocument($query, $rawQuery);
+                $identifier = $documentRequest['employeeCode'];
+                $route = self::route($documentRequest['type']);
+            } elseif (in_array($kind, ['criminalrecord', 'drivinglicense'], true)) {
+                $parameterName = $kind === 'criminalrecord' ? 'criminalrecord_file' : 'drivinglicense';
+                $documentRequest = DriverFileRequest::employeeDocument($query, $rawQuery, $parameterName, $kind);
+                $identifier = $documentRequest['employeeCode'];
+                $route = self::route($documentRequest['type']);
+            } else {
+                $identifier = DriverFileRequest::code(
+                    $query,
+                    $rawQuery,
+                    $kind === 'profile' ? ['code', 'profile'] : ['code', 'healthcheck_file']
+                );
+                $route = self::route($kind);
+            }
         } catch (InvalidArgumentException) {
             DriverFileHttpError::send(400, 'INVALID_REQUEST', 'Invalid driver code or request parameters.');
         }
@@ -49,23 +64,32 @@ final class DriverFileEndpoint
 
         try {
             if ($referenceResolver !== null) {
-                $reference = $referenceResolver($route['reference_method'], $code);
+                $reference = $referenceResolver($route['reference_method'], $identifier);
             } else {
                 require_once __DIR__ . '/../config/erp_database.php';
                 $driver = new Driver(Database::connect('kpattgroup_admin'));
-                $reference = $route['reference_method'] === 'healthcheck'
-                    ? $driver->getHealthCheckFileReferenceByCode($code)
-                    : $driver->getProfileImageFileReferenceByCode($code);
+                $reference = match ($route['reference_method']) {
+                    'healthcheck' => $driver->getHealthCheckFileReferenceByCode($identifier),
+                    'profile' => $driver->getProfileImageFileReferenceByCode($identifier),
+                    'criminalrecord', 'drivinglicense' => $driver->getDocumentReferenceByEmployeeCode($identifier, $route['reference_method']),
+                    default => throw new LogicException('Unsupported employee file route.'),
+                };
             }
 
             if ($reference === null) {
                 DriverFileHttpError::send(404, 'FILE_NOT_FOUND', 'Requested file was not found.');
             }
 
-            $client = $clientFactory !== null ? $clientFactory($route['reference_method']) : new ErpFileClient();
-            $file = $route['reference_method'] === 'healthcheck'
-                ? $client->healthCheckDocument($reference)
-                : $client->profileImage($reference);
+            $client = $clientFactory !== null
+                ? $clientFactory($route['reference_method'])
+                : new ErpFileClient(null, ErpApiConfig::getBaseUrl());
+            $file = match ($route['reference_method']) {
+                'healthcheck' => $client->healthCheckDocument($reference),
+                'profile' => $client->profileImage($reference),
+                'criminalrecord' => $client->criminalRecordDocument($reference),
+                'drivinglicense' => $client->drivingLicenseDocument($reference),
+                default => throw new LogicException('Unsupported employee file route.'),
+            };
 
             DriverFileResponseSender::send($file);
         } catch (DriverFileReferenceAmbiguousException) {
@@ -74,7 +98,11 @@ final class DriverFileEndpoint
             if ($exception->reason() === 'file_not_found') {
                 DriverFileHttpError::send(404, 'FILE_NOT_FOUND', 'Requested file was not found.');
             }
-            error_log('[Driver File API] upstream operation failed.');
+            $diagnostic = $exception->reason();
+            if ($exception->upstreamStatus() !== null) {
+                $diagnostic .= '; upstream_http=' . $exception->upstreamStatus();
+            }
+            error_log('[Driver File API] upstream operation failed (' . $diagnostic . ').');
             DriverFileHttpError::send(502, 'FILE_UNAVAILABLE', 'Requested file is unavailable.');
         } catch (Throwable) {
             error_log('[Driver File API] file retrieval failed.');
@@ -87,6 +115,8 @@ final class DriverFileEndpoint
         return match ($kind) {
             'healthcheck' => ['reference_method' => 'healthcheck'],
             'profile' => ['reference_method' => 'profile'],
+            'criminalrecord' => ['reference_method' => 'criminalrecord'],
+            'drivinglicense' => ['reference_method' => 'drivinglicense'],
             default => throw new InvalidArgumentException('Unknown driver file operation.'),
         };
     }

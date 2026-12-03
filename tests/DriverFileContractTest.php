@@ -11,7 +11,7 @@ function driverFileContractAssert(bool $condition, string $message): void
     }
 }
 
-foreach (['HEALTHCHECKUP_NAME', 'PROFILEIMAGE_NAME'] as $referenceField) {
+foreach (['HEALTHCHECKUP_NAME', 'PROFILEIMAGE_NAME', 'CRIMINALRECORD_NAME', 'DRIVINGLICENSE_NAME'] as $referenceField) {
     driverFileContractAssert(!in_array($referenceField, DriverFieldPolicy::apiFields(), true), 'Driver API allowlist exposes a file reference.');
     driverFileContractAssert(!in_array($referenceField, DriverFieldPolicy::employeeFields(), true), 'Driver repository API selection exposes a file reference.');
     driverFileContractAssert(!in_array($referenceField, DriverFieldPolicy::csvFields(), true), 'CSV export exposes a file reference.');

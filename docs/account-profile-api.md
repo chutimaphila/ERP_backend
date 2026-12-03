@@ -128,7 +128,7 @@ Cookie: SAFEOP_PROFILE_SESSION=<browser-session>
 - ใช้ PHP session cookie ไม่ใช่ LocalStorage: HttpOnly, path จาก `AUTH_COOKIE_PATH` (default `/`), domain จาก `AUTH_COOKIE_DOMAIN` (default ว่าง), SameSite จาก `AUTH_COOKIE_SAMESITE` (default `Lax`), Secure เมื่อ HTTPS/`AUTH_COOKIE_SECURE=true`/SameSite=None
 - ให้ frontend และ backend ใช้ hostname และ scheme เดียวกัน (เช่นทั้งคู่ใช้ `localhost` และ `http`) แม้ port ต่างกันได้ เพื่อให้ browser ส่ง session cookie กับ credentialed request ภายใต้ SameSite=Lax
 - Local Profile ใช้ `AUTH_LOCAL_PROFILE_SESSION_NAME` ค่าเริ่มต้น `SAFEOP_PROFILE_SESSION` แยกจาก session ERP (`SESSION_NAME` หรือ `AUTH_SESSION_NAME`); เป็น browser-session cookie (`lifetime=0`)
-- Challenge default 300 วินาที; profile session idle default 1800 วินาที และ absolute default 3600 วินาที (`AUTH_SESSION_IDLE_TIMEOUT`, `AUTH_SESSION_ABSOLUTE_TIMEOUT`)
+- Pre-authentication challenge: 300 seconds. Approved Local profile and ERP sessions disable idle expiration and use a 604800-second absolute lifetime. Proposed Production values are idle expiration disabled and a 43200-second absolute lifetime, pending company IT approval. Configure with `AUTH_SESSION_IDLE_TIMEOUT`, `AUTH_SESSION_ABSOLUTE_TIMEOUT`, and `AUTH_PREAUTH_TIMEOUT`.
 - PHP session ID หมุนเมื่อสร้าง challenge และเมื่อสร้าง profile sessionสำเร็จ; logout หมุน ID หากต้องรักษา session data อื่นไว้ หรือทำลาย session เมื่อไม่มี data อื่น
 - Local profile session ไม่ทำให้ `AuthSession::authenticatedUser()` สำเร็จ จึงไม่ใช่ Production ERP session; Local File API สองรายการยังใช้ allowlist แยกตาม [คู่มือ File API](driver-file-api.md)
 

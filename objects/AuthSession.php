@@ -182,13 +182,16 @@ final class AuthSession
                 'state' => 'authenticated',
                 'authenticated_at' => $now,
                 'last_activity_at' => $now,
-                'idle_expires_at' => $now + AuthConfig::sessionIdleTimeout(),
                 'absolute_expires_at' => $now + AuthConfig::sessionAbsoluteTimeout(),
                 'user' => $user,
                 'erp_access_token' => $erpAccessToken,
                 'csrf_token' => $csrfToken
             ]
         ];
+        $_SESSION[self::AUTH_KEY]['idle_expires_at'] = AuthConfig::sessionIdleExpiresAt(
+            $now,
+            $_SESSION[self::AUTH_KEY]['absolute_expires_at']
+        );
 
         return $csrfToken;
     }
@@ -220,7 +223,6 @@ final class AuthSession
                 'state' => 'authenticated',
                 'authenticated_at' => $now,
                 'last_activity_at' => $now,
-                'idle_expires_at' => $now + AuthConfig::sessionIdleTimeout(),
                 'absolute_expires_at' => $now + AuthConfig::sessionAbsoluteTimeout(),
                 'identity' => [
                     'provider' => 'microsoft',
@@ -231,6 +233,10 @@ final class AuthSession
                 'csrf_token' => $csrfToken,
             ]
         ];
+        $_SESSION[self::AUTH_KEY]['idle_expires_at'] = AuthConfig::sessionIdleExpiresAt(
+            $now,
+            $_SESSION[self::AUTH_KEY]['absolute_expires_at']
+        );
 
         return $csrfToken;
     }
@@ -355,16 +361,17 @@ final class AuthSession
             return null;
         }
 
-        if (
-            $auth['authenticated_at'] > $now ||
-            $auth['last_activity_at'] > $now ||
-            min(
-                $auth['idle_expires_at'],
-                $auth['last_activity_at'] + AuthConfig::sessionIdleTimeout(),
-                $auth['absolute_expires_at'],
-                $auth['authenticated_at'] + AuthConfig::sessionAbsoluteTimeout()
-            ) <= $now
-        ) {
+        $idleTimeout = AuthConfig::sessionIdleTimeout();
+        $expired =
+            $auth['absolute_expires_at'] <= $now ||
+            $auth['authenticated_at'] + AuthConfig::sessionAbsoluteTimeout() <= $now;
+        if ($idleTimeout > 0) {
+            $expired = $expired ||
+                $auth['idle_expires_at'] <= $now ||
+                $auth['last_activity_at'] + $idleTimeout <= $now;
+        }
+
+        if ($auth['authenticated_at'] > $now || $auth['last_activity_at'] > $now || $expired) {
             self::destroy();
             return null;
         }
@@ -374,8 +381,8 @@ final class AuthSession
         }
 
         $_SESSION[self::AUTH_KEY]['last_activity_at'] = $now;
-        $_SESSION[self::AUTH_KEY]['idle_expires_at'] = min(
-            $now + AuthConfig::sessionIdleTimeout(),
+        $_SESSION[self::AUTH_KEY]['idle_expires_at'] = AuthConfig::sessionIdleExpiresAt(
+            $now,
             $auth['absolute_expires_at']
         );
 

@@ -60,6 +60,65 @@ foreach ($images as [$mime, $bytes, $filename]) {
     erpFileAssert($imageRequest['options']['timeout'] === 15 && $imageRequest['options']['max_response_bytes'] === 5 * 1024 * 1024, 'Profile image transfer limits changed.');
 }
 
+$documentMappings = [
+    ['criminalrecord', 'criminalRecordDocument', '/api/download/employee_criminalrecord', 'criminalrecord_file', 'employee-criminal-record.pdf'],
+    ['drivinglicense', 'drivingLicenseDocument', '/api/download/employee_drivinglicense', 'drivinglicense', 'employee-driving-license.pdf'],
+];
+foreach ($documentMappings as [$type, $method, $path, $parameter, $filename]) {
+    $documentRequest = [];
+    $documentClient = new ErpFileClient(static function (string $url, array $options) use (&$documentRequest, $pdf): array {
+        $documentRequest = ['url' => $url, 'options' => $options];
+        return ['status' => 200, 'content_type' => 'application/pdf; charset=binary', 'body' => $pdf];
+    });
+    $document = $documentClient->{$method}('synthetic file/+ reference');
+    erpFileAssert($document->body() === $pdf && $document->contentType() === 'application/pdf', 'Valid synthetic employee document was rejected.');
+    erpFileAssert($document->filename() === $filename && $document->disposition() === 'attachment', 'Safe generated document response metadata changed.');
+    erpFileAssert($documentRequest['url'] === 'https://www.kpattgroup.com' . $path . '?' . $parameter . '=synthetic%20file%2F%2B%20reference', 'Document endpoint mapping or RFC 3986 reference encoding changed.');
+    erpFileAssert($documentRequest['options']['timeout'] === 30 && $documentRequest['options']['max_response_bytes'] === 20 * 1024 * 1024, 'Employee document transfer bounds changed.');
+    erpFileAssert($documentRequest['options']['verify_peer'] === true && $documentRequest['options']['verify_host'] === 2 && $documentRequest['options']['follow_redirects'] === false, 'Employee document TLS/redirect controls are unsafe.');
+}
+
+$configuredOriginRequest = null;
+$configuredOriginClient = new ErpFileClient(static function (string $url, array $options) use (&$configuredOriginRequest, $pdf): array {
+    $configuredOriginRequest = $url;
+    return ['status' => 200, 'content_type' => 'application/pdf', 'body' => $pdf];
+}, 'https://erp.example.test/');
+$configuredOriginClient->criminalRecordDocument('synthetic-ref');
+erpFileAssert($configuredOriginRequest === 'https://erp.example.test/api/download/employee_criminalrecord?criminalrecord_file=synthetic-ref', 'Configured ERP origin was not reused for document retrieval.');
+foreach (['http://erp.example.test', 'https://erp.example.test/path', 'https://user@erp.example.test', 'https://erp.example.test?redirect=1'] as $invalidOrigin) {
+    try {
+        new ErpFileClient(null, $invalidOrigin);
+        throw new RuntimeException('Unsafe ERP file origin was accepted.');
+    } catch (InvalidArgumentException) {
+    }
+}
+
+foreach ([['criminalRecordDocument', 'application/pdf'], ['drivingLicenseDocument', 'image/png']] as [$method, $mime]) {
+    $body = $mime === 'application/pdf' ? $pdf : safeopSyntheticImage('image/png');
+    $imageOrPdf = (new ErpFileClient(static fn() => ['status' => 200, 'content_type' => $mime, 'body' => $body]))->{$method}('synthetic-ref');
+    erpFileAssert($imageOrPdf->contentType() === $mime && $imageOrPdf->disposition() === 'attachment', 'Employee document did not support a verified PDF/image format.');
+}
+
+erpFileFails('empty_response', static function (): void {
+    (new ErpFileClient(static fn() => ['status' => 200, 'content_type' => 'application/pdf', 'body' => '']))->criminalRecordDocument('safe-ref');
+});
+foreach ([401, 403, 500] as $status) {
+    try {
+        (new ErpFileClient(static fn() => ['status' => $status, 'content_type' => 'application/pdf', 'body' => 'private upstream response']))->drivingLicenseDocument('safe-ref');
+        throw new RuntimeException('Expected upstream HTTP error was not thrown.');
+    } catch (ErpFileException $exception) {
+        erpFileAssert($exception->reason() === 'upstream_http_error', 'Unexpected safe upstream error reason.');
+        erpFileAssert($exception->upstreamStatus() === $status, 'Safe upstream HTTP status was not retained for server diagnostics.');
+        erpFileAssert(!str_contains($exception->getMessage(), 'private upstream response'), 'Upstream body leaked through exception.');
+    }
+}
+erpFileFails('unsupported_content_type', static function (): void {
+    (new ErpFileClient(static fn() => ['status' => 200, 'content_type' => 'text/html', 'body' => '<html>login</html>']))->drivingLicenseDocument('safe-ref');
+}, ['<html>']);
+erpFileFails('file_too_large', static function (): void {
+    (new ErpFileClient(static fn() => ['status' => 200, 'content_type' => 'application/pdf', 'body' => "%PDF-1.7\n" . str_repeat('x', 20 * 1024 * 1024)]))->criminalRecordDocument('safe-ref');
+});
+
 $reference = 'synthetic-secret-reference';
 erpFileFails('unsupported_content_type', static function () use ($reference): void {
     (new ErpFileClient(static fn() => ['status' => 200, 'content_type' => 'image/svg+xml', 'body' => '<svg/>']))->profileImage($reference);

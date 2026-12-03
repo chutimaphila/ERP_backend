@@ -46,9 +46,28 @@ final class AuthConfig
         return $parsed;
     }
 
+    private static function nonNegativeInt(string $name, int $default, int $maximum): int
+    {
+        $value = self::env($name);
+
+        if ($value === null) {
+            return $default;
+        }
+        if (preg_match('/\\A(?:0|[1-9][0-9]*)\\z/', $value) !== 1 || strlen($value) > 9) {
+            throw new InvalidArgumentException('Invalid configuration: ' . $name . '.');
+        }
+
+        $parsed = (int) $value;
+        if ($parsed > $maximum) {
+            throw new InvalidArgumentException('Invalid configuration: ' . $name . '.');
+        }
+
+        return $parsed;
+    }
+
     public static function sessionIdleTimeout(): int
     {
-        return self::positiveInt('AUTH_SESSION_IDLE_TIMEOUT', 1800, 86400);
+        return self::nonNegativeInt('AUTH_SESSION_IDLE_TIMEOUT', 1800, 86400);
     }
 
     public static function sessionAbsoluteTimeout(): int
@@ -217,5 +236,13 @@ final class AuthConfig
             self::sessionAbsoluteTimeout(),
             self::preAuthTimeout()
         );
+    }
+
+    public static function sessionIdleExpiresAt(int $now, int $absoluteExpiresAt): int
+    {
+        $idleTimeout = self::sessionIdleTimeout();
+        return $idleTimeout === 0
+            ? $absoluteExpiresAt
+            : min($now + $idleTimeout, $absoluteExpiresAt);
     }
 }

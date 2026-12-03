@@ -27,6 +27,9 @@ $_ENV = array_merge($_ENV, [
     'SESSION_NAME' => 'SAFEOP_ERP_TEST',
     'AUTH_LOCAL_PROFILE_SESSION_NAME' => 'SAFEOP_PROFILE_TEST',
     'AUTH_COOKIE_SECURE' => 'false',
+    'AUTH_SESSION_IDLE_TIMEOUT' => '0',
+    'AUTH_SESSION_ABSOLUTE_TIMEOUT' => '604800',
+    'AUTH_PREAUTH_TIMEOUT' => '300',
 ]);
 $_SERVER['HTTPS'] = 'off';
 session_save_path(sys_get_temp_dir());
@@ -40,6 +43,7 @@ try {
     session_id('');
 
     AuthConfig::startLocalProfileSession();
+    localProfileSessionAssert((int) ini_get('session.gc_maxlifetime') === 604800, 'Local profile PHP GC lifetime mismatch.');
     localProfileSessionAssert(session_name() === 'SAFEOP_PROFILE_TEST', 'Local profile did not use its isolated cookie name.');
     localProfileSessionAssert(LocalMicrosoftProfileSession::identity() === null, 'Missing profile session was accepted.');
 
@@ -59,6 +63,9 @@ try {
     localProfileSessionAssert(LocalMicrosoftProfileSession::identity() === [
         'email' => 'user@example.test', 'oid' => 'synthetic-oid', 'tenant' => 'tenant',
     ], 'Profile session identity does not match verified claims.');
+    localProfileSessionAssert(LocalMicrosoftProfileSession::identity(time() + 2 * 86400) !== null, 'Idle-disabled profile session expired from inactivity before its absolute timeout.');
+    $_SESSION['local_microsoft_profile']['last_activity_at'] = $now;
+    $_SESSION['local_microsoft_profile']['idle_expires_at'] = $_SESSION['local_microsoft_profile']['absolute_expires_at'];
     localProfileSessionAssert(!isset($_SESSION['auth']['erp_access_token']), 'Profile session fabricated or stored an ERP token.');
     localProfileSessionAssert(AuthSession::authenticatedUser() === null, 'Profile-only session authorized an ERP-protected API.');
 

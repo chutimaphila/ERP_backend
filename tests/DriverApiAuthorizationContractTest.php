@@ -9,8 +9,11 @@ function driverApiAuthorizationAssert(bool $condition, string $message): void
 
 $routes = require __DIR__ . '/../config/api_routes.php';
 $driverPaths = [
-    '/api/driver/search' => 'driver/search.php',
-    '/driver/search.php' => 'driver/search.php',
+    '/api/driver/read' => 'driver/read.php',
+    '/api/driver/read.php' => 'driver/read.php',
+    '/driver/read.php' => 'driver/read.php',
+    '/api/driver/search' => 'driver/read.php',
+    '/driver/search.php' => 'driver/read.php',
     '/api/driver/get' => 'driver/get.php',
     '/driver/get.php' => 'driver/get.php',
     '/api/driver/export' => 'driver/export.php',
@@ -21,7 +24,22 @@ foreach ($driverPaths as $path => $file) {
     driverApiAuthorizationAssert(($routes[$path]['method'] ?? null) === 'GET', 'Protected Driver Information route method changed: ' . $path);
 }
 
-foreach (['search.php', 'get.php', 'export.php'] as $filename) {
+$documentRoute = $routes['/api/driver/document'] ?? null;
+driverApiAuthorizationAssert(is_array($documentRoute) && realpath($documentRoute['file']) === realpath(__DIR__ . '/../driver/document.php') && $documentRoute['method'] === 'GET', 'Employee document route is not mapped to its fixed backend handler.');
+$fixedDocumentRoutes = [
+    '/api/download/employee_drivinglicense' => ['driver/driving-license-document.php', "DriverFileEndpoint::dispatch('drivinglicense')"],
+    '/api/download/employee_criminalrecord' => ['driver/criminal-record-document.php', "DriverFileEndpoint::dispatch('criminalrecord')"],
+];
+foreach ($fixedDocumentRoutes as $path => [$file, $dispatch]) {
+    $route = $routes[$path] ?? null;
+    driverApiAuthorizationAssert(is_array($route) && realpath($route['file']) === realpath(__DIR__ . '/../' . $file) && $route['method'] === 'GET', 'Fixed employee document route mapping is incorrect: ' . $path);
+    $handler = file_get_contents(__DIR__ . '/../' . $file);
+    driverApiAuthorizationAssert(is_string($handler) && str_contains($handler, $dispatch), 'Fixed employee document handler does not use the shared file pipeline: ' . $path);
+}
+$documentHandler = file_get_contents(__DIR__ . '/../driver/document.php');
+driverApiAuthorizationAssert(is_string($documentHandler) && str_contains($documentHandler, "DriverFileEndpoint::dispatch('document')"), 'Employee document route does not use the shared employee file pipeline.');
+
+foreach (['read.php', 'get.php', 'export.php'] as $filename) {
     $source = file_get_contents(__DIR__ . '/../driver/' . $filename);
     driverApiAuthorizationAssert(is_string($source) && str_contains($source, 'requireDriverReadPermission();'), 'Driver endpoint omitted the shared authorization guard: ' . $filename);
     $guardPosition = strpos($source, 'requireDriverReadPermission();');
@@ -33,7 +51,7 @@ $fileEndpoint = file_get_contents(__DIR__ . '/../objects/DriverFileEndpoint.php'
 $fileMiddleware = file_get_contents(__DIR__ . '/../middleware/require_driver_file_access.php');
 driverApiAuthorizationAssert(is_string($fileEndpoint) && is_string($fileMiddleware), 'Employee file authorization sources are missing.');
 driverApiAuthorizationAssert(strpos($fileEndpoint, 'requireDriverFileAccess();') < strpos($fileEndpoint, '$referenceResolver('), 'File reference lookup occurs before authorization.');
-driverApiAuthorizationAssert(strpos($fileEndpoint, 'requireDriverFileAccess();') < strpos($fileEndpoint, 'new ErpFileClient()'), 'Upstream file retrieval occurs before authorization.');
+driverApiAuthorizationAssert(strpos($fileEndpoint, 'requireDriverFileAccess();') < strpos($fileEndpoint, 'new ErpFileClient(null, ErpApiConfig::getBaseUrl())'), 'Upstream file retrieval occurs before authorization.');
 driverApiAuthorizationAssert(str_contains($fileMiddleware, 'requireDriverReadPermission();'), 'Production file APIs do not share driver.read authorization.');
 driverApiAuthorizationAssert(str_contains($fileMiddleware, 'DriverFileLocalIdentityPolicy::allows($identity)'), 'Local file identity allowlist was removed.');
 
