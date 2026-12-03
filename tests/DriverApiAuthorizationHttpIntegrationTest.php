@@ -59,6 +59,9 @@ try {
     driverAuthHttpAssert($ready, 'PHP server did not become ready.');
 
     foreach ([
+        '/api/driver/read?keyword=synthetic',
+        '/api/driver/read.php?keyword=synthetic',
+        '/driver/read.php?keyword=synthetic',
         '/api/driver/search?keyword=synthetic',
         '/driver/search.php?keyword=synthetic',
         '/api/driver/get?code=synthetic-code',

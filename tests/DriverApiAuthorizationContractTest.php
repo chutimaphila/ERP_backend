@@ -9,8 +9,11 @@ function driverApiAuthorizationAssert(bool $condition, string $message): void
 
 $routes = require __DIR__ . '/../config/api_routes.php';
 $driverPaths = [
-    '/api/driver/search' => 'driver/search.php',
-    '/driver/search.php' => 'driver/search.php',
+    '/api/driver/read' => 'driver/read.php',
+    '/api/driver/read.php' => 'driver/read.php',
+    '/driver/read.php' => 'driver/read.php',
+    '/api/driver/search' => 'driver/read.php',
+    '/driver/search.php' => 'driver/read.php',
     '/api/driver/get' => 'driver/get.php',
     '/driver/get.php' => 'driver/get.php',
     '/api/driver/export' => 'driver/export.php',
@@ -21,7 +24,7 @@ foreach ($driverPaths as $path => $file) {
     driverApiAuthorizationAssert(($routes[$path]['method'] ?? null) === 'GET', 'Protected Driver Information route method changed: ' . $path);
 }
 
-foreach (['search.php', 'get.php', 'export.php'] as $filename) {
+foreach (['read.php', 'get.php', 'export.php'] as $filename) {
     $source = file_get_contents(__DIR__ . '/../driver/' . $filename);
     driverApiAuthorizationAssert(is_string($source) && str_contains($source, 'requireDriverReadPermission();'), 'Driver endpoint omitted the shared authorization guard: ' . $filename);
     $guardPosition = strpos($source, 'requireDriverReadPermission();');

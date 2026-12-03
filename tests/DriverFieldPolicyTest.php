@@ -120,14 +120,14 @@ $hexCodeRow = DriverFieldPolicy::toApiResponse([
 ]);
 fieldPolicyAssert($hexCodeRow['CODE'] === '0123456789abcdef0123456789abcdef', 'Existing 32-character hexadecimal identifier was rejected or changed.');
 
-$searchEndpoint = file_get_contents(__DIR__ . '/../driver/search.php');
+$searchEndpoint = file_get_contents(__DIR__ . '/../driver/read.php');
 $detailEndpoint = file_get_contents(__DIR__ . '/../driver/get.php');
 fieldPolicyAssert(is_string($searchEndpoint) && is_string($detailEndpoint), 'Could not inspect API endpoint sources.');
-fieldPolicyAssert(str_contains($searchEndpoint, "[DriverFieldPolicy::class, 'toApiResponse']"), 'Search endpoint does not apply the response allowlist.');
+fieldPolicyAssert(str_contains($searchEndpoint, "[DriverFieldPolicy::class, 'toApiResponse']"), 'Driver read endpoint does not apply the response allowlist.');
 fieldPolicyAssert(str_contains($detailEndpoint, 'DriverFieldPolicy::toApiResponse($result)'), 'Detail endpoint does not apply the response allowlist.');
-fieldPolicyAssert(str_contains($searchEndpoint, "'data' => \$drivers"), 'Search success envelope data key changed.');
-fieldPolicyAssert(str_contains($searchEndpoint, "'Unable to retrieve driver information.'"), 'Search error response is not generic.');
-fieldPolicyAssert(!str_contains($searchEndpoint, "sendResponse(500, 'error', \$e->getMessage())"), 'Search response exposes raw exception messages.');
+fieldPolicyAssert(str_contains($searchEndpoint, "'data' => \$drivers"), 'Driver read success envelope data key changed.');
+fieldPolicyAssert(str_contains($searchEndpoint, "'Unable to retrieve driver information.'"), 'Driver read error response is not generic.');
+fieldPolicyAssert(!str_contains($searchEndpoint, "sendResponse(500, 'error', \$e->getMessage())"), 'Driver read response exposes raw exception messages.');
 
 $invalidCodes = [null, '', '   ', str_repeat('a', 65), 'bad/synthetic-sensitive-marker', []];
 foreach ($invalidCodes as $invalidCode) {

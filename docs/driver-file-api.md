@@ -14,9 +14,11 @@ Backend กำหนด host/path/parameter เองและ encode query ต�
 ## วิธีเรียก API
 
 ```http
-GET /api/driver/health-check-document?code={CODE}
-GET /api/driver/profile-image?code={CODE}
+GET /api/download/employee_healthcheckup?healthcheck_file={CODE}
+GET /api/download/employee_profile?profile={CODE}
 ```
+
+The previous `/api/driver/health-check-document?code={CODE}` and `/api/driver/profile-image?code={CODE}` paths remain available for compatibility.
 
 ใช้ `CODE` ของคนขับ ไม่ใช่ `EMPLOYEE_CODE` ระบบตรวจขอบเขตคนขับที่ยังทำงานอยู่และอ่านเฉพาะ reference ที่ต้องการด้วย prepared statement หากพบ CODE ซ้ำในขอบเขตจะปฏิเสธ ไม่เลือกแถวแรกเอง
 

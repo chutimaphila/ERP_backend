@@ -14,6 +14,8 @@ function driverFileRequestAssert(bool $condition, string $message): void
 driverFileRequestAssert(DriverFileRequest::code(['code' => '000123'], 'code=000123') === '000123', 'Canonical CODE or leading zeros changed.');
 driverFileRequestAssert(DriverFileRequest::code(['code' => 'A-B_1'], 'code=A-B_1') === 'A-B_1', 'Canonical CODE was rejected.');
 driverFileRequestAssert(DriverFileRequest::code(['code' => 'A-B_1'], 'code=A%2DB_1') === 'A-B_1', 'Encoded CODE value was rejected.');
+driverFileRequestAssert(DriverFileRequest::code(['profile' => '000123'], 'profile=000123', ['profile']) === '000123', 'Profile parameter or leading zeros changed.');
+driverFileRequestAssert(DriverFileRequest::code(['healthcheck_file' => 'A-B_1'], 'healthcheck_file=A-B_1', ['healthcheck_file']) === 'A-B_1', 'Health-check parameter was rejected.');
 
 $invalid = [
     [['code' => 'second'], 'code=first&code=second'],

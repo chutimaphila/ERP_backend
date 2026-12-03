@@ -74,8 +74,10 @@ if ($path === '/api/account/logout' || $path === '/account/logout.php') {
 
 $fileRoutes = [
     '/api/driver/profile-image' => 'profile',
+    '/api/download/employee_profile' => 'profile',
     '/driver/profile-image.php' => 'profile',
     '/api/driver/health-check-document' => 'healthcheck',
+    '/api/download/employee_healthcheckup' => 'healthcheck',
     '/driver/health-check-document.php' => 'healthcheck',
 ];
 if (is_string($path) && isset($fileRoutes[$path])) {

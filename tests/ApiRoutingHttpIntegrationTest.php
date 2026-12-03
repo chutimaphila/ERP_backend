@@ -82,6 +82,8 @@ try {
     foreach ([
         '/api/driver/health-check-document?code=synthetic-code',
         '/driver/health-check-document.php?code=synthetic-code',
+        '/api/download/employee_profile?profile=synthetic-code',
+        '/api/download/employee_healthcheckup?healthcheck_file=synthetic-code',
     ] as $path) {
         [$status, $body] = apiRoutingRequest($base . $path);
         apiRoutingAssert($status === 503 && str_contains($body, 'FILE_INTEGRATION_UNAVAILABLE'), 'Canonical/legacy file route did not reach its existing handler: ' . $path . ' (HTTP ' . $status . ', ' . $body . ').');
@@ -115,12 +117,12 @@ try {
     );
     apiRoutingAssert($legacyChallengeStatus === 200 && str_contains($legacyChallengeBody, 'nonce'), 'Legacy POST route compatibility failed.');
 
-    [$wrongMethod] = apiRoutingRequest($base . '/api/driver/search', 'POST', ['Content-Type: application/json'], '{"keyword":"synthetic"}');
+    [$wrongMethod] = apiRoutingRequest($base . '/api/driver/read', 'POST', ['Content-Type: application/json'], '{"keyword":"synthetic"}');
     apiRoutingAssert($wrongMethod === 405, 'Known route with unsupported method did not return 405.');
     [$logoutWrongMethod] = apiRoutingRequest($base . '/api/account/logout', 'GET');
     apiRoutingAssert($logoutWrongMethod === 405, 'Account route method contract changed.');
 
-    [$optionsStatus] = apiRoutingRequest($base . '/api/driver/search', 'OPTIONS', ['Origin: http://localhost:3000']);
+    [$optionsStatus] = apiRoutingRequest($base . '/api/driver/read', 'OPTIONS', ['Origin: http://localhost:3000']);
     apiRoutingAssert($optionsStatus === 204, 'Existing core OPTIONS handling changed.');
     [$supportOptionsStatus] = apiRoutingRequest($base . '/api/driver-support/driver', 'OPTIONS');
     apiRoutingAssert($supportOptionsStatus === 405, 'Driver Support endpoint-owned OPTIONS behavior changed.');

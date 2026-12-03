@@ -109,7 +109,7 @@ Frontend / Driver Support Backend
 | [Employee File API](docs/driver-file-api.md) | รูปและ PDF, local allowlist, binary response |
 | [Driver Support API](docs/driver-support-api.md) | API key, request/response และตัวอย่างเรียกใช้ |
 
-Driver Information หลักใช้ `GET /api/driver/search`, `GET /api/driver/get` และ `GET /api/driver/export` ส่วนรายละเอียด contract ของสาม endpoint นี้ให้ตรวจ implementation ก่อนเปลี่ยน consumer; ไม่มีการสร้าง contract ใหม่ใน README นี้
+Driver Information ใช้ `GET /api/driver/read`, `GET /api/driver/get` และ `GET /api/driver/export` โดย `/api/driver/search` ยังคงเป็น compatibility alias ชั่วคราว ส่วนรายละเอียด contract ให้ตรวจ implementation ก่อนเปลี่ยน consumer; ไม่มีการสร้าง contract ใหม่ใน README นี้
 
 ## 7. ผลตรวจสอบ Release
 

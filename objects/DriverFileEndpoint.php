@@ -29,7 +29,8 @@ final class DriverFileEndpoint
         try {
             $code = DriverFileRequest::code(
                 $_GET,
-                is_string($_SERVER['QUERY_STRING'] ?? null) ? $_SERVER['QUERY_STRING'] : ''
+                is_string($_SERVER['QUERY_STRING'] ?? null) ? $_SERVER['QUERY_STRING'] : '',
+                $kind === 'profile' ? ['code', 'profile'] : ['code', 'healthcheck_file']
             );
         } catch (InvalidArgumentException) {
             DriverFileHttpError::send(400, 'INVALID_REQUEST', 'Invalid driver code or request parameters.');
