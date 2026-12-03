@@ -51,11 +51,26 @@ try {
     authConfigReject(static fn() => AuthConfig::cookieOptions(), 'Insecure cookie');
     $_ENV['AUTH_COOKIE_SECURE'] = 'auto';
 
-    foreach (['0', '-1', '90000', 'bad', '01'] as $invalidTimeout) {
+    $_ENV['AUTH_SESSION_IDLE_TIMEOUT'] = '0';
+    authConfigAssert(AuthConfig::sessionIdleTimeout() === 0, 'Zero must disable idle expiration.');
+    $_ENV['AUTH_SESSION_ABSOLUTE_TIMEOUT'] = '604800';
+    $_ENV['AUTH_PREAUTH_TIMEOUT'] = '300';
+    $_ENV['APP_ENV'] = 'local';
+    authConfigAssert(AuthConfig::sessionAbsoluteTimeout() === 604800, 'Local absolute timeout mismatch.');
+    authConfigAssert(AuthConfig::preAuthTimeout() === 300, 'Local pre-auth timeout mismatch.');
+    authConfigAssert(AuthConfig::sessionGcMaxLifetime() === 604800, 'Local PHP GC lifetime mismatch.');
+    $_ENV['APP_ENV'] = 'production';
+    $_ENV['AUTH_SESSION_ABSOLUTE_TIMEOUT'] = '43200';
+    authConfigAssert(AuthConfig::sessionAbsoluteTimeout() === 43200, 'Production absolute timeout mismatch.');
+    authConfigAssert(AuthConfig::sessionGcMaxLifetime() === 43200, 'Production PHP GC lifetime mismatch.');
+
+    foreach (['-1', '90000', 'bad', '01'] as $invalidTimeout) {
         $_ENV['AUTH_SESSION_IDLE_TIMEOUT'] = $invalidTimeout;
         authConfigReject(static fn() => AuthConfig::sessionIdleTimeout(), 'AUTH_SESSION_IDLE_TIMEOUT');
     }
     $_ENV['AUTH_SESSION_IDLE_TIMEOUT'] = '1800';
+    $_ENV['AUTH_SESSION_ABSOLUTE_TIMEOUT'] = '3600';
+    $_ENV['AUTH_PREAUTH_TIMEOUT'] = '300';
 
     $_ENV['SESSION_NAME'] = 'bad name';
     authConfigReject(static fn() => AuthConfig::sessionName(), 'SESSION_NAME');
@@ -76,6 +91,15 @@ try {
     authConfigAssert(AuthConfig::cookieOptions()['secure'] === false, 'Explicit local HTTP cookie mode changed.');
     $_ENV['AUTH_COOKIE_SAMESITE'] = 'None';
     authConfigAssert(AuthConfig::cookieOptions()['secure'] === true, 'SameSite=None did not force Secure.');
+
+    $_ENV['AUTH_SESSION_IDLE_TIMEOUT'] = '0';
+    $_ENV['AUTH_SESSION_ABSOLUTE_TIMEOUT'] = '604800';
+    $_ENV['AUTH_PREAUTH_TIMEOUT'] = '300';
+    session_save_path(sys_get_temp_dir());
+    AuthConfig::startSession();
+    authConfigAssert((int) ini_get('session.gc_maxlifetime') === 604800, 'PHP session.gc_maxlifetime did not use the absolute lifetime.');
+    $_SESSION = [];
+    session_destroy();
 } finally {
     $_ENV = $originalEnvironment;
     $_SERVER = $originalServer;

@@ -19,12 +19,16 @@ $_ENV = array_merge($_ENV, [
     'SESSION_NAME' => 'ERP_STANDALONE_TEST',
     'AUTH_LOCAL_PROFILE_SESSION_NAME' => 'ERP_PROFILE_TEST',
     'AUTH_COOKIE_SECURE' => 'false',
+    'AUTH_SESSION_IDLE_TIMEOUT' => '0',
+    'AUTH_SESSION_ABSOLUTE_TIMEOUT' => '604800',
+    'AUTH_PREAUTH_TIMEOUT' => '300',
 ]);
 $_SERVER['HTTPS'] = 'off';
 session_save_path(sys_get_temp_dir());
 
 try {
     AuthConfig::startSession();
+    standaloneSessionAssert((int) ini_get('session.gc_maxlifetime') === 604800, 'PHP GC lifetime did not match the local absolute session lifetime.');
     $preAuthSessionId = session_id();
     $nonce = AuthSession::createPreAuthNonce();
     standaloneSessionAssert(AuthSession::consumePreAuthNonce($nonce), 'Fresh standalone challenge was not consumed.');
@@ -60,8 +64,8 @@ try {
     session_id($authenticatedSessionId);
     AuthConfig::startSession();
     standaloneSessionAssert(
-        AuthSession::authenticatedApplicationUser(time() + AuthConfig::sessionIdleTimeout() + 1) === null,
-        'Expired standalone session remained authenticated.'
+        AuthSession::authenticatedApplicationUser(time() + 2 * 86400) !== null,
+        'Idle-disabled standalone session expired from inactivity before its absolute timeout.'
     );
 
     AuthConfig::startSession();

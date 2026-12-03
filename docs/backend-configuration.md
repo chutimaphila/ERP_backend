@@ -17,14 +17,15 @@
 | `SESSION_NAME` | ชื่อ session cookie | ไม่บังคับ; SAFEOP_SESSION | SAFEOP_SESSION | ตามระบบที่อนุมัติ |
 | `AUTH_LOCAL_PROFILE_SESSION_NAME` | ชื่อ cookie แยกสำหรับ Local Profile | ไม่บังคับ; SAFEOP_PROFILE_SESSION | SAFEOP_PROFILE_SESSION | Local Profile ปิดใน Production; แยกจาก SESSION_NAME |
 | `AUTH_SESSION_NAME` | ชื่อเดิมแทน SESSION_NAME | ไม่บังคับ; SAFEOP_SESSION | ไม่ใช้ | ใช้ SESSION_NAME แทน ไม่ตั้งทั้งคู่ |
-| `AUTH_SESSION_IDLE_TIMEOUT` | อายุ session เมื่อไม่มีการใช้งาน (วินาที) | ไม่บังคับ; 1800 สูงสุด 86400 | 1800 | ตามนโยบาย session |
-| `AUTH_SESSION_ABSOLUTE_TIMEOUT` | อายุ session สูงสุด (วินาที) | ไม่บังคับ; 3600 สูงสุด 604800 | 3600 | ตามนโยบาย session |
-| `AUTH_PREAUTH_TIMEOUT` | อายุ challenge (วินาที) | ไม่บังคับ; 300 สูงสุด 900 | 300 | ตามนโยบาย |
+| `AUTH_SESSION_IDLE_TIMEOUT` | Session idle timeout in seconds; `0` disables inactivity expiration | Optional; 0-86400 | 0 | 0 |
+| `AUTH_SESSION_ABSOLUTE_TIMEOUT` | Maximum absolute session lifetime in seconds | Optional; 3600-604800 | 604800 | 43200 (IT approval required before deployment) |
+| `AUTH_PREAUTH_TIMEOUT` | Pre-authentication challenge lifetime in seconds | Optional; 300-900 | 300 | 300 |
 | `AUTH_COOKIE_PATH` | Path ของ cookie | ไม่บังคับ; / | / | จำกัดตาม deployment path |
 | `AUTH_COOKIE_DOMAIN` | Domain ของ cookie | ไม่บังคับ; ว่าง = host-only | ว่าง | ตาม topology ที่อนุมัติ |
 | `AUTH_COOKIE_SAMESITE` | SameSite ของ cookie | ไม่บังคับ; Lax | Lax | Lax/Strict เว้นแต่จำเป็นต้องใช้ None |
 | `AUTH_COOKIE_SECURE` | Secure cookie (true/false/auto) | ไม่บังคับ; auto | auto | บังคับ Secure; false ถูกปฏิเสธ |
 | `AUTH_CSRF_HEADER` | ชื่อ CSRF header | ไม่บังคับ; X-CSRF-Token | X-CSRF-Token | ตรงกับ client contract |
+
 | `MICROSOFT_TENANT_ID` | Tenant สำหรับตรวจ ID token | เมื่อใช้ Microsoft auth | กำหนดจาก Local app | IT กำหนดเมื่อใช้งาน |
 | `MICROSOFT_CLIENT_ID` | Audience สำหรับตรวจ ID token | เมื่อใช้ Microsoft auth | Local app client ID | IT กำหนด อาจต่างจาก Local |
 | `MICROSOFT_JWKS_CACHE_DIR` | Directory เก็บ JWKS cache | Local ไม่บังคับ | OS temp หรือ absolute path | Absolute path นอก webroot จำกัดสิทธิ์ |
@@ -42,6 +43,8 @@
 | `DRIVER_FILE_INTEGRATION_ENABLED` | เปิด Employee File API | ไม่บังคับ; false | false จนอนุมัติบัญชีทดสอบ | false จนอนุมัติ auth, eligibility และ upstream access |
 | `DRIVER_FILE_LOCAL_M365_TENANT_ID` | Tenant GUID ที่อนุญาตอ่านไฟล์ | เมื่อทดสอบไฟล์ที่อนุมัติ | GUID ที่ IT อนุมัติ | ไม่ตั้งใน Production |
 | `DRIVER_FILE_LOCAL_M365_OBJECT_ID` | Object GUID ของบัญชีทดสอบ | เมื่อทดสอบไฟล์ที่อนุมัติ | GUID ที่ IT อนุมัติ | ไม่ตั้งใน Production |
+
+The approved local policy is idle timeout disabled, 604800 seconds absolute, and 300 seconds pre-authentication. Proposed Production values are idle timeout disabled, 43200 seconds absolute, and 300 seconds pre-authentication; company IT approval remains required. PHP `session.gc_maxlifetime` follows the longest configured session/pre-authentication lifetime. Session cookies remain browser-session cookies (`lifetime=0`).
 
 ## ข้อกำหนดสำคัญ
 
