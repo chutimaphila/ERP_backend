@@ -45,7 +45,7 @@ php -S 127.0.0.1:8000 -t . router.php
 
 ## การตั้งค่า Production (IT)
 
-ยังไม่กำหนดชนิด Web Server, domain หรือ deployment path ให้ IT ตั้ง mapping ตามตารางแบบเจาะจง รักษา method, query, body และ headers และส่งให้ PHP runtime ที่อนุมัติ ห้าม redirect POST
+ยืนยัน Production public path เป็น `https://kpattgroup.com/new-erp/api/` โดยคง internal route contract `/api/...` ไว้ ชนิด Web Server และวิธีตั้งค่า DirectAdmin ยังต้องให้ IT ตรวจสอบก่อนกำหนด mapping แบบเจาะจง รักษา method, query, body และ headers และส่งให้ PHP runtime ที่อนุมัติ ห้าม redirect POST ดู [Production entrypoint design](phase-3c-production-entrypoint.md) และ Git/release policy ใน [Deployment branch strategy](deployment-branch-strategy.md)
 
 เปิดเฉพาะ API ที่ได้รับอนุมัติ ปิดการเข้าถึง `.env`, `.git`, `config/`, `objects/`, `middleware/`, `tests/`, `docs/`, `vendor/`, Composer metadata, utility scripts และ runtime/cache/logs ผ่าน HTTP ไม่เปิด repository ทั้งหมดเป็น public webroot
 

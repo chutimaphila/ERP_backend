@@ -7,26 +7,9 @@ if (PHP_SAPI !== 'cli-server') {
     exit;
 }
 
-$requestUri = $_SERVER['REQUEST_URI'] ?? '/';
-$path = is_string($requestUri) ? parse_url($requestUri, PHP_URL_PATH) : null;
+$requestUri = is_string($_SERVER['REQUEST_URI'] ?? null) ? $_SERVER['REQUEST_URI'] : '/';
 $routes = require __DIR__ . '/config/api_routes.php';
-
-if (!is_string($path) || !isset($routes[$path])) {
-    http_response_code(404);
-    header('Content-Type: application/json; charset=utf-8');
-    header('Cache-Control: no-store');
-    echo '{"status":"error","message":"Not found."}';
-    exit;
-}
-
-$route = $routes[$path];
-if (!is_file($route['file'])) {
-    http_response_code(404);
-    header('Content-Type: application/json; charset=utf-8');
-    header('Cache-Control: no-store');
-    echo '{"status":"error","message":"Not found."}';
-    exit;
-}
+require_once __DIR__ . '/objects/ApiRouteDispatcher.php';
 
 // Keep endpoint-owned method, CORS, OPTIONS, body, query, header and response behavior.
-require $route['file'];
+ApiRouteDispatcher::dispatch($requestUri, $routes);
