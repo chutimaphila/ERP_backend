@@ -7,6 +7,7 @@ require_once __DIR__ . '/DriverRelatedData.php';
 /** Read-only data access for the Driver Support integration. */
 final class DriverSupportRepository
 {
+    private PDO $connection;
     private ?DriverRelatedData $customerLookup;
 
     private const DRIVER_POSITIONS = [
@@ -60,9 +61,10 @@ final class DriverSupportRepository
     ];
 
     public function __construct(
-        private PDO $connection,
+        PDO $connection,
         ?PDO $customerConnection = null
     ) {
+        $this->connection = $connection;
         $this->customerLookup = $customerConnection === null
             ? null
             : new DriverRelatedData($customerConnection, $connection);
@@ -177,7 +179,7 @@ final class DriverSupportRepository
         return $vehicle;
     }
 
-    private function formatDate(mixed $value, string $field): ?string
+    private function formatDate($value, string $field): ?string
     {
         if ($value === null) {
             return null;

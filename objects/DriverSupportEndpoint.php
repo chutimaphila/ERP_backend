@@ -56,7 +56,7 @@ final class DriverSupportEndpoint
      * Run the endpoint with the real request globals and emit its JSON response.
      * The repository factory is invoked only after auth and input validation.
      */
-    public static function dispatch(string $operation, callable $repositoryFactory): never
+    public static function dispatch(string $operation, callable $repositoryFactory): void
     {
         $result = self::handle(
             $operation,
@@ -155,32 +155,37 @@ final class DriverSupportEndpoint
 
     private static function route(string $operation): ?array
     {
-        return match ($operation) {
-            'driver' => [
+        if ($operation === 'driver') {
+            return [
                 'permission' => DriverSupportServiceAuthorization::DRIVER_READ,
                 'parameter' => 'EMPLOYEE_CODE',
                 'maximumLength' => 6,
                 'method' => 'findEligibleDriverByEmployeeCode',
-            ],
-            'vehicle' => [
+            ];
+        }
+        if ($operation === 'vehicle') {
+            return [
                 'permission' => DriverSupportServiceAuthorization::VEHICLE_READ,
                 'parameter' => 'LICENSE_PLATE',
                 'maximumLength' => 50,
                 'method' => 'findVehicleByLicensePlate',
-            ],
-            'vehicles' => [
+            ];
+        }
+        if ($operation === 'vehicles') {
+            return [
                 'permission' => DriverSupportServiceAuthorization::VEHICLES_READ,
                 'parameter' => 'EMPLOYEE_CODE',
                 'maximumLength' => 6,
                 'method' => 'findEligibleDriverByEmployeeCode',
-            ],
-            default => null,
-        };
+            ];
+        }
+
+        return null;
     }
 
     private static function validatedParameter(
         string $name,
-        mixed $value,
+        $value,
         int $maximumLength,
         bool $rejectOuterWhitespace
     ): ?string {
@@ -221,7 +226,7 @@ final class DriverSupportEndpoint
                     return true;
                 }
                 $matches++;
-            } elseif (str_starts_with($name, $parameter . '[')) {
+            } elseif (strncmp($name, $parameter . '[', strlen($parameter) + 1) === 0) {
                 return true;
             } elseif (trim($name, '_') === $parameter) {
                 // PHP normalizes dots and spaces in names; reject whitespace aliases too.
@@ -252,7 +257,7 @@ final class DriverSupportEndpoint
             }
 
             $vehicles = $repository->findVehiclesByDriverCode($value);
-            if (!is_array($vehicles) || !array_is_list($vehicles)) {
+            if (!is_array($vehicles) || !self::isList($vehicles)) {
                 throw new UnexpectedValueException('Driver Support repository result is invalid.');
             }
 
@@ -303,6 +308,11 @@ final class DriverSupportEndpoint
         }
 
         return $projected;
+    }
+
+    private static function isList(array $value): bool
+    {
+        return $value === [] || array_keys($value) === range(0, count($value) - 1);
     }
 
     private static function success(array $data): array

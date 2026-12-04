@@ -1,0 +1,16 @@
+{
+  "name": "safety-officer/driver-support-runtime",
+  "description": "Isolated PHP 7.4 runtime dependencies for Driver Support endpoints",
+  "type": "project",
+  "require": {
+    "php": "^7.4",
+    "ext-mbstring": "*",
+    "ext-pdo": "*",
+    "ext-pdo_mysql": "*",
+    "vlucas/phpdotenv": "^5.8"
+  },
+  "config": {
+    "sort-packages": true,
+    "platform-check": true
+  }
+}

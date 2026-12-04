@@ -5,6 +5,10 @@ declare(strict_types=1);
 /** Resolves public request paths through the fixed API route allowlist. */
 final class ApiRouteDispatcher
 {
+    private static function startsWith(string $value, string $prefix): bool
+    {
+        return $prefix === '' || strncmp($value, $prefix, strlen($prefix)) === 0;
+    }
     /**
      * @param array<string, array{file: string, method: string}> $routes
      * @return array{path: string, route: array{file: string, method: string}}|null
@@ -21,15 +25,15 @@ final class ApiRouteDispatcher
         }
 
         $prefix = rtrim($deploymentPrefix, '/');
-        if ($prefix !== '' && !str_starts_with($prefix, '/')) {
+        if ($prefix !== '' && !self::startsWith($prefix, '/')) {
             return null;
         }
 
-        if ($prefix !== '' && ($path === $prefix . '/api' || str_starts_with($path, $prefix . '/api/'))) {
+        if ($prefix !== '' && ($path === $prefix . '/api' || self::startsWith($path, $prefix . '/api/'))) {
             $path = substr($path, strlen($prefix));
         }
 
-        if ($canonicalApiOnly && !str_starts_with($path, '/api/')) {
+        if ($canonicalApiOnly && !self::startsWith($path, '/api/')) {
             return null;
         }
 
@@ -52,7 +56,7 @@ final class ApiRouteDispatcher
         array $routes,
         string $deploymentPrefix = '',
         bool $canonicalApiOnly = false
-    ): never {
+    ): void {
         $resolved = self::resolve($requestUri, $routes, $deploymentPrefix, $canonicalApiOnly);
         if ($resolved === null) {
             self::notFound();
@@ -63,7 +67,7 @@ final class ApiRouteDispatcher
         if (
             $backendRoot === false ||
             $endpointFile === false ||
-            !str_starts_with($endpointFile, $backendRoot . DIRECTORY_SEPARATOR) ||
+            !self::startsWith($endpointFile, $backendRoot . DIRECTORY_SEPARATOR) ||
             !is_file($endpointFile)
         ) {
             self::notFound();
@@ -84,7 +88,7 @@ final class ApiRouteDispatcher
         exit;
     }
 
-    private static function notFound(): never
+    private static function notFound(): void
     {
         http_response_code(404);
         header('Content-Type: application/json; charset=utf-8');

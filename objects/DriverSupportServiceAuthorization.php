@@ -39,8 +39,13 @@ final class DriverSupportServiceAuthorization
 
 final class DriverSupportAuthorizationResult
 {
-    private function __construct(private int $statusCode, private string $message)
+    private int $statusCode;
+    private string $message;
+
+    private function __construct(int $statusCode, string $message)
     {
+        $this->statusCode = $statusCode;
+        $this->message = $message;
     }
 
     public static function authorized(): self
