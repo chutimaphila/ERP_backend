@@ -39,11 +39,11 @@ final class AccountProfileLookup
             throw new InvalidArgumentException('Verified identity does not contain a usable object identifier.');
         }
 
-        return $this->findForStandaloneSessionIdentity($tenantId, $objectId);
+        return $this->findForStandaloneSessionIdentity($tenantId, $objectId, $identity->email());
     }
 
     /** Resolve a profile refresh using identity identifiers from a validated server session. */
-    public function findForStandaloneSessionIdentity(string $tenantId, string $objectId): ErpUserPrincipal
+    public function findForStandaloneSessionIdentity(string $tenantId, string $objectId, ?string $verifiedEmail = null): ErpUserPrincipal
     {
         $tenantId = strtolower(trim($tenantId));
         $objectId = strtolower(trim($objectId));
@@ -87,7 +87,8 @@ final class AccountProfileLookup
             $tenantId,
             $objectId,
             $row['fullname'] ?? null,
-            $row['posit'] ?? null
+            $row['posit'] ?? null,
+            $verifiedEmail
         );
     }
 

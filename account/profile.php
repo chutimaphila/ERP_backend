@@ -65,6 +65,7 @@ try {
     }
     $profile = (new AccountProfileLookup(Database::connect('kpattgroup_user')))
         ->findForTrustedIdentity($identity['email'], $identity['oid']);
+    $profile['csrfToken'] = LocalMicrosoftProfileSession::csrfToken();
     $rolePolicy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/authorization.php');
     $profile['permissions'] = $rolePolicy->permissionsForRole($profile['role']);
     sendResponse(200, 'success', 'Account profile retrieved successfully.', $profile);

@@ -39,7 +39,8 @@ try {
         '11111111-2222-4333-8444-555555555555',
         'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
         'Synthetic ERP User',
-        'Staff'
+        'Staff',
+        'verified@example.test'
     );
     $csrfToken = AuthSession::createStandaloneAuthenticatedSession($principal);
     $authenticatedSessionId = session_id();
@@ -57,6 +58,7 @@ try {
     standaloneSessionAssert(session_status() === PHP_SESSION_ACTIVE, 'Legacy ERP-token guard destroyed the standalone session.');
     standaloneSessionAssert(AuthSession::erpAccessToken() === null, 'Standalone session exposed an ERP access token.');
     standaloneSessionAssert(AuthSession::csrfToken() === $csrfToken, 'Standalone CSRF token was not retained.');
+    standaloneSessionAssert(AuthSession::standaloneIdentity()['email'] === 'verified@example.test', 'Verified email was not retained in the Production server-side identity.');
     standaloneSessionAssert(AuthSession::verifyCsrfToken($csrfToken), 'Standalone CSRF token did not validate.');
     standaloneSessionAssert(!AuthSession::verifyCsrfToken('wrong-synthetic-csrf-token'), 'Invalid standalone CSRF token was accepted.');
 
@@ -101,7 +103,7 @@ try {
     AuthSession::createStandaloneAuthenticatedSession($principal);
     $updatedPrincipal = new ErpUserPrincipal(
         '42', 'Managing Director', '11111111-2222-4333-8444-555555555555',
-        'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', 'Updated Synthetic User', 'Director'
+        'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', 'Updated Synthetic User', 'Director', 'verified@example.test'
     );
     standaloneSessionAssert(AuthSession::refreshStandalonePrincipal($updatedPrincipal), 'Current mapped profile could not refresh the session.');
     standaloneSessionAssert(

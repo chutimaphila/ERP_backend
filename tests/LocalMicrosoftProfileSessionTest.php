@@ -58,6 +58,10 @@ try {
 
     $identity = localProfileIdentity('user@example.test', 'synthetic-oid', $preAuthNonce);
     LocalMicrosoftProfileSession::establish($identity);
+    $profileCsrf = LocalMicrosoftProfileSession::csrfToken();
+    localProfileSessionAssert(is_string($profileCsrf) && preg_match('/\A[a-f0-9]{64}\z/', $profileCsrf) === 1, 'Local profile CSRF token was not generated.');
+    localProfileSessionAssert(LocalMicrosoftProfileSession::verifyCsrfToken($profileCsrf), 'Local profile CSRF token did not validate.');
+    localProfileSessionAssert(!LocalMicrosoftProfileSession::verifyCsrfToken('invalid-token'), 'Invalid Local profile CSRF token was accepted.');
     $profileSessionId = session_id();
     localProfileSessionAssert($profileSessionId !== $erpSessionId, 'Profile session reused the ERP session identifier.');
     localProfileSessionAssert(LocalMicrosoftProfileSession::identity() === [

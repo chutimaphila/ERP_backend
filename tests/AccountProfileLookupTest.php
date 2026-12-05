@@ -89,6 +89,7 @@ $principal = (new AccountProfileLookup($productionDb))->findForVerifiedProductio
 );
 accountProfileAssert($principal->userId() === '42' && $principal->role() === 'Operation', 'A valid non-driver ERP user did not resolve.');
 accountProfileAssert($principal->objectId() === 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', 'Verified object ID was not retained in the principal.');
+accountProfileAssert($principal->verifiedEmail() === 'first@example.test', 'Verified Microsoft email was not retained in the Production principal.');
 accountProfileAssert(
     $productionDb->query === 'SELECT ID, fullname, role, posit FROM users WHERE LOWER(TRIM(m365_oid)) = :oid LIMIT 2',
     'Production lookup must use an explicit m365_oid-only query.'

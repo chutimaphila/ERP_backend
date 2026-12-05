@@ -162,7 +162,7 @@ final class AuthSession
             throw new RuntimeException('Unable to renew authenticated session.');
         }
 
-        $csrfToken = bin2hex(random_bytes(self::CSRF_BYTES));
+        $csrfToken = self::generateCsrfToken();
         $user = [
             'id' => trim($erpUserId),
             'role' => trim($erpRole)
@@ -216,7 +216,7 @@ final class AuthSession
             throw new RuntimeException('Unable to renew authenticated session.');
         }
 
-        $csrfToken = bin2hex(random_bytes(self::CSRF_BYTES));
+        $csrfToken = self::generateCsrfToken();
         $_SESSION = [
             self::AUTH_KEY => [
                 'auth_type' => 'standalone',
@@ -228,6 +228,7 @@ final class AuthSession
                     'provider' => 'microsoft',
                     'tenant_id' => $principal->tenantId(),
                     'object_id' => $principal->objectId(),
+                    ...($principal->verifiedEmail() !== null ? ['email' => $principal->verifiedEmail()] : []),
                 ],
                 'user' => $principal->sessionUser(),
                 'csrf_token' => $csrfToken,
@@ -289,7 +290,12 @@ final class AuthSession
             return null;
         }
         $identity = $_SESSION[self::AUTH_KEY]['identity'];
-        return ['tenant_id' => $identity['tenant_id'], 'object_id' => $identity['object_id']];
+        $result = ['tenant_id' => $identity['tenant_id'], 'object_id' => $identity['object_id']];
+        $email = $identity['email'] ?? null;
+        if (is_string($email) && filter_var($email, FILTER_VALIDATE_EMAIL) !== false) {
+            $result['email'] = strtolower(trim($email));
+        }
+        return $result;
     }
 
     /** Refresh profile fields from the ERP mapping while preserving the session identity. */
@@ -414,6 +420,12 @@ final class AuthSession
         }
 
         return $_SESSION[self::AUTH_KEY]['csrf_token'];
+    }
+
+    /** Generate the existing 256-bit CSRF token format for isolated authenticated sessions. */
+    public static function generateCsrfToken(): string
+    {
+        return bin2hex(random_bytes(self::CSRF_BYTES));
     }
 
     public static function verifyCsrfToken(?string $submittedToken, ?int $now = null): bool

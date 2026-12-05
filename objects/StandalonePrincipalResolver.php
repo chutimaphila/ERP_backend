@@ -58,8 +58,8 @@ final class StandalonePrincipalResolver
             static fn(): ?array => session_name() === AuthConfig::sessionName()
                 ? AuthSession::standaloneIdentity()
                 : null,
-            static fn(string $tenant, string $object): ErpUserPrincipal =>
-                $lookup->findForStandaloneSessionIdentity($tenant, $object),
+            static fn(string $tenant, string $object, ?string $email): ErpUserPrincipal =>
+                $lookup->findForStandaloneSessionIdentity($tenant, $object, $email),
             $eligibilityPolicy,
             static fn(ErpUserPrincipal $principal): bool => AuthSession::refreshStandalonePrincipal($principal),
             static function (): void {
@@ -86,7 +86,7 @@ final class StandalonePrincipalResolver
         }
 
         try {
-            $principal = ($this->lookupPrincipal)(strtolower($tenant), strtolower($object));
+            $principal = ($this->lookupPrincipal)(strtolower($tenant), strtolower($object), is_string($identity['email'] ?? null) ? $identity['email'] : null);
         } catch (AccountProfileNotFoundException | AccountProfileAmbiguousException | AccountProfileIdentityMismatchException | AccountProfileDataInvalidException | InvalidArgumentException) {
             $this->rejectIdentity();
         }

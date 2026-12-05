@@ -7,6 +7,7 @@ URL หลักขึ้นต้นด้วย `/api/` และไม่ม�
 | URL หลัก | Method | ไฟล์ PHP | URL เดิม |
 |---|---|---|---|
 | `/api/account/profile` | GET | `account/profile.php` | `/account/profile.php` |
+| `/api/user/signature` | GET, PUT, DELETE | `user/signature.php` | — |
 | `/api/account/logout` | POST | `account/logout.php` | `/account/logout.php` |
 | `/api/auth/challenge` | POST | `auth/challenge.php` | `/auth/challenge.php` |
 | `/api/auth/microsoft-profile-exchange` | POST | `auth/microsoft-profile-exchange.php` | `/auth/microsoft-profile-exchange.php` |

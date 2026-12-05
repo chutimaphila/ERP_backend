@@ -10,6 +10,7 @@ declare(strict_types=1);
  */
 return [
     '/api/account/profile' => ['file' => __DIR__ . '/../account/profile.php', 'method' => 'GET'],
+    '/api/user/signature' => ['file' => __DIR__ . '/../user/signature.php', 'method' => 'ANY'],
     '/api/account/logout' => ['file' => __DIR__ . '/../account/logout.php', 'method' => 'POST'],
     '/api/auth/challenge' => ['file' => __DIR__ . '/../auth/challenge.php', 'method' => 'POST'],
     '/api/auth/microsoft-profile-exchange' => ['file' => __DIR__ . '/../auth/microsoft-profile-exchange.php', 'method' => 'POST'],

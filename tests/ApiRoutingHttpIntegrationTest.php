@@ -91,6 +91,11 @@ try {
         [$status, $body] = apiRoutingRequest($base . $path);
         apiRoutingAssert($status === 503 && str_contains($body, 'FILE_INTEGRATION_UNAVAILABLE'), 'Canonical/legacy file route did not reach its existing handler: ' . $path . ' (HTTP ' . $status . ', ' . $body . ').');
     }
+    [$signatureStatus, $signatureBody, $signatureHeaders] = apiRoutingRequest($base . '/api/user/signature');
+    apiRoutingAssert($signatureStatus === 401 && str_contains($signatureBody, 'AUTHENTICATION_REQUIRED'), 'Signature route bypassed its verified Local profile session requirement.');
+    apiRoutingAssert(in_array('Cache-Control: no-store, no-cache, must-revalidate', $signatureHeaders, true), 'Signature route omitted no-store response policy.');
+    [$signatureWrongMethod] = apiRoutingRequest($base . '/api/user/signature', 'POST');
+    apiRoutingAssert($signatureWrongMethod === 405, 'Signature route accepted an unsupported method.');
     [$duplicateStatus] = apiRoutingRequest($base . '/api/driver/health-check-document?code=first&code=second');
     apiRoutingAssert($duplicateStatus === 400, 'Query parameters were not preserved by router dispatch.');
 

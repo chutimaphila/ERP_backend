@@ -45,6 +45,7 @@ final class LocalMicrosoftProfileSession
             'email' => strtolower(trim($email)),
             'oid' => $oid,
             'tenant' => $tenant,
+            'csrf_token' => AuthSession::generateCsrfToken(),
             'authenticated_at' => $now,
             'last_activity_at' => $now,
             'absolute_expires_at' => $now + AuthConfig::sessionAbsoluteTimeout(),
@@ -142,5 +143,20 @@ final class LocalMicrosoftProfileSession
             $absoluteExpiresAt
         );
         return ['email' => $email, 'oid' => $oid, 'tenant' => $tenant];
+    }
+
+    public static function csrfToken(): ?string
+    {
+        $identity = self::identity();
+        $token = $_SESSION[self::KEY]['csrf_token'] ?? null;
+        return $identity !== null && is_string($token) && preg_match('/\A[a-f0-9]{64}\z/', $token) === 1
+            ? $token
+            : null;
+    }
+
+    public static function verifyCsrfToken(?string $submittedToken): bool
+    {
+        $storedToken = self::csrfToken();
+        return $storedToken !== null && is_string($submittedToken) && $submittedToken !== '' && hash_equals($storedToken, $submittedToken);
     }
 }

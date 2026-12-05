@@ -11,7 +11,8 @@ final class ErpUserPrincipal
         private string $tenantId,
         private string $objectId,
         private ?string $displayName = null,
-        private ?string $posit = null
+        private ?string $posit = null,
+        private ?string $verifiedEmail = null
     ) {
         if (
             trim($userId) === '' ||
@@ -19,7 +20,8 @@ final class ErpUserPrincipal
             !self::isGuid($tenantId) ||
             !self::isGuid($objectId) ||
             ($displayName !== null && !is_string($displayName)) ||
-            ($posit !== null && !is_string($posit))
+            ($posit !== null && !is_string($posit)) ||
+            ($verifiedEmail !== null && filter_var(trim($verifiedEmail), FILTER_VALIDATE_EMAIL) === false)
         ) {
             throw new InvalidArgumentException('ERP user principal is invalid.');
         }
@@ -31,6 +33,7 @@ final class ErpUserPrincipal
     public function objectId(): string { return strtolower(trim($this->objectId)); }
     public function displayName(): ?string { return $this->displayName; }
     public function posit(): ?string { return $this->posit; }
+    public function verifiedEmail(): ?string { return $this->verifiedEmail === null ? null : strtolower(trim($this->verifiedEmail)); }
 
     public function sessionUser(): array
     {
