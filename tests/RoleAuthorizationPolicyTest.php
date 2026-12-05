@@ -320,20 +320,26 @@ rolePolicyAssert(!$syntheticSafetyPolicy->allows(123, Permission::DRIVER_SEARCH)
 $repositoryEntriesBeforeConfig = scandir(dirname(__DIR__));
 $productionPolicy = require __DIR__ . '/../config/authorization.php';
 rolePolicyAssert($productionPolicy === [
-    'AdminIT' => [Permission::DRIVER_READ],
-    'Safety' => [Permission::DRIVER_READ],
+    'Account' => [Permission::DRIVER_READ],
+    'Operation' => [Permission::DRIVER_READ],
+    'Marketing' => [Permission::DRIVER_READ],
+    'Maintenance' => [Permission::DRIVER_READ],
     'Admin' => [Permission::DRIVER_READ],
-], 'Production Driver Information policy does not match the confirmed exact roles.');
+    'AdminHR' => [Permission::DRIVER_READ],
+    'Managing Director' => [Permission::DRIVER_READ],
+    'Safety' => [Permission::DRIVER_READ],
+    'AdminIT' => [Permission::DRIVER_READ],
+], 'Production Driver Information policy does not match the confirmed system roles.');
 $productionPolicyObject = RoleAuthorizationPolicy::fromArray($productionPolicy);
-foreach (['AdminIT', 'Safety', 'Admin'] as $role) {
-    rolePolicyAssert($productionPolicyObject->allows($role, Permission::DRIVER_READ), 'Confirmed role did not receive driver.read.');
+foreach (['Account', 'Operation', 'Marketing', 'Maintenance', 'Admin', 'AdminHR', 'Managing Director', 'Safety', 'AdminIT'] as $role) {
+    rolePolicyAssert($productionPolicyObject->allows($role, Permission::DRIVER_READ), 'Confirmed system role did not receive driver.read.');
     rolePolicyAssert($productionPolicyObject->permissionsForRole($role) === [Permission::DRIVER_READ], 'Unexpected effective permission was exposed.');
 }
-foreach (['AdminHR', 'Operation', 'Account', 'Marketing', 'Maintenance', 'Managing Director', 'Safety ', 'safety', 'Unknown Role', ''] as $role) {
+foreach (['Safety ', 'safety', 'Unknown Role', ''] as $role) {
     rolePolicyAssert(!$productionPolicyObject->allows($role, Permission::DRIVER_READ), 'Noncanonical or unapproved role obtained driver.read.');
     rolePolicyAssert($productionPolicyObject->permissionsForRole($role) === [], 'Unauthorized role received effective permissions.');
 }
-foreach (['AdminIT', 'Safety'] as $role) {
+foreach (['Account', 'Operation', 'Marketing', 'Maintenance', 'Admin', 'AdminHR', 'Managing Director', 'Safety', 'AdminIT'] as $role) {
     foreach ([Permission::SAFEOP_LOGIN, Permission::DRIVER_SEARCH, Permission::DRIVER_EXPORT] as $permission) {
         rolePolicyAssert(!$productionPolicyObject->allows($role, $permission), 'driver.read implicitly granted an unrelated permission.');
     }

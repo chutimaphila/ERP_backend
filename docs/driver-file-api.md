@@ -82,7 +82,7 @@ Error ใช้ `Cache-Control: private, no-store` ไม่ส่ง body, head
 
 `DRIVER_FILE_INTEGRATION_ENABLED` มีค่าเริ่มต้น false สำหรับทั้ง Local และ Production เมื่อตั้ง true ใน Production จะผ่าน feature gate แล้วต้องผ่าน standalone ERP session, การ refresh identity/eligibility/role และ `driver.read` ก่อนอ่าน reference หรือเรียก upstream; config authentication ไม่พร้อมตอบ 503, ไม่มี/หมดอายุ session ตอบ 401, และ role ไม่ได้รับอนุญาตตอบ 403
 
-สิทธิ์ `driver.read` ตรงกับ role `Admin`, `AdminIT` และ `Safety` เท่านั้น โดยใช้ exact role name; role อื่นถูกปฏิเสธ การ login เองยังไม่จำกัด role
+The `driver.read` permission is granted to the nine exact roles in `kpattgroup_user.user_role`: `Account`, `Operation`, `Marketing`, `Maintenance`, `Admin`, `AdminHR`, `Managing Director`, `Safety` and `AdminIT`. Other and unknown roles remain denied. Authentication is still required.
 
 Production eligibility ตั้งค่าเริ่มต้นเป็น `deny_all`; IT อาจกำหนด `mapped_user` ได้หลังอนุมัติว่า unique verified ERP identity mapping เพียงพอต่อ eligibility โดยต้องรับทราบว่า schema ไม่มี account-status field การเปิด `DRIVER_FILE_INTEGRATION_ENABLED` เพียงค่าเดียวไม่เปิดการเข้าถึงโดยสมบูรณ์: ต้องเปิด standalone authentication ตาม approval และผ่าน session, eligibility, mapping, `driver.read` และ file feature gate ก่อน ตัว `ErpFileClient` คง transport/endpoint/TLS behavior เดิมและไม่เพิ่ม upstream credential; ต้องยืนยันกับ IT ว่า ERP file endpoints มี authentication/authorization ที่เหมาะกับ deployment model ก่อนเปิด Production file access
 

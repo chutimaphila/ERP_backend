@@ -2,7 +2,7 @@
 
 ## Authorization
 
-Driver Search, Detail, Export and employee document routes retain the existing authorization behavior. Production file routes use `driver.read`, granted to exact roles `Admin`, `AdminIT` and `Safety`; local file routes use the existing Microsoft profile session and identity allowlist. All file routes share `DRIVER_FILE_INTEGRATION_ENABLED`.
+Driver Search, Detail, Export and employee document routes require server-side authorization. The nine exact roles listed in `kpattgroup_user.user_role` (`Account`, `Operation`, `Marketing`, `Maintenance`, `Admin`, `AdminHR`, `Managing Director`, `Safety`, `AdminIT`) receive `driver.read`. Local file routes retain the Microsoft profile session and identity allowlist. All file routes share `DRIVER_FILE_INTEGRATION_ENABLED`.
 
 ## Driver Search
 

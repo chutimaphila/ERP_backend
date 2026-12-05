@@ -67,9 +67,10 @@ principalResolverAssert($events === ['session', 'identity', 'lookup', 'refresh']
 
 $policy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/authorization.php');
 principalResolverAssert($policy->allows($safety->role(), Permission::DRIVER_READ), 'Safety did not pass the protected permission check.');
-principalResolverAssert($policy->allows('AdminIT', Permission::DRIVER_READ), 'AdminIT did not pass the protected permission check.');
-principalResolverAssert($policy->allows('Admin', Permission::DRIVER_READ), 'Admin did not pass the protected permission check.');
-foreach (['AdminHR', 'Operation', 'Account', 'Marketing', 'Maintenance', 'Managing Director', 'unknown', 'safety'] as $role) {
+foreach (['Account', 'Operation', 'Marketing', 'Maintenance', 'Admin', 'AdminHR', 'Managing Director', 'Safety', 'AdminIT'] as $role) {
+    principalResolverAssert($policy->allows($role, Permission::DRIVER_READ), 'System role was denied driver.read: ' . $role);
+}
+foreach (['unknown', 'safety'] as $role) {
     principalResolverAssert(!$policy->allows($role, Permission::DRIVER_READ), 'Non-authorized role obtained access: ' . $role);
 }
 
@@ -133,19 +134,19 @@ try {
 
 $events = [];
 $invalidated = false;
-$changedSafetyToOperation = resolverFixture(
-    lookup: static fn() => resolverPrincipal('Operation'),
+$changedSafetyToUnknown = resolverFixture(
+    lookup: static fn() => resolverPrincipal('Unlisted Role'),
     events: $events,
     invalidated: $invalidated
 )->resolve();
-principalResolverAssert($changedSafetyToOperation->role() === 'Operation', 'Current ERP role change was not refreshed.');
-principalResolverAssert(!$policy->allows($changedSafetyToOperation->role(), Permission::DRIVER_READ), 'A stale Safety role continued to authorize after ERP role change.');
+principalResolverAssert($changedSafetyToUnknown->role() === 'Unlisted Role', 'Current ERP role change was not refreshed.');
+principalResolverAssert(!$policy->allows($changedSafetyToUnknown->role(), Permission::DRIVER_READ), 'A stale Safety role continued to authorize after ERP role changed to an unlisted role.');
 
-$changedAdminItToOperation = resolverFixture(
-    lookup: static fn() => resolverPrincipal('Operation'),
+$changedAdminItToUnknown = resolverFixture(
+    lookup: static fn() => resolverPrincipal('Unlisted Role'),
     refresh: static fn() => true
 )->resolve();
-principalResolverAssert(!$policy->allows($changedAdminItToOperation->role(), Permission::DRIVER_READ), 'An authorized AdminIT session continued to authorize after its role changed to Operation.');
+principalResolverAssert(!$policy->allows($changedAdminItToUnknown->role(), Permission::DRIVER_READ), 'An authorized AdminIT session continued to authorize after its role changed to an unlisted role.');
 
 $invalidUserMapping = resolverFixture(
     lookup: static fn() => resolverPrincipal('Safety', '99'),

@@ -37,13 +37,13 @@ localProfilePermissionsAssert(
 );
 
 $policy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/authorization.php');
-foreach (['AdminIT', 'Safety', 'Admin'] as $role) {
+foreach (['Account', 'Operation', 'Marketing', 'Maintenance', 'Admin', 'AdminHR', 'Managing Director', 'Safety', 'AdminIT'] as $role) {
     localProfilePermissionsAssert(
         $policy->permissionsForRole($role) === [Permission::DRIVER_READ],
         'Confirmed role did not receive the Backend-calculated driver.read permission.'
     );
 }
-foreach (['AdminHR', 'Operation', 'Account', 'Unknown Role'] as $role) {
+foreach (['Unknown Role'] as $role) {
     localProfilePermissionsAssert(
         $policy->permissionsForRole($role) === [],
         'Unauthorized role received a permission in the Local profile contract.'
