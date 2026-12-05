@@ -16,33 +16,23 @@ driverFileRequestAssert(DriverFileRequest::code(['code' => 'A-B_1'], 'code=A-B_1
 driverFileRequestAssert(DriverFileRequest::code(['code' => 'A-B_1'], 'code=A%2DB_1') === 'A-B_1', 'Encoded CODE value was rejected.');
 driverFileRequestAssert(DriverFileRequest::code(['profile' => '000123'], 'profile=000123', ['profile']) === '000123', 'Profile parameter or leading zeros changed.');
 driverFileRequestAssert(DriverFileRequest::code(['healthcheck_file' => 'A-B_1'], 'healthcheck_file=A-B_1', ['healthcheck_file']) === 'A-B_1', 'Health-check parameter was rejected.');
+driverFileRequestAssert(
+    DriverFileRequest::databaseReference(
+        ['idcard' => 'ID-card ref/+ ไทย'],
+        'idcard=ID-card%20ref%2F%2B%20%E0%B9%84%E0%B8%97%E0%B8%A2',
+        'idcard'
+    ) === 'ID-card ref/+ ไทย',
+    'Database document reference was changed during request parsing.'
+);
 
 $documentRequest = DriverFileRequest::employeeDocument(
     ['employeeCode' => '  001234  ', 'type' => 'criminalrecord'],
     'employeeCode=++001234++&type=criminalrecord'
 );
 driverFileRequestAssert($documentRequest === ['employeeCode' => '001234', 'type' => 'criminalrecord'], 'Document request fields were not normalized.');
-$licenseRequest = DriverFileRequest::employeeDocument(['drivinglicense' => '000123'], 'drivinglicense=000123', 'drivinglicense', 'drivinglicense');
-driverFileRequestAssert($licenseRequest === ['employeeCode' => '000123', 'type' => 'drivinglicense'], 'Driving-license route did not preserve EMPLOYEE_CODE as a string.');
-$criminalRequest = DriverFileRequest::employeeDocument(['criminalrecord_file' => 'KPN006'], 'criminalrecord_file=KPN006', 'criminalrecord_file', 'criminalrecord');
-driverFileRequestAssert($criminalRequest === ['employeeCode' => 'KPN006', 'type' => 'criminalrecord'], 'Criminal-record route did not resolve its fixed document type.');
-try {
-    DriverFileRequest::employeeDocument(['criminalrecord_file' => 'KPN006'], 'criminalrecord_file=KPN006', 'criminalrecord_file', 'drivinglicense');
-    throw new RuntimeException('Fixed document parameter was allowed to select another document type.');
-} catch (InvalidArgumentException) {
-}
-foreach ([
-    [['drivinglicense' => '000123', 'extra' => 'x'], 'drivinglicense=000123&extra=x', 'drivinglicense', 'drivinglicense'],
-    [['drivinglicense' => '000123'], 'drivinglicense=000123&drivinglicense=000124', 'drivinglicense', 'drivinglicense'],
-    [['drivinglicense' => '1234567'], 'drivinglicense=1234567', 'drivinglicense', 'drivinglicense'],
-    [['criminalrecord_file' => ['KPN006']], 'criminalrecord_file%5B%5D=KPN006', 'criminalrecord_file', 'criminalrecord'],
-] as [$query, $raw, $parameter, $type]) {
-    try {
-        DriverFileRequest::employeeDocument($query, $raw, $parameter, $type);
-        throw new RuntimeException('Invalid fixed document route request was accepted.');
-    } catch (InvalidArgumentException) {
-    }
-}
+driverFileRequestAssert(DriverFileRequest::employeeDocument(['employeeCode' => '000123', 'type' => 'drivinglicense'], 'employeeCode=000123&type=drivinglicense') === ['employeeCode' => '000123', 'type' => 'drivinglicense'], 'Driving-license document lookup did not preserve the employee code string.');
+driverFileRequestAssert(DriverFileRequest::employeeDocument(['employeeCode' => 'KPN006', 'type' => 'criminalrecord'], 'employeeCode=KPN006&type=criminalrecord') === ['employeeCode' => 'KPN006', 'type' => 'criminalrecord'], 'Criminal-record document lookup did not accept its generic route contract.');
+driverFileRequestAssert(DriverFileRequest::employeeDocument(['employeeCode' => '000123', 'type' => 'idcard'], 'employeeCode=000123&type=idcard') === ['employeeCode' => '000123', 'type' => 'idcard'], 'ID-card document lookup did not preserve the employee code string.');
 foreach ([
     [[], ''],
     [['employeeCode' => '001234', 'type' => 'criminalrecord'], 'employeeCode=001234&employeeCode=002345&type=criminalrecord'],
@@ -56,6 +46,21 @@ foreach ([
     try {
         DriverFileRequest::employeeDocument($query, $raw);
         throw new RuntimeException('Invalid employee document request was accepted.');
+    } catch (InvalidArgumentException) {
+    }
+}
+
+foreach ([
+    [['profile' => 'ref', 'extra' => 'x'], 'profile=ref&extra=x', 'profile'],
+    [['profile' => 'ref'], 'profile=ref&profile=ref2', 'profile'],
+    [['idcard' => ['ref']], 'idcard%5B%5D=ref', 'idcard'],
+    [['idcard' => str_repeat('x', 101)], 'idcard=' . str_repeat('x', 101), 'idcard'],
+    [['idcard' => "bad\nref"], 'idcard=bad%0Aref', 'idcard'],
+    [['idcard' => "\xFF"], 'idcard=%FF', 'idcard'],
+] as [$query, $raw, $parameter]) {
+    try {
+        DriverFileRequest::databaseReference($query, $raw, $parameter);
+        throw new RuntimeException('Invalid document reference request was accepted.');
     } catch (InvalidArgumentException) {
     }
 }

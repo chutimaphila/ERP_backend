@@ -29,6 +29,7 @@ driverApiAuthorizationAssert(is_array($documentRoute) && realpath($documentRoute
 $fixedDocumentRoutes = [
     '/api/download/employee_drivinglicense' => ['driver/driving-license-document.php', "DriverFileEndpoint::dispatch('drivinglicense')"],
     '/api/download/employee_criminalrecord' => ['driver/criminal-record-document.php', "DriverFileEndpoint::dispatch('criminalrecord')"],
+    '/api/download/employee_idcard' => ['driver/id-card-document.php', "DriverFileEndpoint::dispatch('idcard')"],
 ];
 foreach ($fixedDocumentRoutes as $path => [$file, $dispatch]) {
     $route = $routes[$path] ?? null;

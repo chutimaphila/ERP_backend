@@ -5,23 +5,34 @@ declare(strict_types=1);
 /** Strict request parser for the fixed employee file endpoints. */
 final class DriverFileRequest
 {
-    /** @return array{employeeCode:string,type:string} */
-    public static function employeeDocument(
-        array $query,
-        string $rawQuery,
-        ?string $parameterName = null,
-        ?string $fixedType = null
-    ): array
+    /** Parse a fixed route parameter containing a document reference previously returned from Driver Search/Detail. */
+    public static function databaseReference(array $query, string $rawQuery, string $parameterName): string
     {
-        $fixedRoutes = [
-            'criminalrecord_file' => 'criminalrecord',
-            'drivinglicense' => 'drivinglicense',
-        ];
-        if (($parameterName === null && $fixedType !== null) ||
-            ($parameterName !== null && ($fixedRoutes[$parameterName] ?? null) !== $fixedType)) {
-            throw new InvalidArgumentException('Invalid employee document route.');
+        $parts = explode('&', $rawQuery);
+        if (count($parts) !== 1 || !str_contains($parts[0], '=')) {
+            throw new InvalidArgumentException('Invalid request parameters.');
         }
-        $expected = $parameterName === null ? ['employeeCode', 'type'] : [$parameterName];
+
+        [$rawName] = explode('=', $parts[0], 2);
+        if ($rawName !== $parameterName ||
+            array_keys($query) !== [$parameterName] ||
+            !is_string($query[$parameterName])) {
+            throw new InvalidArgumentException('Invalid request parameters.');
+        }
+
+        $reference = $query[$parameterName];
+        if ($reference === '' || trim($reference) === '' || preg_match('//u', $reference) !== 1 ||
+            preg_match('/[\x00-\x1F\x7F]/', $reference) === 1 || mb_strlen($reference, 'UTF-8') > 100) {
+            throw new InvalidArgumentException('Invalid document reference.');
+        }
+
+        return $reference;
+    }
+
+    /** @return array{employeeCode:string,type:string} */
+    public static function employeeDocument(array $query, string $rawQuery): array
+    {
+        $expected = ['employeeCode', 'type'];
         $seen = [];
         foreach (explode('&', $rawQuery) as $part) {
             if ($part === '' || !str_contains($part, '=')) {
@@ -39,17 +50,16 @@ final class DriverFileRequest
             throw new InvalidArgumentException('Invalid request parameters.');
         }
 
-        $employeeCodeParameter = $parameterName ?? 'employeeCode';
-        if (!is_string($query[$employeeCodeParameter])) {
+        if (!is_string($query['employeeCode'])) {
             throw new InvalidArgumentException('Invalid request parameters.');
         }
-        $employeeCode = trim($query[$employeeCodeParameter]);
+        $employeeCode = trim($query['employeeCode']);
         if ($employeeCode === '' || preg_match('//u', $employeeCode) !== 1 ||
             mb_strlen($employeeCode, 'UTF-8') > 6 || preg_match('/[\x00-\x1F\x7F]/', $employeeCode) === 1) {
             throw new InvalidArgumentException('Invalid employee code.');
         }
-        $type = $fixedType ?? ($query['type'] ?? null);
-        if (!is_string($type) || !in_array($type, ['criminalrecord', 'drivinglicense'], true)) {
+        $type = $query['type'] ?? null;
+        if (!is_string($type) || !in_array($type, ['criminalrecord', 'drivinglicense', 'idcard'], true)) {
             throw new InvalidArgumentException('Unsupported employee document type.');
         }
         return ['employeeCode' => $employeeCode, 'type' => $type];

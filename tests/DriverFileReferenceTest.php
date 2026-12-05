@@ -81,6 +81,32 @@ driverFileRefAssert($documentQuery['bindings'][':employee_code'] === ['001234', 
 $licensePdo = new DriverFileRefPdo([['EMPLOYEE_CODE' => '001234', 'DRIVINGLICENSE_NAME' => 'synthetic-license-file']]);
 driverFileRefAssert((new Driver($licensePdo))->getDocumentReferenceByEmployeeCode('001234', 'drivinglicense') === 'synthetic-license-file', 'Driving license reference lookup failed.');
 driverFileRefAssert(str_contains($licensePdo->executed[0]['query'], 'SELECT EMPLOYEE_CODE, DRIVINGLICENSE_NAME'), 'License lookup selected an incorrect source column.');
+$idCardPdo = new DriverFileRefPdo([['EMPLOYEE_CODE' => '000123', 'IDCARD_NAME' => 'synthetic-id-card-reference']]);
+driverFileRefAssert((new Driver($idCardPdo))->getDocumentReferenceByEmployeeCode('000123', 'idcard') === 'synthetic-id-card-reference', 'ID-card reference lookup failed.');
+driverFileRefAssert(str_contains($idCardPdo->executed[0]['query'], 'SELECT EMPLOYEE_CODE, IDCARD_NAME'), 'ID-card lookup selected an incorrect source column.');
+$storedReferenceMappings = [
+    'healthcheck' => ['HEALTHCHECKUP_NAME', 'synthetic-health-reference'],
+    'profile' => ['PROFILEIMAGE_NAME', 'synthetic-profile-reference'],
+    'criminalrecord' => ['CRIMINALRECORD_NAME', 'synthetic-criminal-reference'],
+    'drivinglicense' => ['DRIVINGLICENSE_NAME', 'synthetic-license-reference'],
+    'idcard' => ['IDCARD_NAME', 'synthetic-idcard-reference'],
+];
+foreach ($storedReferenceMappings as $type => [$column, $reference]) {
+    $storedReferencePdo = new DriverFileRefPdo([[$column => $reference]]);
+    driverFileRefAssert(
+        (new Driver($storedReferencePdo))->getDocumentReferenceByStoredValue($type, $reference) === $reference,
+        'Stored database reference was not verified for ' . $type . '.'
+    );
+    $query = $storedReferencePdo->executed[0];
+    driverFileRefAssert(str_contains($query['query'], 'SELECT ' . $column), 'Stored reference lookup used the wrong source column.');
+    driverFileRefAssert(str_contains($query['query'], 'BINARY ' . $column . ' = BINARY :reference'), 'Stored reference lookup did not perform an exact match.');
+    driverFileRefAssert(str_contains($query['query'], 'RESIGN IS NULL'), 'Stored reference lookup did not limit access to active drivers.');
+    driverFileRefAssert($query['bindings'][':reference'] === [$reference, PDO::PARAM_STR], 'Stored reference was not bound as a string.');
+}
+driverFileRefAssert(
+    (new Driver(new DriverFileRefPdo()))->getDocumentReferenceByStoredValue('idcard', 'missing-reference') === null,
+    'Unknown stored document reference was not rejected.'
+);
 foreach ([[], [['CRIMINALRECORD_NAME' => null]], [['CRIMINALRECORD_NAME' => '']], [['CRIMINALRECORD_NAME' => '   ']]] as $rows) {
     driverFileRefAssert((new Driver(new DriverFileRefPdo($rows)))->getDocumentReferenceByEmployeeCode('001234', 'criminalrecord') === null, 'Missing criminal record reference was not handled as absent.');
 }

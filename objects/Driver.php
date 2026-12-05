@@ -132,6 +132,7 @@ class Driver
         $column = match ($documentType) {
             'criminalrecord' => 'CRIMINALRECORD_NAME',
             'drivinglicense' => 'DRIVINGLICENSE_NAME',
+            'idcard' => 'IDCARD_NAME',
             default => throw new InvalidArgumentException('Unsupported employee document type.'),
         };
 
@@ -158,6 +159,44 @@ class Driver
             throw new UnexpectedValueException('Employee document reference is invalid.');
         }
         return $reference;
+    }
+
+    /** Verify a submitted file reference against a current driver row before upstream retrieval. */
+    public function getDocumentReferenceByStoredValue(string $documentType, string $reference): ?string
+    {
+        $column = match ($documentType) {
+            'healthcheck' => 'HEALTHCHECKUP_NAME',
+            'profile' => 'PROFILEIMAGE_NAME',
+            'criminalrecord' => 'CRIMINALRECORD_NAME',
+            'drivinglicense' => 'DRIVINGLICENSE_NAME',
+            'idcard' => 'IDCARD_NAME',
+            default => throw new InvalidArgumentException('Unsupported employee document type.'),
+        };
+
+        if ($reference === '' || trim($reference) === '' || !mb_check_encoding($reference, 'UTF-8') ||
+            mb_strlen($reference, 'UTF-8') > 100 || preg_match('/[\x00-\x1F\x7F]/', $reference) === 1) {
+            throw new InvalidArgumentException('Invalid employee document reference.');
+        }
+
+        $statement = $this->conn->prepare(
+            "SELECT {$column} FROM {$this->employeeTable} " .
+            $this->getBaseWhereClause() .
+            " AND BINARY {$column} = BINARY :reference LIMIT 1"
+        );
+        $statement->bindValue(':reference', $reference, PDO::PARAM_STR);
+        $statement->execute();
+        $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+        if ($rows === []) {
+            return null;
+        }
+
+        $row = $rows[0];
+        $storedReference = $row[$column] ?? null;
+        if (!is_string($storedReference) || $storedReference !== $reference || trim($storedReference) === '') {
+            return null;
+        }
+
+        return $storedReference;
     }
 
     /** Return a file reference only when its dedicated endpoint requests it. */

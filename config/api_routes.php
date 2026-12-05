@@ -26,6 +26,7 @@ return [
     '/api/download/employee_healthcheckup' => ['file' => __DIR__ . '/../driver/health-check-document.php', 'method' => 'GET'],
     '/api/download/employee_drivinglicense' => ['file' => __DIR__ . '/../driver/driving-license-document.php', 'method' => 'GET'],
     '/api/download/employee_criminalrecord' => ['file' => __DIR__ . '/../driver/criminal-record-document.php', 'method' => 'GET'],
+    '/api/download/employee_idcard' => ['file' => __DIR__ . '/../driver/id-card-document.php', 'method' => 'GET'],
     '/api/driver-support/driver' => ['file' => __DIR__ . '/../driver-support/driver.php', 'method' => 'GET'],
     '/api/driver-support/vehicle' => ['file' => __DIR__ . '/../driver-support/vehicle.php', 'method' => 'GET'],
     '/api/driver-support/vehicles' => ['file' => __DIR__ . '/../driver-support/vehicles.php', 'method' => 'GET'],

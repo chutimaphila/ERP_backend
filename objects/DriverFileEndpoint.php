@@ -29,21 +29,28 @@ final class DriverFileEndpoint
         try {
             $query = $_GET;
             $rawQuery = is_string($_SERVER['QUERY_STRING'] ?? null) ? $_SERVER['QUERY_STRING'] : '';
+            $referenceLookup = 'stored_value';
             if ($kind === 'document') {
                 $documentRequest = DriverFileRequest::employeeDocument($query, $rawQuery);
                 $identifier = $documentRequest['employeeCode'];
                 $route = self::route($documentRequest['type']);
-            } elseif (in_array($kind, ['criminalrecord', 'drivinglicense'], true)) {
-                $parameterName = $kind === 'criminalrecord' ? 'criminalrecord_file' : 'drivinglicense';
-                $documentRequest = DriverFileRequest::employeeDocument($query, $rawQuery, $parameterName, $kind);
-                $identifier = $documentRequest['employeeCode'];
-                $route = self::route($documentRequest['type']);
+                $referenceLookup = 'employee_code';
+            } elseif (in_array($kind, ['criminalrecord', 'drivinglicense', 'idcard'], true)) {
+                $parameterName = match ($kind) {
+                    'criminalrecord' => 'criminalrecord_file',
+                    'drivinglicense' => 'drivinglicense',
+                    'idcard' => 'idcard',
+                };
+                $identifier = DriverFileRequest::databaseReference($query, $rawQuery, $parameterName);
+                $route = self::route($kind);
             } else {
-                $identifier = DriverFileRequest::code(
-                    $query,
-                    $rawQuery,
-                    $kind === 'profile' ? ['code', 'profile'] : ['code', 'healthcheck_file']
-                );
+                $parameterName = $kind === 'profile' ? 'profile' : 'healthcheck_file';
+                if (array_key_exists($parameterName, $query)) {
+                    $identifier = DriverFileRequest::databaseReference($query, $rawQuery, $parameterName);
+                } else {
+                    $identifier = DriverFileRequest::code($query, $rawQuery, ['code']);
+                    $referenceLookup = 'code';
+                }
                 $route = self::route($kind);
             }
         } catch (InvalidArgumentException) {
@@ -68,11 +75,15 @@ final class DriverFileEndpoint
             } else {
                 require_once __DIR__ . '/../config/erp_database.php';
                 $driver = new Driver(Database::connect('kpattgroup_admin'));
-                $reference = match ($route['reference_method']) {
-                    'healthcheck' => $driver->getHealthCheckFileReferenceByCode($identifier),
-                    'profile' => $driver->getProfileImageFileReferenceByCode($identifier),
-                    'criminalrecord', 'drivinglicense' => $driver->getDocumentReferenceByEmployeeCode($identifier, $route['reference_method']),
-                    default => throw new LogicException('Unsupported employee file route.'),
+                $reference = match ($referenceLookup) {
+                    'stored_value' => $driver->getDocumentReferenceByStoredValue($route['reference_method'], $identifier),
+                    'employee_code' => $driver->getDocumentReferenceByEmployeeCode($identifier, $route['reference_method']),
+                    'code' => match ($route['reference_method']) {
+                        'healthcheck' => $driver->getHealthCheckFileReferenceByCode($identifier),
+                        'profile' => $driver->getProfileImageFileReferenceByCode($identifier),
+                        default => throw new LogicException('Unsupported legacy driver file route.'),
+                    },
+                    default => throw new LogicException('Unsupported employee file lookup.'),
                 };
             }
 
@@ -88,6 +99,7 @@ final class DriverFileEndpoint
                 'profile' => $client->profileImage($reference),
                 'criminalrecord' => $client->criminalRecordDocument($reference),
                 'drivinglicense' => $client->drivingLicenseDocument($reference),
+                'idcard' => $client->idCardDocument($reference),
                 default => throw new LogicException('Unsupported employee file route.'),
             };
 
@@ -101,6 +113,12 @@ final class DriverFileEndpoint
             $diagnostic = $exception->reason();
             if ($exception->upstreamStatus() !== null) {
                 $diagnostic .= '; upstream_http=' . $exception->upstreamStatus();
+            }
+            if ($exception->upstreamContentType() !== null) {
+                $diagnostic .= '; upstream_content_type=' . $exception->upstreamContentType();
+            }
+            if ($exception->transportErrorCode() !== null) {
+                $diagnostic .= '; curl_errno=' . $exception->transportErrorCode();
             }
             error_log('[Driver File API] upstream operation failed (' . $diagnostic . ').');
             DriverFileHttpError::send(502, 'FILE_UNAVAILABLE', 'Requested file is unavailable.');
@@ -117,6 +135,7 @@ final class DriverFileEndpoint
             'profile' => ['reference_method' => 'profile'],
             'criminalrecord' => ['reference_method' => 'criminalrecord'],
             'drivinglicense' => ['reference_method' => 'drivinglicense'],
+            'idcard' => ['reference_method' => 'idcard'],
             default => throw new InvalidArgumentException('Unknown driver file operation.'),
         };
     }

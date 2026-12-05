@@ -82,10 +82,11 @@ try {
     foreach ([
         '/api/driver/health-check-document?code=synthetic-code',
         '/driver/health-check-document.php?code=synthetic-code',
-        '/api/download/employee_profile?profile=synthetic-code',
-        '/api/download/employee_healthcheckup?healthcheck_file=synthetic-code',
+        '/api/download/employee_profile?profile=synthetic-profile-reference',
+        '/api/download/employee_healthcheckup?healthcheck_file=synthetic-health-reference',
         '/api/download/employee_drivinglicense?drivinglicense=000123',
         '/api/download/employee_criminalrecord?criminalrecord_file=KPN006',
+        '/api/download/employee_idcard?idcard=000123',
     ] as $path) {
         [$status, $body] = apiRoutingRequest($base . $path);
         apiRoutingAssert($status === 503 && str_contains($body, 'FILE_INTEGRATION_UNAVAILABLE'), 'Canonical/legacy file route did not reach its existing handler: ' . $path . ' (HTTP ' . $status . ', ' . $body . ').');
@@ -98,6 +99,7 @@ try {
     foreach ([
         '/api/download/employee_drivinglicense',
         '/api/download/employee_criminalrecord?drivinglicense=000123',
+        '/api/download/employee_idcard',
     ] as $invalidDocumentPath) {
         [$status] = apiRoutingRequest($base . $invalidDocumentPath);
         apiRoutingAssert($status === 400, 'Fixed document route accepted a missing or incorrect query parameter.');

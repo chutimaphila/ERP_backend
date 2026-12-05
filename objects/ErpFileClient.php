@@ -82,6 +82,23 @@ final class ErpFileClient
         );
     }
 
+    /** Retrieve an employee ID card file from the fixed ERP route. */
+    public function idCardDocument(string $reference): ErpFileResponse
+    {
+        return $this->download(
+            $reference,
+            '/api/download/employee_idcard',
+            'idcard',
+            ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'],
+            20 * 1024 * 1024,
+            30,
+            null,
+            null,
+            'attachment',
+            'employee-id-card'
+        );
+    }
+
     private function download(
         string $reference,
         string $path,
@@ -142,12 +159,12 @@ final class ErpFileClient
 
         $mimeType = strtolower(trim(explode(';', $result['content_type'], 2)[0]));
         if (!in_array($mimeType, $allowedMimeTypes, true)) {
-            throw new ErpFileException('unsupported_content_type');
+            throw new ErpFileException('unsupported_content_type', null, $mimeType);
         }
 
         $signatureMimeType = self::detectMimeType($result['body']);
         if ($signatureMimeType === null || $signatureMimeType !== $mimeType) {
-            throw new ErpFileException('content_type_mismatch');
+            throw new ErpFileException('content_type_mismatch', null, $mimeType);
         }
         if (
             $signatureMimeType === 'application/pdf' &&
@@ -157,7 +174,7 @@ final class ErpFileClient
         }
 
         if ($fixedMimeType !== null && $signatureMimeType !== $fixedMimeType) {
-            throw new ErpFileException('unsupported_content_type');
+            throw new ErpFileException('unsupported_content_type', null, $mimeType);
         }
 
         $extension = match ($signatureMimeType) {
@@ -265,7 +282,9 @@ final class ErpFileClient
                 throw new ErpFileException('file_too_large');
             }
             if ($executed === false) {
-                throw new ErpFileException('upstream_unavailable');
+                // Log only libcurl's numeric error code at the API boundary. Do not
+                // retain or expose curl_error(), which may contain upstream details.
+                throw new ErpFileException('upstream_unavailable', null, null, curl_errno($curl));
             }
 
             $status = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
@@ -307,7 +326,15 @@ final class ErpFileException extends RuntimeException
         'transport_initialization_failed', 'transport_configuration_failed',
     ];
 
-    public function __construct(private string $reason, private ?int $upstreamStatus = null)
+    private ?string $upstreamContentType;
+    private ?int $transportErrorCode;
+
+    public function __construct(
+        private string $reason,
+        private ?int $upstreamStatus = null,
+        ?string $upstreamContentType = null,
+        ?int $transportErrorCode = null
+    )
     {
         if (!in_array($reason, self::SAFE_REASONS, true)) {
             $this->reason = 'upstream_unavailable';
@@ -315,9 +342,21 @@ final class ErpFileException extends RuntimeException
         if ($upstreamStatus !== null && ($upstreamStatus < 100 || $upstreamStatus > 599)) {
             $this->upstreamStatus = null;
         }
+        $contentType = $upstreamContentType === null
+            ? null
+            : strtolower(trim(explode(';', $upstreamContentType, 2)[0]));
+        $this->upstreamContentType = is_string($contentType) &&
+            preg_match('/\A[a-z0-9!#$&^_.+-]+\/[a-z0-9!#$&^_.+-]+\z/i', $contentType) === 1
+                ? $contentType
+                : null;
+        $this->transportErrorCode = $transportErrorCode !== null && $transportErrorCode > 0 && $transportErrorCode < 1000
+            ? $transportErrorCode
+            : null;
         parent::__construct($this->reason);
     }
 
     public function reason(): string { return $this->reason; }
     public function upstreamStatus(): ?int { return $this->upstreamStatus; }
+    public function upstreamContentType(): ?string { return $this->upstreamContentType; }
+    public function transportErrorCode(): ?int { return $this->transportErrorCode; }
 }

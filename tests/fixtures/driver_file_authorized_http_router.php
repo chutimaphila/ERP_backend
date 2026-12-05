@@ -82,6 +82,7 @@ $fileRoutes = [
     '/api/driver/document' => 'document',
     '/api/download/employee_drivinglicense' => 'drivinglicense',
     '/api/download/employee_criminalrecord' => 'criminalrecord',
+    '/api/download/employee_idcard' => 'idcard',
 ];
 if (is_string($path) && isset($fileRoutes[$path])) {
     require_once __DIR__ . '/../../config/use_local_profile_session.php';

@@ -1,23 +1,24 @@
 # SAFE-OP — API รูปพนักงานและเอกสารตรวจสุขภาพ
 
-> Criminal record and driving license retrieval are described in the `Employee Document Retrieval` section below. Their ERP paths and query parameter names were developer-provided; they have not been runtime-verified.
+> Criminal record, driving license, and ID card retrieval are described below. Their ERP paths and query parameter names were supplied for integration, but have not been runtime-verified against Production.
 
 ## ขอบเขตและสถานะ
 
-รองรับรูปโปรไฟล์, PDF ตรวจสุขภาพ, Criminal Record และ Driving License ผ่าน fixed file routes โดย Backend อ่าน reference จาก `kpattgroup_admin.employee_mt` เมื่อมีคำขอเท่านั้น ไม่รองรับเอกสารบัตรประชาชน และไม่ส่ง reference หรือ upstream URL ผ่าน JSON, CSV, Driver Support หรือ log
+รองรับรูปโปรไฟล์, PDF ตรวจสุขภาพ, Criminal Record, Driving License และ ID card ผ่าน fixed file routes โดย Backend ตรวจ reference ที่ client ส่งมาเทียบกับ `kpattgroup_admin.employee_mt` ก่อนเรียก upstream และไม่รับ reference ที่ไม่ตรงกับข้อมูลพนักงานขับรถที่ยัง active ไม่ส่ง upstream URL ผ่าน JSON, CSV หรือ log. คอลัมน์ document-reference ใน Driver Search/Detail ที่อยู่หลัง `driver.read` เป็นไปตาม contract ใน `driver-api.md`; CSV และ Driver Support ไม่ส่งคอลัมน์เหล่านี้
 
 | ประเภท | ERP File API ที่ IT ระบุ |
 |---|---|
 | ตรวจสุขภาพ | `GET {ERP_API_BASE_URL}/api/download/employee_healthcheckup?healthcheck_file={HEALTHCHECKUP_NAME}` |
 | รูปพนักงาน | `GET {ERP_API_BASE_URL}/api/download/employee_profile?profile={PROFILEIMAGE_NAME}` |
+| บัตรประชาชน | `GET {ERP_API_BASE_URL}/api/download/employee_idcard?idcard={IDCARD_NAME}` |
 
 Backend กำหนด path/parameter เองและ encode query ตาม RFC 3986 ผู้ใช้เลือก upstream URL หรือชื่อไฟล์เองไม่ได้ Automated tests ใช้ transport และไฟล์จำลองเท่านั้น การยืนยันการเปิดไฟล์จริงต้องทดสอบผ่าน Local ERP ที่ได้รับอนุญาต โดยตั้ง `ERP_API_BASE_URL` ให้ชี้ Local ERP ก่อน และห้ามใช้ Production จาก workstation
 
 ## วิธีเรียก API
 
 ```http
-GET /api/download/employee_healthcheckup?healthcheck_file={CODE}
-GET /api/download/employee_profile?profile={CODE}
+GET /api/download/employee_healthcheckup?healthcheck_file={HEALTHCHECKUP_NAME}
+GET /api/download/employee_profile?profile={PROFILEIMAGE_NAME}
 ```
 
 The previous `/api/driver/health-check-document?code={CODE}` and `/api/driver/profile-image?code={CODE}` paths remain available for compatibility.
@@ -45,7 +46,7 @@ ERP_API_BASE_URL=<HTTPS origin of the authorized local ERP clone>
 
 ต้องเรียกจาก loopback มี Local Microsoft Profile Session ที่ยังไม่หมดอายุ และ tenant/object ID ที่ตรวจสอบแล้วตรงกับ allowlist ทั้งคู่ หากค่าหาย ผิดรูปแบบ หรือขัดแย้งกันจะปฏิเสธ ห้ามใช้ email, domain, role หรือข้อมูลที่ frontend ส่งมาเป็นหลักฐานสิทธิ์ ดู [Account Profile API](account-profile-api.md)
 
-สิทธิ์นี้จำกัดเฉพาะสอง File API ไม่สร้าง ERP session และไม่ให้สิทธิ์ API อื่น Driver Support API key ก็ใช้แทนสิทธิ์นี้ไม่ได้
+สิทธิ์นี้จำกัดเฉพาะemployee file APIs ไม่สร้าง ERP session และไม่ให้สิทธิ์ API อื่น Driver Support API key ก็ใช้แทนสิทธิ์นี้ไม่ได้
 
 ## HTTP Status และ Error Contract
 
@@ -87,16 +88,19 @@ Production eligibility ตั้งค่าเริ่มต้นเป็น
 
 ก่อนเปิดใช้งานต้องตรวจ upstream method/status/MIME/ขนาด/rate limits, การป้องกันการเข้าถึง reference โดยไม่ได้รับอนุญาต, PDF production controls, privacy/audit/retention ของเอกสารสุขภาพ รวมถึง HTTPS, network restrictions, secret management, rate limiting และ log review ห้ามเปิด tests/ ผ่าน HTTP
 
-## Criminal Record and Driving License Documents
+## Fixed Employee File Routes
 
 The developer supplied these ERP path and query-name mappings. The backend prefixes them with the configured `ERP_API_BASE_URL` origin:
 
 | Document | ERP path | Query parameter | Database reference |
 |---|---|---|---|
+| Health check | `/api/download/employee_healthcheckup` | `healthcheck_file` | `employee_mt.HEALTHCHECKUP_NAME` |
+| Employee profile image | `/api/download/employee_profile` | `profile` | `employee_mt.PROFILEIMAGE_NAME` |
 | Criminal record | `/api/download/employee_criminalrecord` | `criminalrecord_file` | `employee_mt.CRIMINALRECORD_NAME` |
 | Driving license | `/api/download/employee_drivinglicense` | `drivinglicense` | `employee_mt.DRIVINGLICENSE_NAME` |
+| ID card | `/api/download/employee_idcard` | `idcard` | `employee_mt.IDCARD_NAME` |
 
-All employee file methods use the configured `ERP_API_BASE_URL` origin and the existing TLS, response-size, signature-validation and no-redirect protections. The configuration must point to the authorized local ERP clone during Local development. Automated tests use synthetic loopback fixtures; they do not verify actual ERP file retrieval. The developer-provided endpoint paths and query parameter names have not been called against Production. Upstream HTTP method, authentication, response headers, MIME types and error behavior remain unverified.
+All employee file methods use the configured `ERP_API_BASE_URL` origin and the existing TLS, response-size, signature-validation and no-redirect protections. The configuration must point to the authorized local ERP clone during Local development. Automated tests use synthetic loopback fixtures; they do not verify actual ERP file retrieval. Manual Production requests have returned HTTP 200 for profile and criminal-record files, but this is not a production acceptance or security verification. Upstream authentication requirements, behavior for other references/routes, response headers, MIME types and error cases remain unverified.
 
 The backend route is `GET /api/driver/document?employeeCode={EMPLOYEE_CODE}&type={criminalrecord|drivinglicense}`. It resolves the reference from the database; the caller cannot supply a filename, database column or upstream URL. It returns a binary attachment with a generated filename and private no-store caching when authorized and enabled.
 
@@ -104,9 +108,12 @@ The fixed Frontend-compatible routes are also available:
 
 | Document | Backend request | Server-side reference |
 |---|---|---|
-| Driving license | `GET /api/download/employee_drivinglicense?drivinglicense={EMPLOYEE_CODE}` | `employee_mt.DRIVINGLICENSE_NAME` |
-| Criminal record | `GET /api/download/employee_criminalrecord?criminalrecord_file={EMPLOYEE_CODE}` | `employee_mt.CRIMINALRECORD_NAME` |
+| Health check | `GET /api/download/employee_healthcheckup?healthcheck_file={HEALTHCHECKUP_NAME}` | `employee_mt.HEALTHCHECKUP_NAME` |
+| Profile image | `GET /api/download/employee_profile?profile={PROFILEIMAGE_NAME}` | `employee_mt.PROFILEIMAGE_NAME` |
+| Driving license | `GET /api/download/employee_drivinglicense?drivinglicense={DRIVINGLICENSE_NAME}` | `employee_mt.DRIVINGLICENSE_NAME` |
+| Criminal record | `GET /api/download/employee_criminalrecord?criminalrecord_file={CRIMINALRECORD_NAME}` | `employee_mt.CRIMINALRECORD_NAME` |
+| ID card | `GET /api/download/employee_idcard?idcard={IDCARD_NAME}` | `employee_mt.IDCARD_NAME` |
 
-`EMPLOYEE_CODE` is validated as a string (up to 6 UTF-8 characters), so leading zeroes such as `000123` are preserved. Each fixed route accepts only its documented query parameter exactly once. The query value is used only to look up the active driver's document reference with a prepared statement; it is never treated as a filename, path, database column, or upstream URL. Missing references return `404 FILE_NOT_FOUND`. Both routes use the same authentication, authorization, Local loopback and identity restrictions, file validation, response headers, and error contract as the existing employee file routes. The generic `/api/driver/document` route remains available.
+Each fixed route accepts only its documented query parameter exactly once. Its value must be the corresponding reference from Driver Search/Detail (`HEALTHCHECKUP_NAME`, `PROFILEIMAGE_NAME`, `DRIVINGLICENSE_NAME`, `CRIMINALRECORD_NAME`, or `IDCARD_NAME`). The Backend validates the reference and verifies it against the matching column for an active driver using a prepared statement before sending the database-returned value upstream. The query value is never treated as a client-selected filename, path, database column, or URL. Missing/unmatched references return `404 FILE_NOT_FOUND`. The legacy `/api/driver/health-check-document?code={CODE}` and `/api/driver/profile-image?code={CODE}` aliases retain their existing CODE lookup behavior. All fixed routes use the same authentication, authorization, Local loopback and identity restrictions, file validation, response headers, and error contract as the existing employee file routes. The generic `/api/driver/document?employeeCode={EMPLOYEE_CODE}&type=...` route remains available for criminal record, driving license, and ID card.
 
-Criminal Record and Driving License routes reuse `requireDriverFileAccess()` and the existing `DRIVER_FILE_INTEGRATION_ENABLED` gate. In Local, the configured Microsoft profile session and identity allowlist are required; in Production, the existing standalone ERP session and `driver.read` role policy apply. The shared file gate defaults to false. No new role, document permission or document-only gate is introduced. Production upstream access remains unverified and was not attempted.
+Criminal Record, Driving License, and ID Card routes reuse `requireDriverFileAccess()` and the existing `DRIVER_FILE_INTEGRATION_ENABLED` gate. In Local, the configured Microsoft profile session and identity allowlist are required; in Production, the existing standalone ERP session and `driver.read` role policy apply. The shared file gate defaults to false. No new role, document permission or document-only gate is introduced. Manual Production requests have returned HTTP 200 for profile and criminal-record files; this is not a production acceptance or security verification. Production authentication and authorization requirements remain unverified.

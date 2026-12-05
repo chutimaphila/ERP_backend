@@ -63,6 +63,7 @@ foreach ($images as [$mime, $bytes, $filename]) {
 $documentMappings = [
     ['criminalrecord', 'criminalRecordDocument', '/api/download/employee_criminalrecord', 'criminalrecord_file', 'employee-criminal-record.pdf'],
     ['drivinglicense', 'drivingLicenseDocument', '/api/download/employee_drivinglicense', 'drivinglicense', 'employee-driving-license.pdf'],
+    ['idcard', 'idCardDocument', '/api/download/employee_idcard', 'idcard', 'employee-id-card.pdf'],
 ];
 foreach ($documentMappings as [$type, $method, $path, $parameter, $filename]) {
     $documentRequest = [];
@@ -93,7 +94,7 @@ foreach (['http://erp.example.test', 'https://erp.example.test/path', 'https://u
     }
 }
 
-foreach ([['criminalRecordDocument', 'application/pdf'], ['drivingLicenseDocument', 'image/png']] as [$method, $mime]) {
+foreach ([['criminalRecordDocument', 'application/pdf'], ['drivingLicenseDocument', 'image/png'], ['idCardDocument', 'image/png']] as [$method, $mime]) {
     $body = $mime === 'application/pdf' ? $pdf : safeopSyntheticImage('image/png');
     $imageOrPdf = (new ErpFileClient(static fn() => ['status' => 200, 'content_type' => $mime, 'body' => $body]))->{$method}('synthetic-ref');
     erpFileAssert($imageOrPdf->contentType() === $mime && $imageOrPdf->disposition() === 'attachment', 'Employee document did not support a verified PDF/image format.');
@@ -115,6 +116,14 @@ foreach ([401, 403, 500] as $status) {
 erpFileFails('unsupported_content_type', static function (): void {
     (new ErpFileClient(static fn() => ['status' => 200, 'content_type' => 'text/html', 'body' => '<html>login</html>']))->drivingLicenseDocument('safe-ref');
 }, ['<html>']);
+try {
+    (new ErpFileClient(static fn() => ['status' => 200, 'content_type' => 'text/html; charset=UTF-8', 'body' => '<html>synthetic login</html>']))->criminalRecordDocument('safe-ref');
+    throw new RuntimeException('Unsupported upstream MIME type was accepted.');
+} catch (ErpFileException $exception) {
+    erpFileAssert($exception->reason() === 'unsupported_content_type', 'Unsupported MIME type used an unexpected reason.');
+    erpFileAssert($exception->upstreamContentType() === 'text/html', 'Safe upstream MIME diagnostic was not normalized.');
+    erpFileAssert(!str_contains($exception->getMessage(), 'synthetic login'), 'Upstream body leaked through the MIME diagnostic.');
+}
 erpFileFails('file_too_large', static function (): void {
     (new ErpFileClient(static fn() => ['status' => 200, 'content_type' => 'application/pdf', 'body' => "%PDF-1.7\n" . str_repeat('x', 20 * 1024 * 1024)]))->criminalRecordDocument('safe-ref');
 });
@@ -161,6 +170,9 @@ foreach ([302, 403, 500] as $status) {
 erpFileFails('upstream_unavailable', static function (): void {
     (new ErpFileClient(static function (): array { throw new RuntimeException('secret reference and response'); }))->healthCheckDocument('safe-ref');
 }, ['secret reference and response']);
+$transportDiagnostic = new ErpFileException('upstream_unavailable', null, null, 28);
+erpFileAssert($transportDiagnostic->transportErrorCode() === 28, 'Safe cURL transport error code was not retained.');
+erpFileAssert((new ErpFileException('upstream_unavailable', null, null, -1))->transportErrorCode() === null, 'Invalid cURL error code was retained.');
 erpFileFails('invalid_reference', static function (): void {
     (new ErpFileClient(static fn() => []))->profileImage("bad\nreference");
 });

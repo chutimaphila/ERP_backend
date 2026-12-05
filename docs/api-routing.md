@@ -23,6 +23,7 @@ URL หลักขึ้นต้นด้วย `/api/` และไม่ม�
 | `/api/download/employee_healthcheckup` | GET | `driver/health-check-document.php` | — |
 | `/api/download/employee_drivinglicense` | GET | `driver/driving-license-document.php` | — |
 | `/api/download/employee_criminalrecord` | GET | `driver/criminal-record-document.php` | — |
+| `/api/download/employee_idcard` | GET | `driver/id-card-document.php` | — |
 | `/api/driver-support/driver` | GET | `driver-support/driver.php` | `/driver-support/driver.php` |
 | `/api/driver-support/vehicle` | GET | `driver-support/vehicle.php` | `/driver-support/vehicle.php` |
 | `/api/driver-support/vehicles` | GET | `driver-support/vehicles.php` | `/driver-support/vehicles.php` |
