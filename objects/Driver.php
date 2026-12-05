@@ -107,7 +107,7 @@ class Driver
     public function getByCode(string $code)
     {
         $query = "
-            SELECT " . $this->getSelectColumns() . ", CRIMINALRECORD_NAME, DRIVINGLICENSE_NAME
+            SELECT " . $this->getSelectColumns() . "
             FROM " . $this->employeeTable . "
         " . $this->getBaseWhereClause() . "
             AND TRIM(CODE) = :code

@@ -10,6 +10,10 @@ Driver Search, Detail, Export and employee document routes retain the existing a
 
 Vehicle data is batch-loaded from `kpattgroup_admin.vehicles_data` using `DRIVER_CODE` candidates for each driver's `EMPLOYEE_CODE`. The existing code also matches the stored vehicle `DRIVER_NAME` to the employee first/last name before including a vehicle. It does not select a single vehicle or add a vehicle-status filter. Drivers without matching vehicles retain `vehicles: []`; the Driver row is not duplicated.
 
+Search and Detail now return every column in the provided `employee_mt` schema, plus the existing customer and nested vehicle data. Added fields are `ID`, `RFID`, `EnglishTitlename`, `EnglishFirstname`, `EnglishLastname`, `DEPT`, `BDATE`, `RESIGN`, `IDENNO`, `IDCARD_EXP`, `TEL`, `ADDRESS`, `DISTRICTS`, `AMPHURES`, `PROVINCES`, `ZIPCODE`, `BANK_ACCOUNT`, `BANK_NAME`, `BANK_OWNER`, `DRIVER_LC_ISSUE`, `DRIVER_LC_ISSUE_LOCA`, `HEALTHCHECKUP_NAME`, `CRIMINALRECORD_NAME`, `PROFILEIMAGE_NAME`, `IDCARD_NAME`, and `DRIVINGLICENSE_NAME`. Field names and values are passed through from `employee_mt`; date columns remain in the database's `YYYY-MM-DD` representation. Fields defined nullable by the source schema may be JSON `null`. `RESIGN` is normally `null` for these results because the existing driver scope still requires `RESIGN IS NULL`.
+
+These fields are returned by the existing protected Search and Detail endpoints under the existing `driver.read` authorization policy. This includes personal, identity, address, bank, and document-reference data. Do not expose these responses to users or systems that are not authorized for `driver.read`. CSV columns remain unchanged and do not include these added fields.
+
 Synthetic excerpt:
 
 ```json
@@ -46,7 +50,7 @@ Synthetic excerpt:
 
 ## Driver Detail
 
-`GET /api/driver/get?code={CODE}` preserves its existing fields and adds document availability only under `documents`. The stored ERP filenames are not returned. Availability means a non-empty reference is stored; it does not verify that the upstream file exists.
+`GET /api/driver/get?code={CODE}` preserves its existing fields, returns the full `employee_mt` field set described above, and adds availability flags under `documents`. Availability means a non-empty document reference is stored; it does not verify that the upstream file exists.
 
 Synthetic excerpt:
 
@@ -75,7 +79,7 @@ Synthetic excerpt:
 
 The Search and Detail response both include `REGISTOR` using the same raw date value and naming convention.
 
-The metadata is included only in the protected Detail response. Search and CSV do not return criminal record or driving license metadata, filenames, paths, URLs or binary content. The existing license number, type and expiry fields remain separate and unchanged.
+The `documents` availability metadata remains in the protected Detail response. The employee source columns `HEALTHCHECKUP_NAME`, `CRIMINALRECORD_NAME`, `PROFILEIMAGE_NAME`, `IDCARD_NAME`, and `DRIVINGLICENSE_NAME` are now included as database reference values in Search and Detail as part of the full `employee_mt` field set. They are references only; this API does not return document paths, URLs, or binary content. CSV still excludes these references. The existing license number, type and expiry fields remain separate and unchanged.
 
 ## Employee Document Retrieval
 

@@ -102,9 +102,7 @@ $detail = $driver->getByCode($syntheticCode);
 $detailQuery = $pdo->executed[1];
 $detailSelectMatch = [];
 driverIdentifierAssert(preg_match('/SELECT\s+(.*?)\s+FROM/s', $detailQuery['query'], $detailSelectMatch) === 1, 'Detail SELECT list could not be inspected.');
-driverIdentifierAssert(array_map('trim', explode(',', $detailSelectMatch[1])) === array_merge(
-    DriverFieldPolicy::employeeFields(), ['CRIMINALRECORD_NAME', 'DRIVINGLICENSE_NAME']
-), 'Detail SELECT field set differs from the API policy plus approved metadata sources.');
+driverIdentifierAssert(array_map('trim', explode(',', $detailSelectMatch[1])) === DriverFieldPolicy::employeeFields(), 'Detail SELECT field set differs from the API policy.');
 driverIdentifierAssert($detail['CODE'] === $syntheticCode, 'Detail did not preserve synthetic CODE.');
 driverIdentifierAssert($detail['REGISTOR'] === '2567-01-15', 'Detail did not preserve REGISTOR in the stored calendar/value.');
 driverIdentifierAssert($detail['UDATE'] === '2031-02-03 04:05:06', 'Detail SELECT does not preserve UDATE.');

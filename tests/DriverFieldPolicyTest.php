@@ -32,6 +32,12 @@ $expectedApiFields = [
     'CODE', 'EMPLOYEE_CODE', 'TITLE_NAME', 'FNAME', 'LNAME',
     'EMPLOYEE_TYPE', 'POSIT', 'DRIVER_LC_NO', 'DRIVER_LC_TYPE',
     'DRIVER_LC_EXP', 'HEALTHCHECKUP_DATE', 'REGISTOR', 'M_CUSTOMER', 'UDATE',
+    'ID', 'RFID', 'EnglishTitlename', 'EnglishFirstname', 'EnglishLastname',
+    'DEPT', 'BDATE', 'RESIGN', 'IDENNO', 'IDCARD_EXP', 'TEL', 'ADDRESS',
+    'DISTRICTS', 'AMPHURES', 'PROVINCES', 'ZIPCODE', 'BANK_ACCOUNT',
+    'BANK_NAME', 'BANK_OWNER', 'DRIVER_LC_ISSUE', 'DRIVER_LC_ISSUE_LOCA',
+    'HEALTHCHECKUP_NAME', 'CRIMINALRECORD_NAME', 'PROFILEIMAGE_NAME',
+    'IDCARD_NAME', 'DRIVINGLICENSE_NAME',
     'CUSTOMER_FULL_NAME', 'CUSTOMER_SHORT_NAME', 'vehicles',
 ];
 $expectedCsvFields = [
@@ -41,20 +47,12 @@ $expectedCsvFields = [
     'CUSTOMER_SHORT_NAME', 'VH_CODE', 'VH_REGIS_PLATE',
     'VH_REGIS_PROVINCE', 'VH_TYPE',
 ];
-$prohibitedFields = [
-    'ID', 'RFID', 'EnglishTitlename', 'EnglishFirstname',
-    'EnglishLastname', 'IDCARD_EXP', 'TEL', 'ADDRESS',
-    'DISTRICTS', 'AMPHURES', 'PROVINCES', 'ZIPCODE', 'DRIVER_LC_ISSUE',
-    'DRIVER_LC_ISSUE_LOCA', 'CRIMINALRECORD_NAME', 'PROFILEIMAGE_NAME',
-    'IDCARD_NAME', 'DRIVINGLICENSE_NAME', 'RESIGN', 'HEALTHCHECKUP_NAME',
-];
-
 fieldPolicyAssert(DriverFieldPolicy::apiFields() === $expectedApiFields, 'API field allowlist mismatch.');
 fieldPolicyAssert(DriverFieldPolicy::csvFields() === $expectedCsvFields, 'CSV field allowlist mismatch.');
 fieldPolicyAssert(
     count(array_diff(DriverFieldPolicy::csvFields(), array_merge(
         DriverFieldPolicy::apiFields(), ['VH_CODE', 'VH_REGIS_PLATE', 'VH_REGIS_PROVINCE', 'VH_TYPE']
-    ))) === 0 && count(DriverFieldPolicy::csvFields()) > count(DriverFieldPolicy::apiFields()) - 1,
+    ))) === 0,
     'CSV fields must use only approved API or nested vehicle fields.'
 );
 
@@ -75,8 +73,12 @@ $fixture = [
     'UDATE' => '2031-02-03 04:05:06',
     'ID' => 'synthetic-internal-id',
     'TEL' => 'synthetic-phone-secret',
+    'IDENNO' => 'synthetic-national-id',
+    'BANK_ACCOUNT' => 'synthetic-bank-account',
     'RESIGN' => null,
     'HEALTHCHECKUP_NAME' => 'synthetic-document-reference',
+    'CRIMINALRECORD_NAME' => 'synthetic-criminal-record-reference',
+    'DRIVINGLICENSE_NAME' => 'synthetic-driving-license-reference',
     'EXTRA_FIELD' => 'synthetic-extra-secret',
 ];
 $original = $fixture;
@@ -91,8 +93,8 @@ fieldPolicyAssert($apiRow['REGISTOR'] === '2567-01-15', 'REGISTOR was converted 
 fieldPolicyAssert($apiRow['UDATE'] === '2031-02-03 04:05:06', 'UDATE source value was changed.');
 fieldPolicyAssert($fixture === $original, 'API mapping mutated its input.');
 
-foreach ($prohibitedFields as $field) {
-    fieldPolicyAssert(!array_key_exists($field, $apiRow), 'Prohibited field exposed: ' . $field);
+foreach (['ID', 'IDENNO', 'BANK_ACCOUNT', 'HEALTHCHECKUP_NAME', 'CRIMINALRECORD_NAME', 'DRIVINGLICENSE_NAME'] as $field) {
+    fieldPolicyAssert($apiRow[$field] === $fixture[$field], 'Approved employee field was omitted or changed: ' . $field);
 }
 fieldPolicyAssert(!array_key_exists('EXTRA_FIELD', $apiRow), 'Unknown API field was exposed.');
 fieldPolicyAssert(!array_key_exists('documents', $apiRow), 'Document metadata leaked into the paginated search response.');
@@ -114,7 +116,7 @@ fieldPolicyAssert($detail['documents'] === [
     'criminalRecord' => ['available' => true],
     'drivingLicense' => ['available' => true],
 ], 'Detail metadata did not expose document availability flags.');
-fieldPolicyAssert(!array_key_exists('CRIMINALRECORD_NAME', $detail) && !array_key_exists('DRIVINGLICENSE_NAME', $detail), 'Stored document filenames leaked through Driver Detail.');
+fieldPolicyAssert($detail['CRIMINALRECORD_NAME'] === 'synthetic-criminal-record-reference' && $detail['DRIVINGLICENSE_NAME'] === 'synthetic-driving-license-reference', 'Detail omitted approved document references.');
 $missingDocuments = DriverFieldPolicy::toDetailApiResponse([
     'CODE' => 'synthetic-code', 'EMPLOYEE_CODE' => 'T00001',
     'CRIMINALRECORD_NAME' => null, 'DRIVINGLICENSE_NAME' => '',
@@ -159,7 +161,7 @@ $searchEndpoint = file_get_contents(__DIR__ . '/../driver/read.php');
 $detailEndpoint = file_get_contents(__DIR__ . '/../driver/get.php');
 fieldPolicyAssert(is_string($searchEndpoint) && is_string($detailEndpoint), 'Could not inspect API endpoint sources.');
 $driverRepositorySource = file_get_contents(__DIR__ . '/../objects/Driver.php');
-fieldPolicyAssert(is_string($driverRepositorySource) && str_contains($driverRepositorySource, 'CRIMINALRECORD_NAME, DRIVINGLICENSE_NAME'), 'Driver Detail does not retrieve document metadata source columns.');
+fieldPolicyAssert(is_string($driverRepositorySource) && !str_contains($driverRepositorySource, 'getSelectColumns() . ", CRIMINALRECORD_NAME, DRIVINGLICENSE_NAME'), 'Driver Detail duplicates employee document reference columns.');
 fieldPolicyAssert(str_contains($searchEndpoint, "[DriverFieldPolicy::class, 'toApiResponse']"), 'Driver read endpoint does not apply the response allowlist.');
 fieldPolicyAssert(str_contains($detailEndpoint, 'DriverFieldPolicy::toDetailApiResponse($result)'), 'Detail endpoint does not apply the detail response allowlist.');
 fieldPolicyAssert(str_contains($searchEndpoint, "'data' => \$drivers"), 'Driver read success envelope data key changed.');

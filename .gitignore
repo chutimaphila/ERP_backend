@@ -15,3 +15,6 @@
 
 # Runtime caches (including Microsoft JWKS data and lock files)
 /storage/cache/
+
+# Generated deployment artifacts (keep outside source commits)
+/deployment-packages/
