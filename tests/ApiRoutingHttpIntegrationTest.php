@@ -5,6 +5,13 @@ declare(strict_types=1);
 function apiRoutingAssert(bool $condition, string $message): void
 {
     if (!$condition) {
+        $context = $GLOBALS['apiRoutingLastRequest'] ?? null;
+        if (is_array($context)) {
+            $message .= ' [request=' . ($context['method'] ?? '?') . ' ' . ($context['path'] ?? '?') .
+                '; expected=' . ($context['expected'] ?? '?') . '; actual=' . ($context['status'] ?? '?') .
+                '; body=' . ($context['body'] ?? '') . '; headers=' . ($context['headers'] ?? '') .
+                '; client_error=' . ($context['client_error'] ?? '') . ']';
+        }
         throw new RuntimeException($message);
     }
 }
@@ -20,13 +27,21 @@ function apiRoutingRequest(string $url, string $method = 'GET', array $headers =
         'timeout' => 3,
     ]]);
     $response = @file_get_contents($url, false, $context);
-    apiRoutingAssert(is_string($response), 'Loopback request failed.');
     $status = 0;
     foreach ($http_response_header ?? [] as $header) {
         if (preg_match('/\AHTTP\/\S+\s+(\d{3})/', $header, $matches) === 1) {
             $status = (int) $matches[1];
         }
     }
+    $safeBody = is_string($response) ? substr($response, 0, 1000) : '';
+    $safeBody = preg_replace('/("(?:nonce|token|csrfToken|csrf_token|password|secret|api_key)"\s*:\s*)"[^"]*"/i', '$1"[REDACTED]"', $safeBody);
+    $safeHeaders = array_values(array_filter($http_response_header ?? [], static fn(string $header): bool => preg_match('/\A(?:HTTP\/|Content-Type:|Cache-Control:|Allow:)/i', $header) === 1));
+    $GLOBALS['apiRoutingLastRequest'] = [
+        'method' => $method, 'path' => parse_url($url, PHP_URL_PATH), 'expected' => 'assertion-specific', 'status' => $status,
+        'body' => is_string($safeBody) ? $safeBody : '', 'headers' => implode('|', $safeHeaders),
+        'client_error' => is_string(error_get_last()['message'] ?? null) ? error_get_last()['message'] : '',
+    ];
+    apiRoutingAssert(is_string($response), 'Loopback request failed.');
     return [$status, $response, $http_response_header ?? []];
 }
 
@@ -44,8 +59,10 @@ fclose($socket);
 $port = (int) substr(strrchr((string) $address, ':'), 1);
 $sessionDirectory = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'safeop-api-routing-' . bin2hex(random_bytes(8));
 apiRoutingAssert(mkdir($sessionDirectory, 0700), 'Could not create isolated test session directory.');
-$command = [PHP_BINARY, '-d', 'display_errors=0', '-d', 'session.save_path=' . $sessionDirectory, '-S', '127.0.0.1:' . $port, '-t', dirname(__DIR__), dirname(__DIR__) . '/router.php'];
-$environment = array_merge(getenv() ?: [], [
+$stdoutLog = tempnam(sys_get_temp_dir(), 'safeop-routing-out-');
+$stderrLog = tempnam(sys_get_temp_dir(), 'safeop-routing-err-');
+apiRoutingAssert(is_string($stdoutLog) && is_string($stderrLog), 'Could not create isolated server log files.');
+$testEnvironment = [
     'APP_ENV' => 'local',
     'ACCOUNT_PROFILE_LOCAL_M365_ENABLED' => 'true',
     'DRIVER_FILE_INTEGRATION_ENABLED' => 'false',
@@ -59,17 +76,23 @@ $environment = array_merge(getenv() ?: [], [
     'AUTH_COOKIE_PATH' => '/',
     'AUTH_COOKIE_DOMAIN' => '',
     'AUTH_COOKIE_SAMESITE' => 'Lax',
-]);
+];
+$environment = array_merge(getenv() ?: [], $testEnvironment);
+$preloadFile = $sessionDirectory . DIRECTORY_SEPARATOR . 'test-env.php';
+$preloadCode = "<?php\n\$testEnv = " . var_export($testEnvironment, true) . ";\n\$_ENV = array_merge(\$_ENV, \$testEnv);\n\$_SERVER = array_merge(\$_SERVER, \$testEnv);\nforeach (\$testEnv as \$key => \$value) { putenv(\$key . '=' . \$value); }\n";
+apiRoutingAssert(file_put_contents($preloadFile, $preloadCode) !== false, 'Could not create isolated test environment bootstrap.');
+$command = [PHP_BINARY, '-d', 'display_errors=0', '-d', 'auto_prepend_file=' . $preloadFile, '-d', 'session.save_path=' . $sessionDirectory, '-S', '127.0.0.1:' . $port, '-t', dirname(__DIR__), dirname(__DIR__) . '/router.php'];
 $pipes = [];
-$process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, dirname(__DIR__), $environment);
+$process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['file', $stdoutLog, 'a'], 2 => ['file', $stderrLog, 'a']], $pipes, dirname(__DIR__), $environment);
 apiRoutingAssert(is_resource($process), 'Could not start PHP built-in server.');
 fclose($pipes[0]);
-stream_set_blocking($pipes[2], false);
 $base = 'http://127.0.0.1:' . $port;
 
 try {
     $ready = false;
-    for ($attempt = 0; $attempt < 40; $attempt++) {
+    for ($attempt = 0; $attempt < 30; $attempt++) {
+        $processStatus = proc_get_status($process);
+        if (!$processStatus['running']) break;
         $probe = @file_get_contents($base . '/not-a-route', false, stream_context_create(['http' => ['timeout' => 0.2, 'ignore_errors' => true]]));
         if (is_string($probe)) {
             $ready = true;
@@ -160,10 +183,22 @@ try {
 
     echo "API routing HTTP integration tests passed (" . count($routes) . " allowlisted paths checked).\n";
 } finally {
-    proc_terminate($process);
-    fclose($pipes[1]);
-    fclose($pipes[2]);
-    proc_close($process);
+    if (is_resource($process)) {
+        $status = proc_get_status($process);
+        if ($status['running']) proc_terminate($process);
+        $deadline = microtime(true) + 2.0;
+        do { $status = proc_get_status($process); if (!$status['running']) break; usleep(50000); } while (microtime(true) < $deadline);
+        if ($status['running'] && DIRECTORY_SEPARATOR !== '\\') proc_terminate($process, 9);
+        proc_close($process);
+    }
+    foreach ([['STDOUT', $stdoutLog], ['STDERR', $stderrLog]] as [$label, $logPath]) {
+        $output = is_file($logPath) ? file_get_contents($logPath) : '';
+        if (is_string($output) && $output !== '') {
+            $output = preg_replace('/(?i)(authorization|cookie|set-cookie|csrf[^:= ]*|nonce|token|password|secret|api[_-]?key)(\s*[:=]\s*)[^\s;]+/', '$1$2[REDACTED]', $output);
+            file_put_contents('php://stderr', '[routing-server-' . strtolower($label) . '] ' . substr($output, 0, 3000) . PHP_EOL);
+        }
+        if (is_file($logPath)) unlink($logPath);
+    }
     foreach (scandir($sessionDirectory) ?: [] as $entry) {
         if ($entry !== '.' && $entry !== '..' && is_file($sessionDirectory . DIRECTORY_SEPARATOR . $entry)) {
             unlink($sessionDirectory . DIRECTORY_SEPARATOR . $entry);

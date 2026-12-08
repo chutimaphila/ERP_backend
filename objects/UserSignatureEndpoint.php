@@ -14,6 +14,8 @@ require_once __DIR__ . '/AccountProfileLookup.php';
 require_once __DIR__ . '/StandalonePrincipalResolver.php';
 require_once __DIR__ . '/UserSignatureRepository.php';
 require_once __DIR__ . '/UserSignatureRequest.php';
+require_once __DIR__ . '/UserSignatureFileStorage.php';
+require_once __DIR__ . '/../config/signature_storage.php';
 
 final class UserSignatureEndpoint
 {
@@ -74,9 +76,56 @@ final class UserSignatureEndpoint
         }
 
         try {
+            $storageMode = SignatureStorageConfig::mode();
+            $fileStorage = null;
+            if ($storageMode === 'dual') {
+                if (!SignatureStorageConfig::dualWriteEnabled()) throw new RuntimeException('Dual signature storage is not enabled.');
+                $fileStorage = new UserSignatureFileStorage(SignatureStorageConfig::path());
+            } elseif ($storageMode === 'file_only') {
+                if (!SignatureStorageConfig::fileOnlyEnabled()) throw new RuntimeException('File-only signature storage is not enabled.');
+                $fileStorage = new UserSignatureFileStorage(SignatureStorageConfig::path());
+            }
             $repository = new UserSignatureRepository(Database::connect('kpattgroup_user'));
             if ($method === 'GET') {
                 $saved = $repository->findByObjectId($identity['oid']);
+                if ($saved !== null && $storageMode === 'blob' && !is_string($saved['signature_image'])) {
+                    throw new RuntimeException('BLOB signature is unavailable.');
+                }
+                if ($saved !== null && $storageMode === 'dual') {
+                    $metadata = $repository->findFileMetadataByObjectId($identity['oid']);
+                    $filename = $metadata['signature_filename'] ?? null; $size = $metadata['file_size'] ?? null;
+                    if (($filename === null) !== ($size === null)) throw new RuntimeException('Signature metadata is incomplete.');
+                    if ($filename !== null) {
+                        $fileBytes = $fileStorage->read($filename, (int) $size, $saved['mime_type']);
+                        if (!hash_equals(hash('sha256', $saved['signature_image']), hash('sha256', $fileBytes))) throw new RuntimeException('Signature file does not match the legacy BLOB.');
+                        $saved['signature_image'] = $fileBytes;
+                    }
+                }
+                if ($saved !== null && $storageMode === 'file_only') {
+                    $recordMode = $repository->findStorageModeByObjectId($identity['oid']);
+                    $metadata = $repository->findFileMetadataByObjectId($identity['oid']);
+                    $filename = $metadata['signature_filename'] ?? null; $size = $metadata['file_size'] ?? null;
+                    if (($filename === null) !== ($size === null)) throw new RuntimeException('Signature metadata is incomplete.');
+                    if ($recordMode === 'file_only') {
+                        if ($saved['signature_image'] !== null || !is_string($filename) || !is_numeric($size)) throw new RuntimeException('File-only signature state is invalid.');
+                        $saved['signature_image'] = $fileStorage->read($filename, (int) $size, $saved['mime_type']);
+                    } elseif (in_array($recordMode, ['blob', 'dual'], true) && is_string($saved['signature_image'])) {
+                        $checkedBlob = UserSignatureRequest::parse(json_encode([
+                            'signature_name' => $saved['signature_name'],
+                            'signature_image' => 'data:' . $saved['mime_type'] . ';base64,' . base64_encode($saved['signature_image']),
+                        ], JSON_THROW_ON_ERROR));
+                        if ($recordMode === 'dual') {
+                            if (!is_string($filename) || !is_numeric($size)) throw new RuntimeException('Dual signature metadata is missing.');
+                            $fileBytes = $fileStorage->read($filename, (int) $size, $saved['mime_type']);
+                            if (!hash_equals(hash('sha256', $checkedBlob['signature_image']), hash('sha256', $fileBytes))) throw new RuntimeException('Dual signature file does not match its BLOB.');
+                        } elseif ($filename !== null) {
+                            throw new RuntimeException('BLOB signature has unexpected file metadata.');
+                        }
+                        $saved['signature_image'] = $checkedBlob['signature_image'];
+                    } else {
+                        throw new RuntimeException('Signature storage marker or BLOB is invalid.');
+                    }
+                }
                 self::success([
                     'has_signature' => $saved !== null,
                     'signature_name' => $saved['signature_name'] ?? $identity['displayName'],
@@ -86,10 +135,35 @@ final class UserSignatureEndpoint
                 ]);
             }
             if ($method === 'PUT') {
-                $repository->upsert($identity['email'], $identity['oid'], $payload['signature_name'], $payload['signature_image'], $payload['mime_type']);
+                if ($storageMode === 'blob') {
+                    $repository->upsert($identity['email'], $identity['oid'], $payload['signature_name'], $payload['signature_image'], $payload['mime_type']);
+                } elseif ($storageMode === 'file_only') {
+                    $filename = $fileStorage->write($payload['signature_image'], $payload['mime_type']);
+                    try {
+                        $repository->begin();
+                        $repository->upsertFileOnly($identity['email'], $identity['oid'], $payload['signature_name'], $payload['mime_type'], $filename, strlen($payload['signature_image']));
+                        $repository->commit();
+                    } catch (Throwable $exception) {
+                        $repository->rollback();
+                        // Keep immutable files when commit outcome may be uncertain.
+                        throw $exception;
+                    }
+                } else {
+                    $filename = $fileStorage->write($payload['signature_image'], $payload['mime_type']);
+                    try {
+                        $repository->begin();
+                        $repository->upsertDual($identity['email'], $identity['oid'], $payload['signature_name'], $payload['signature_image'], $payload['mime_type'], $filename);
+                        $repository->commit();
+                    } catch (Throwable $exception) {
+                        $repository->rollback();
+                        // Keep immutable files after any persistence error; commit outcome may be uncertain.
+                        throw $exception;
+                    }
+                }
                 self::success(['saved' => true]);
             }
-            $repository->deleteByObjectId($identity['oid']);
+            if ($storageMode === 'dual') { $repository->begin(); try { $repository->deleteByObjectId($identity['oid']); $repository->commit(); } catch (Throwable $exception) { $repository->rollback(); throw $exception; } }
+            else $repository->deleteByObjectId($identity['oid']);
             self::success(['deleted' => true]);
         } catch (Throwable) {
             error_log('[User Signature API] Database operation failed.');
