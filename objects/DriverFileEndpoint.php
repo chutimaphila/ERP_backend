@@ -16,7 +16,7 @@ final class DriverFileEndpoint
         string $kind,
         ?callable $referenceResolver = null,
         ?callable $clientFactory = null
-    ): never
+    ): void
     {
         $configuration = DriverFileConfig::fromEnvironment();
         $route = null;
@@ -36,11 +36,15 @@ final class DriverFileEndpoint
                 $route = self::route($documentRequest['type']);
                 $referenceLookup = 'employee_code';
             } elseif (in_array($kind, ['criminalrecord', 'drivinglicense', 'idcard'], true)) {
-                $parameterName = match ($kind) {
-                    'criminalrecord' => 'criminalrecord_file',
-                    'drivinglicense' => 'drivinglicense',
-                    'idcard' => 'idcard',
-                };
+                if ($kind === 'criminalrecord') {
+                    $parameterName = 'criminalrecord_file';
+                } elseif ($kind === 'drivinglicense') {
+                    $parameterName = 'drivinglicense';
+                } elseif ($kind === 'idcard') {
+                    $parameterName = 'idcard';
+                } else {
+                    throw new InvalidArgumentException('Unknown driver file operation.');
+                }
                 $identifier = DriverFileRequest::databaseReference($query, $rawQuery, $parameterName);
                 $route = self::route($kind);
             } else {
@@ -53,7 +57,7 @@ final class DriverFileEndpoint
                 }
                 $route = self::route($kind);
             }
-        } catch (InvalidArgumentException) {
+        } catch (InvalidArgumentException $compatException) {
             DriverFileHttpError::send(400, 'INVALID_REQUEST', 'Invalid driver code or request parameters.');
         }
 
@@ -75,16 +79,19 @@ final class DriverFileEndpoint
             } else {
                 require_once __DIR__ . '/../config/erp_database.php';
                 $driver = new Driver(Database::connect('kpattgroup_admin'));
-                $reference = match ($referenceLookup) {
-                    'stored_value' => $driver->getDocumentReferenceByStoredValue($route['reference_method'], $identifier),
-                    'employee_code' => $driver->getDocumentReferenceByEmployeeCode($identifier, $route['reference_method']),
-                    'code' => match ($route['reference_method']) {
-                        'healthcheck' => $driver->getHealthCheckFileReferenceByCode($identifier),
-                        'profile' => $driver->getProfileImageFileReferenceByCode($identifier),
-                        default => throw new LogicException('Unsupported legacy driver file route.'),
-                    },
-                    default => throw new LogicException('Unsupported employee file lookup.'),
-                };
+                if ($referenceLookup === 'stored_value') {
+                    $reference = $driver->getDocumentReferenceByStoredValue($route['reference_method'], $identifier);
+                } elseif ($referenceLookup === 'employee_code') {
+                    $reference = $driver->getDocumentReferenceByEmployeeCode($identifier, $route['reference_method']);
+                } elseif ($referenceLookup === 'code' && $route['reference_method'] === 'healthcheck') {
+                    $reference = $driver->getHealthCheckFileReferenceByCode($identifier);
+                } elseif ($referenceLookup === 'code' && $route['reference_method'] === 'profile') {
+                    $reference = $driver->getProfileImageFileReferenceByCode($identifier);
+                } elseif ($referenceLookup === 'code') {
+                    throw new LogicException('Unsupported legacy driver file route.');
+                } else {
+                    throw new LogicException('Unsupported employee file lookup.');
+                }
             }
 
             if ($reference === null) {
@@ -94,17 +101,22 @@ final class DriverFileEndpoint
             $client = $clientFactory !== null
                 ? $clientFactory($route['reference_method'])
                 : new ErpFileClient(null, ErpApiConfig::getBaseUrl());
-            $file = match ($route['reference_method']) {
-                'healthcheck' => $client->healthCheckDocument($reference),
-                'profile' => $client->profileImage($reference),
-                'criminalrecord' => $client->criminalRecordDocument($reference),
-                'drivinglicense' => $client->drivingLicenseDocument($reference),
-                'idcard' => $client->idCardDocument($reference),
-                default => throw new LogicException('Unsupported employee file route.'),
-            };
+            if ($route['reference_method'] === 'healthcheck') {
+                $file = $client->healthCheckDocument($reference);
+            } elseif ($route['reference_method'] === 'profile') {
+                $file = $client->profileImage($reference);
+            } elseif ($route['reference_method'] === 'criminalrecord') {
+                $file = $client->criminalRecordDocument($reference);
+            } elseif ($route['reference_method'] === 'drivinglicense') {
+                $file = $client->drivingLicenseDocument($reference);
+            } elseif ($route['reference_method'] === 'idcard') {
+                $file = $client->idCardDocument($reference);
+            } else {
+                throw new LogicException('Unsupported employee file route.');
+            }
 
             DriverFileResponseSender::send($file);
-        } catch (DriverFileReferenceAmbiguousException) {
+        } catch (DriverFileReferenceAmbiguousException $compatException) {
             DriverFileHttpError::send(409, 'DRIVER_REFERENCE_AMBIGUOUS', 'Driver file reference is ambiguous.');
         } catch (ErpFileException $exception) {
             if ($exception->reason() === 'file_not_found') {
@@ -122,7 +134,7 @@ final class DriverFileEndpoint
             }
             error_log('[Driver File API] upstream operation failed (' . $diagnostic . ').');
             DriverFileHttpError::send(502, 'FILE_UNAVAILABLE', 'Requested file is unavailable.');
-        } catch (Throwable) {
+        } catch (Throwable $compatException) {
             error_log('[Driver File API] file retrieval failed.');
             DriverFileHttpError::send(500, 'FILE_UNAVAILABLE', 'Requested file is unavailable.');
         }
@@ -130,14 +142,12 @@ final class DriverFileEndpoint
 
     private static function route(string $kind): array
     {
-        return match ($kind) {
-            'healthcheck' => ['reference_method' => 'healthcheck'],
-            'profile' => ['reference_method' => 'profile'],
-            'criminalrecord' => ['reference_method' => 'criminalrecord'],
-            'drivinglicense' => ['reference_method' => 'drivinglicense'],
-            'idcard' => ['reference_method' => 'idcard'],
-            default => throw new InvalidArgumentException('Unknown driver file operation.'),
-        };
+        if ($kind === 'healthcheck' || $kind === 'profile' || $kind === 'criminalrecord' ||
+            $kind === 'drivinglicense' || $kind === 'idcard') {
+            return ['reference_method' => $kind];
+        }
+
+        throw new InvalidArgumentException('Unknown driver file operation.');
     }
 
     public static function isLoopbackAddress(string $address): bool

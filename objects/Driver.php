@@ -129,12 +129,15 @@ class Driver
             mb_strlen($employeeCode, 'UTF-8') > 6 || preg_match('/[\x00-\x1F\x7F]/', $employeeCode) === 1) {
             throw new InvalidArgumentException('Invalid employee code.');
         }
-        $column = match ($documentType) {
-            'criminalrecord' => 'CRIMINALRECORD_NAME',
-            'drivinglicense' => 'DRIVINGLICENSE_NAME',
-            'idcard' => 'IDCARD_NAME',
-            default => throw new InvalidArgumentException('Unsupported employee document type.'),
-        };
+        if ($documentType === 'criminalrecord') {
+            $column = 'CRIMINALRECORD_NAME';
+        } elseif ($documentType === 'drivinglicense') {
+            $column = 'DRIVINGLICENSE_NAME';
+        } elseif ($documentType === 'idcard') {
+            $column = 'IDCARD_NAME';
+        } else {
+            throw new InvalidArgumentException('Unsupported employee document type.');
+        }
 
         $statement = $this->conn->prepare(
             "SELECT EMPLOYEE_CODE, {$column} FROM {$this->employeeTable} " .
@@ -164,14 +167,19 @@ class Driver
     /** Verify a submitted file reference against a current driver row before upstream retrieval. */
     public function getDocumentReferenceByStoredValue(string $documentType, string $reference): ?string
     {
-        $column = match ($documentType) {
-            'healthcheck' => 'HEALTHCHECKUP_NAME',
-            'profile' => 'PROFILEIMAGE_NAME',
-            'criminalrecord' => 'CRIMINALRECORD_NAME',
-            'drivinglicense' => 'DRIVINGLICENSE_NAME',
-            'idcard' => 'IDCARD_NAME',
-            default => throw new InvalidArgumentException('Unsupported employee document type.'),
-        };
+        if ($documentType === 'healthcheck') {
+            $column = 'HEALTHCHECKUP_NAME';
+        } elseif ($documentType === 'profile') {
+            $column = 'PROFILEIMAGE_NAME';
+        } elseif ($documentType === 'criminalrecord') {
+            $column = 'CRIMINALRECORD_NAME';
+        } elseif ($documentType === 'drivinglicense') {
+            $column = 'DRIVINGLICENSE_NAME';
+        } elseif ($documentType === 'idcard') {
+            $column = 'IDCARD_NAME';
+        } else {
+            throw new InvalidArgumentException('Unsupported employee document type.');
+        }
 
         if ($reference === '' || trim($reference) === '' || !mb_check_encoding($reference, 'UTF-8') ||
             mb_strlen($reference, 'UTF-8') > 100 || preg_match('/[\x00-\x1F\x7F]/', $reference) === 1) {

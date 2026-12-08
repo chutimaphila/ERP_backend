@@ -89,9 +89,10 @@ try {
         }
     });
 
+    if (is_file($marker)) { unlink($marker); }
     runDsServer('false', 'production', $marker, static function (string $base) use ($key, $marker): void {
-        [$status] = dsHttpCall($base . '/api/driver-support/driver?EMPLOYEE_CODE=000123', ['X-API-Key: ' . $key]);
-        dsHttpAssert($status === 503, 'Disabled production integration did not fail closed.');
+        [$status, $body] = dsHttpCall($base . '/api/driver-support/driver?EMPLOYEE_CODE=000123', ['X-API-Key: ' . $key]);
+        dsHttpAssert($status === 503, 'Disabled production integration did not fail closed (HTTP ' . $status . ', body=' . $body . ').');
         dsHttpAssert(!is_file($marker), 'Disabled production integration reached repository factory.');
     });
 

@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/PhpCompatibility.php';
+
 /** Strict request parser for the fixed employee file endpoints. */
 final class DriverFileRequest
 {
@@ -9,7 +11,7 @@ final class DriverFileRequest
     public static function databaseReference(array $query, string $rawQuery, string $parameterName): string
     {
         $parts = explode('&', $rawQuery);
-        if (count($parts) !== 1 || !str_contains($parts[0], '=')) {
+        if (count($parts) !== 1 || !PhpCompatibility::contains($parts[0], '=')) {
             throw new InvalidArgumentException('Invalid request parameters.');
         }
 
@@ -35,7 +37,7 @@ final class DriverFileRequest
         $expected = ['employeeCode', 'type'];
         $seen = [];
         foreach (explode('&', $rawQuery) as $part) {
-            if ($part === '' || !str_contains($part, '=')) {
+            if ($part === '' || !PhpCompatibility::contains($part, '=')) {
                 throw new InvalidArgumentException('Invalid request parameters.');
             }
             $rawName = explode('=', $part, 2)[0];
@@ -69,7 +71,7 @@ final class DriverFileRequest
     public static function code(array $query, string $rawQuery, array $allowedParameterNames = ['code']): string
     {
         $parts = explode('&', $rawQuery);
-        if (count($parts) !== 1 || !str_contains($parts[0], '=')) {
+        if (count($parts) !== 1 || !PhpCompatibility::contains($parts[0], '=')) {
             throw new InvalidArgumentException('Invalid request parameters.');
         }
 

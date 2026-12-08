@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../objects/DriverSupportRepository.php';
 
+function driverSupportContains(string $haystack, string $needle): bool { return strpos($haystack, $needle) !== false; }
+
 function driverSupportAssert(bool $condition, string $message): void
 {
     if (!$condition) {
@@ -17,7 +19,7 @@ function driverSupportExpect(callable $action, string $message): void
         $action();
     } catch (UnexpectedValueException $exception) {
         driverSupportAssert(
-            !str_contains($exception->getMessage(), 'SYNTHETIC-POLICY'),
+            driverSupportContains($exception->getMessage(), 'SYNTHETIC-POLICY') === false,
             'Exception exposed fixture data.'
         );
         return;
@@ -29,28 +31,34 @@ final class DriverSupportFixtureStatement extends PDOStatement
 {
     private array $bindings = [];
     private array $rows = [];
+    private $pdo;
+    private $sql;
 
-    public function __construct(private DriverSupportFixturePdo $pdo, private string $sql)
+    public function __construct(DriverSupportFixturePdo $pdo, string $sql)
     {
+        $this->pdo = $pdo;
+        $this->sql = $sql;
     }
 
-    public function bindValue(string|int $param, mixed $value, int $type = PDO::PARAM_STR): bool
+    #[\ReturnTypeWillChange]
+    public function bindValue($param, $value, $type = null)
     {
         $this->bindings[$param] = [$value, $type];
         return true;
     }
 
-    public function execute(?array $params = null): bool
+    #[\ReturnTypeWillChange]
+    public function execute($params = null)
     {
         $this->pdo->executed[] = ['sql' => $this->sql, 'bindings' => $this->bindings];
-        if (str_contains($this->sql, 'FROM customer_data')) {
+        if (driverSupportContains($this->sql, 'FROM customer_data') !== false) {
             $codes = array_map(static fn(array $binding): string => (string) $binding[0], $this->bindings);
             foreach ($this->pdo->customers as $row) {
                 if (in_array((string) $row['CODE'], $codes, true)) {
                     $this->rows[] = $row;
                 }
             }
-        } elseif (str_contains($this->sql, 'FROM employee_mt')) {
+        } elseif (driverSupportContains($this->sql, 'FROM employee_mt') !== false) {
             $code = $this->bindings[':employee_code'][0];
             foreach ($this->pdo->drivers as $row) {
                 if (
@@ -64,7 +72,7 @@ final class DriverSupportFixtureStatement extends PDOStatement
                     ]));
                 }
             }
-        } elseif (str_contains($this->sql, 'WHERE VH_REGIS_PLATE =')) {
+        } elseif (driverSupportContains($this->sql, 'WHERE VH_REGIS_PLATE =') !== false) {
             $plate = $this->bindings[':license_plate'][0];
             foreach ($this->pdo->vehicles as $row) {
                 if ($row['VH_REGIS_PLATE'] === $plate) {
@@ -86,12 +94,14 @@ final class DriverSupportFixtureStatement extends PDOStatement
         return true;
     }
 
-    public function fetch(int $mode = PDO::FETCH_DEFAULT, int $cursorOrientation = PDO::FETCH_ORI_NEXT, int $cursorOffset = 0): mixed
+    #[\ReturnTypeWillChange]
+    public function fetch($mode = null, $cursorOrientation = null, $cursorOffset = null)
     {
         return $this->rows[0] ?? false;
     }
 
-    public function fetchAll(int $mode = PDO::FETCH_DEFAULT, mixed ...$args): array
+    #[\ReturnTypeWillChange]
+    public function fetchAll($mode = null, $className = null, $constructorArguments = null, ...$args)
     {
         return $this->rows;
     }
@@ -100,19 +110,23 @@ final class DriverSupportFixtureStatement extends PDOStatement
 final class DriverSupportFixturePdo extends PDO
 {
     public array $executed = [];
+    public array $drivers;
+    public array $vehicles;
+    public array $customers;
+    public bool $customerQueryFailure;
 
-    public function __construct(
-        public array $drivers = [],
-        public array $vehicles = [],
-        public array $customers = [],
-        public bool $customerQueryFailure = false
-    )
+    public function __construct(array $drivers = [], array $vehicles = [], array $customers = [], bool $customerQueryFailure = false)
     {
+        $this->drivers = $drivers;
+        $this->vehicles = $vehicles;
+        $this->customers = $customers;
+        $this->customerQueryFailure = $customerQueryFailure;
     }
 
-    public function prepare(string $query, array $options = []): PDOStatement|false
+    #[\ReturnTypeWillChange]
+    public function prepare($query, $options = null)
     {
-        if (str_contains($query, 'FROM customer_data') && $this->customerQueryFailure) {
+        if (driverSupportContains($query, 'FROM customer_data') !== false && $this->customerQueryFailure) {
             throw new PDOException('Synthetic customer query failure.');
         }
         return new DriverSupportFixtureStatement($this, $query);
@@ -157,8 +171,8 @@ driverSupportAssert($driver['DRIVER_LC_EXP'] === '2030-01-02' && $driver['HEALTH
 driverSupportAssert($repository->findEligibleDriverByEmployeeCode('missing') === null, 'Missing employee should return null.');
 driverSupportAssert($repository->findEligibleDriverByEmployeeCode('0008') === null, 'Non-driver should return null.');
 driverSupportAssert($repository->findEligibleDriverByEmployeeCode('0009') === null, 'Resigned driver should return null.');
-driverSupportAssert(str_contains($pdo->executed[0]['sql'], 'EMPLOYEE_CODE = :employee_code') && preg_match('/(?:^|[\s,])CODE\s*=/', $pdo->executed[0]['sql']) !== 1, 'Driver lookup did not query EMPLOYEE_CODE.');
-driverSupportAssert(str_contains($pdo->executed[0]['sql'], 'TRIM(POSIT)') && str_contains($pdo->executed[0]['sql'], 'RESIGN IS NULL'), 'Driver eligibility rules changed.');
+driverSupportAssert(driverSupportContains($pdo->executed[0]['sql'], 'EMPLOYEE_CODE = :employee_code') && preg_match('/(?:^|[\s,])CODE\s*=/', $pdo->executed[0]['sql']) !== 1, 'Driver lookup did not query EMPLOYEE_CODE.');
+driverSupportAssert(driverSupportContains($pdo->executed[0]['sql'], 'TRIM(POSIT)') && driverSupportContains($pdo->executed[0]['sql'], 'RESIGN IS NULL'), 'Driver eligibility rules changed.');
 
 $customerDrivers = [
     ['EMPLOYEE_CODE' => '0020', 'CODE' => 'INTERNAL-20', 'TITLE_NAME' => null, 'FNAME' => 'Synthetic', 'LNAME' => 'Match', 'M_CUSTOMER' => 'C0001', 'RESIGN' => null, 'DRIVER_LC_EXP' => null, 'HEALTHCHECKUP_DATE' => null, 'POSIT' => 'Driver'],
@@ -175,7 +189,7 @@ $customerRows = [
     ['CODE' => 'C0003', 'FULL_NAME' => 'Conflict B', 'SHORT_NAME' => 'B'],
 ];
 $driverPdo = new DriverSupportFixturePdo($customerDrivers);
-$customerPdo = new DriverSupportFixturePdo(customers: $customerRows);
+$customerPdo = new DriverSupportFixturePdo([], [], $customerRows);
 $customerRepository = new DriverSupportRepository($driverPdo, $customerPdo);
 foreach ([
     ['0020', 'ชื่อลูกค้าทดสอบ', 'ชื่อย่อ'],
@@ -192,12 +206,12 @@ foreach ([
     driverSupportAssert($enriched['CUSTOMER_SHORT_NAME'] === $expectedShortName, 'Customer short-name mapping or duplicate policy failed.');
 }
 driverSupportAssert(count($customerPdo->executed) === 4, 'Null customer code should not query the customer database.');
-driverSupportAssert(str_contains($customerPdo->executed[0]['sql'], 'SELECT CODE, FULL_NAME, SHORT_NAME FROM customer_data WHERE CODE IN ('), 'Customer lookup query or selected columns changed.');
+driverSupportAssert(driverSupportContains($customerPdo->executed[0]['sql'], 'SELECT CODE, FULL_NAME, SHORT_NAME FROM customer_data WHERE CODE IN ('), 'Customer lookup query or selected columns changed.');
 driverSupportAssert($customerPdo->executed[0]['bindings'][':customer0'] === ['C0001', PDO::PARAM_STR], 'Customer code was not bound as a string.');
 $missingCustomerRecord = $customerRepository->findEligibleDriverByEmployeeCode('0023');
 driverSupportAssert($missingCustomerRecord !== null, 'Missing customer changed driver eligibility.');
 
-$failingCustomerPdo = new DriverSupportFixturePdo(customerQueryFailure: true);
+$failingCustomerPdo = new DriverSupportFixturePdo([], [], [], true);
 $failureRepository = new DriverSupportRepository($driverPdo, $failingCustomerPdo);
 $failureDriver = $failureRepository->findEligibleDriverByEmployeeCode('0020');
 try {
@@ -212,8 +226,8 @@ driverSupportAssert($vehicle !== null && $vehicle['VH_CODE'] === 'V-001', 'Vehic
 driverSupportAssert($vehicle['INRC_POLICY_NO'] === 'SYNTHETIC-POLICY-001' && $vehicle['ACT_EXP_DATE'] === null, 'Nullable or string vehicle fields were not preserved.');
 driverSupportAssert(array_keys($vehicle) === ['VH_CODE', 'DRIVER_CODE', 'INRC_NAME', 'INRC_POLICY_NO', 'INRC_EXP_DATE', 'ACT_POLICY_NO', 'ACT_EXP_DATE', 'TAX_EXP_DATE', 'VH_CHECKUP_DATE'], 'Vehicle response mapping exposed unexpected fields.');
 driverSupportAssert($repository->findVehicleByLicensePlate('PLATE') === null, 'Vehicle lookup used partial matching.');
-driverSupportAssert(str_contains($pdo->executed[4]['sql'], 'VH_REGIS_PLATE = :license_plate') && !str_contains($pdo->executed[4]['sql'], 'LIKE'), 'Vehicle lookup was not exact.');
-driverSupportAssert(!str_contains($pdo->executed[4]['sql'], 'STATUS') && !str_contains($pdo->executed[4]['sql'], 'M_CUSTOMER'), 'Vehicle lookup applied unrequested status or factory filtering.');
+driverSupportAssert(driverSupportContains($pdo->executed[4]['sql'], 'VH_REGIS_PLATE = :license_plate') && !driverSupportContains($pdo->executed[4]['sql'], 'LIKE'), 'Vehicle lookup was not exact.');
+driverSupportAssert(!driverSupportContains($pdo->executed[4]['sql'], 'STATUS') && !driverSupportContains($pdo->executed[4]['sql'], 'M_CUSTOMER'), 'Vehicle lookup applied unrequested status or factory filtering.');
 
 $assigned = $repository->findVehiclesByDriverCode('0007');
 driverSupportAssert(count($assigned) === 2, 'Assigned vehicles did not return all matching vehicles.');
@@ -221,14 +235,14 @@ driverSupportAssert($assigned[0]['VH_CODE'] === 'V-001' && $assigned[1]['VH_CODE
 driverSupportAssert($assigned[0]['LICENSE_PLATE'] === 'PLATE-001', 'Assigned vehicle plate was not mapped to LICENSE_PLATE.');
 driverSupportAssert(!array_key_exists('VH_REGIS_PLATE', $assigned[0]), 'Database plate field leaked into the integration shape.');
 driverSupportAssert($repository->findVehiclesByDriverCode('no-vehicles') === [], 'No assigned vehicles should return an empty array.');
-driverSupportAssert(str_contains($pdo->executed[6]['sql'], 'DRIVER_CODE = :employee_code'), 'Assigned vehicle query did not use DRIVER_CODE.');
-driverSupportAssert(str_contains($pdo->executed[6]['sql'], 'ORDER BY VH_CODE ASC, VH_REGIS_PLATE ASC'), 'Assigned vehicle query has no deterministic order.');
-driverSupportAssert(!str_contains($pdo->executed[6]['sql'], 'DRIVER_NAME') && !str_contains($pdo->executed[6]['sql'], 'M_CUSTOMER'), 'Assigned vehicle query applied name or factory matching.');
+driverSupportAssert(driverSupportContains($pdo->executed[6]['sql'], 'DRIVER_CODE = :employee_code'), 'Assigned vehicle query did not use DRIVER_CODE.');
+driverSupportAssert(driverSupportContains($pdo->executed[6]['sql'], 'ORDER BY VH_CODE ASC, VH_REGIS_PLATE ASC'), 'Assigned vehicle query has no deterministic order.');
+driverSupportAssert(!driverSupportContains($pdo->executed[6]['sql'], 'DRIVER_NAME') && !driverSupportContains($pdo->executed[6]['sql'], 'M_CUSTOMER'), 'Assigned vehicle query applied name or factory matching.');
 
 $injection = "x' OR '1'='1";
 driverSupportAssert($repository->findVehicleByLicensePlate($injection) === null, 'Injection-like plate input returned a fixture match.');
 $injectionQuery = $pdo->executed[8];
-driverSupportAssert(str_contains($injectionQuery['sql'], 'VH_REGIS_PLATE = :license_plate') && $injectionQuery['bindings'][':license_plate'] === [$injection, PDO::PARAM_STR], 'Input was not isolated in a bound parameter.');
+driverSupportAssert(driverSupportContains($injectionQuery['sql'], 'VH_REGIS_PLATE = :license_plate') && $injectionQuery['bindings'][':license_plate'] === [$injection, PDO::PARAM_STR], 'Input was not isolated in a bound parameter.');
 
 $duplicatePlatePdo = new DriverSupportFixturePdo([], [
     syntheticVehicle('V-A', 'DUPLICATE', 'D'),
@@ -238,7 +252,7 @@ try {
     (new DriverSupportRepository($duplicatePlatePdo))->findVehicleByLicensePlate('DUPLICATE');
     throw new RuntimeException('Multiple license plate matches were silently accepted.');
 } catch (UnexpectedValueException $exception) {
-    driverSupportAssert(!str_contains($exception->getMessage(), 'DUPLICATE'), 'Duplicate lookup error exposed request data.');
+    driverSupportAssert(!driverSupportContains($exception->getMessage(), 'DUPLICATE'), 'Duplicate lookup error exposed request data.');
 }
 
 $invalidDatePdo = new DriverSupportFixturePdo([], [

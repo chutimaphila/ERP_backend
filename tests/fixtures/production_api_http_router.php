@@ -8,7 +8,7 @@ if (PHP_SAPI !== 'cli-server' || !in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.
 }
 
 $requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
-if (is_string($requestPath) && str_starts_with($requestPath, '/new-erp/api/__test/')) {
+if (is_string($requestPath) && strpos($requestPath, '/new-erp/api/__test/') === 0) {
     require_once __DIR__ . '/../../objects/ApiRouteDispatcher.php';
     $testRoutes = [
         '/api/__test/echo' => ['file' => __DIR__ . '/production_api_echo_endpoint.php', 'method' => 'POST'],

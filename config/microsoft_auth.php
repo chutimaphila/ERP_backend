@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/../objects/PhpCompatibility.php';
 require_once __DIR__ . '/../vendor/autoload.php';
 require_once __DIR__ . '/../objects/MicrosoftJwksProvider.php';
 require_once __DIR__ . '/../objects/MicrosoftIdTokenValidator.php';
@@ -93,7 +94,7 @@ final class MicrosoftAuthConfig
             throw new InvalidArgumentException('Invalid configuration: MICROSOFT_JWKS_CACHE_DIR.');
         }
         if ($isWindows) {
-            if (str_starts_with($path, '/') || str_starts_with($path, '\\') || str_starts_with($path, '//') || str_starts_with($path, '\\\\')) {
+            if (PhpCompatibility::startsWith($path, '/') || PhpCompatibility::startsWith($path, '\\') || PhpCompatibility::startsWith($path, '//') || PhpCompatibility::startsWith($path, '\\\\')) {
                 throw new InvalidArgumentException('Invalid configuration: MICROSOFT_JWKS_CACHE_DIR.');
             }
             $isAbsolute = $isWindowsDriveAbsolute;
@@ -102,16 +103,16 @@ final class MicrosoftAuthConfig
             }
             $segments = preg_split('~[\\\\/]~', $isAbsolute ? substr($path, 3) : $path);
             foreach ($segments as $segment) {
-                if ($segment !== '' && (str_ends_with($segment, '.') || str_ends_with($segment, ' ') || str_contains($segment, ':'))) {
+                if ($segment !== '' && (PhpCompatibility::endsWith($segment, '.') || PhpCompatibility::endsWith($segment, ' ') || PhpCompatibility::contains($segment, ':'))) {
                     throw new InvalidArgumentException('Invalid configuration: MICROSOFT_JWKS_CACHE_DIR.');
                 }
             }
         } else {
-            if (str_contains($path, '\\') || preg_match('/\A[A-Za-z]:/', $path)) {
+            if (PhpCompatibility::contains($path, '\\') || preg_match('/\A[A-Za-z]:/', $path)) {
                 throw new InvalidArgumentException('Invalid configuration: MICROSOFT_JWKS_CACHE_DIR.');
             }
-            $isAbsolute = str_starts_with($path, '/');
-            if (str_starts_with($path, '//')) {
+            $isAbsolute = PhpCompatibility::startsWith($path, '/');
+            if (PhpCompatibility::startsWith($path, '//')) {
                 throw new InvalidArgumentException('Invalid configuration: MICROSOFT_JWKS_CACHE_DIR.');
             }
             $segments = explode('/', $path);

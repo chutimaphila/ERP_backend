@@ -128,7 +128,7 @@ try {
     try {
         AuthSession::createAuthenticatedSession('', '42', 'Operation');
         throw new RuntimeException('Legacy session accepted a missing ERP access token.');
-    } catch (InvalidArgumentException) {
+    } catch (InvalidArgumentException $exception) {
         standaloneSessionAssert(!isset($_SESSION['auth']['erp_access_token']), 'A missing token was replaced with a fabricated value.');
     }
 

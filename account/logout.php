@@ -18,9 +18,9 @@ $localProfileMode = ErpApiConfig::isLocalMicrosoftProfileEnabled();
 if (!$localProfileMode) {
     try {
         StandaloneAuthConfig::assertAvailable();
-    } catch (LogicException) {
+    } catch (LogicException $compatException) {
         sendResponse(404, 'error', 'Endpoint not available.');
-    } catch (Throwable) {
+    } catch (Throwable $compatException) {
         error_log('[Standalone Account Logout] Configuration validation failed.');
         sendResponse(503, 'error', 'Authentication service is unavailable.');
     }
@@ -47,7 +47,7 @@ if (!$localProfileMode) {
     try {
         AuthSession::destroy();
         sendResponse(200, 'success', 'Application session logged out.');
-    } catch (Throwable) {
+    } catch (Throwable $compatException) {
         error_log('[Standalone Account Logout] Session invalidation failed.');
         sendResponse(500, 'error', 'Unable to log out.');
     }

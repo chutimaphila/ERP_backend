@@ -2,8 +2,9 @@
 
 declare(strict_types=1);
 
-use Firebase\JWT\JWT;
-use Firebase\JWT\Key;
+use MiladRahimi\Jwt\Cryptography\Algorithms\Rsa\RS256Verifier;
+use MiladRahimi\Jwt\Cryptography\Keys\RsaPublicKey;
+use MiladRahimi\Jwt\Parser;
 
 require_once __DIR__ . '/MicrosoftJwksProvider.php';
 require_once __DIR__ . '/VerifiedMicrosoftIdentity.php';
@@ -50,7 +51,8 @@ final class MicrosoftIdTokenValidator
             throw new InvalidArgumentException('Microsoft ID token is malformed.');
         }
         $header = $this->decodeSegment($parts[0]);
-        if (($header['alg'] ?? null) !== 'RS256'
+        if (($header['typ'] ?? null) !== 'JWT'
+            || ($header['alg'] ?? null) !== 'RS256'
             || !is_string($header['kid'] ?? null)
             || $header['kid'] === ''
             || array_key_exists('jku', $header)
@@ -61,25 +63,16 @@ final class MicrosoftIdTokenValidator
             throw new UnexpectedValueException('Microsoft ID token header is not allowed.');
         }
         $key = $this->jwks->getKey($header['kid']);
-        if (!$key instanceof Key || $key->getAlgorithm() !== 'RS256') {
+        if (!$key instanceof RsaPublicKey) {
             throw new UnexpectedValueException('Microsoft ID token signing key is unavailable.');
         }
 
-        $priorLeeway = JWT::$leeway;
-        $priorTimestamp = JWT::$timestamp;
-        try {
-            $now = ($this->clock)();
-            if (!is_int($now) || $now <= 0) {
-                throw new UnexpectedValueException('Microsoft ID token clock must return a positive Unix timestamp.');
-            }
-            JWT::$leeway = $this->clockSkew;
-            JWT::$timestamp = $now;
-            $decoded = JWT::decode($idToken, $key);
-        } finally {
-            JWT::$leeway = $priorLeeway;
-            JWT::$timestamp = $priorTimestamp;
+        $now = ($this->clock)();
+        if (!is_int($now) || $now <= 0) {
+            throw new UnexpectedValueException('Microsoft ID token clock must return a positive Unix timestamp.');
         }
-        $claims = (array) $decoded;
+        (new Parser(new RS256Verifier($key)))->verify($idToken);
+        $claims = $this->decodeSegment($parts[1]);
 
         foreach (['iss', 'tid', 'ver', 'nonce', 'oid', 'preferred_username', 'name'] as $claim) {
             if (!isset($claims[$claim]) || !is_string($claims[$claim]) || trim($claims[$claim]) === '') {
@@ -98,6 +91,9 @@ final class MicrosoftIdTokenValidator
         }
         foreach (['exp', 'iat', 'nbf'] as $claim) {
             if (!array_key_exists($claim, $claims) || !is_int($claims[$claim]) || $claims[$claim] <= 0) {
+                if (array_key_exists($claim, $claims) && (is_bool($claims[$claim]) || is_array($claims[$claim]))) {
+                    throw new UnexpectedValueException($claim . ' must be a number.');
+                }
                 throw new UnexpectedValueException('Microsoft ID token timestamp claim is invalid.');
             }
         }
@@ -109,6 +105,7 @@ final class MicrosoftIdTokenValidator
         }
         if (($claims['iat'] > $now && $claims['iat'] - $now > $this->clockSkew)
             || ($claims['nbf'] > $now && $claims['nbf'] - $now > $this->clockSkew)
+            || $claims['exp'] <= $now - $this->clockSkew
             || $claims['exp'] <= $claims['iat']
             || $claims['exp'] <= $claims['nbf']
         ) {

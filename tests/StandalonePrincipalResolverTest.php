@@ -13,7 +13,8 @@ function principalResolverAssert(bool $condition, string $message): void
 
 final class ResolverEligibilityFixture implements ErpAccountEligibilityPolicy
 {
-    public function __construct(private bool $eligible) {}
+    private bool $eligible;
+    public function __construct(bool $eligible) { $this->eligible = $eligible; }
     public function isEligible(ErpUserPrincipal $principal): bool { return $this->eligible; }
 }
 
@@ -28,6 +29,11 @@ function resolverPrincipal(string $role, string $userId = '42'): ErpUserPrincipa
         'Staff'
     );
 }
+
+$trustedFixtureIdentity = [
+    'tenant_id' => '11111111-2222-4333-8444-555555555555',
+    'object_id' => 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+];
 
 function resolverFixture(
     ?string $authType = 'standalone',
@@ -61,7 +67,15 @@ function resolverFixture(
 
 $events = [];
 $invalidated = false;
-$safety = resolverFixture(events: $events, invalidated: $invalidated)->resolve();
+$safety = resolverFixture(
+    'standalone',
+    ['tenant_id' => '11111111-2222-4333-8444-555555555555', 'object_id' => 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'],
+    null,
+    null,
+    null,
+    $events,
+    $invalidated
+)->resolve();
 principalResolverAssert($safety->role() === 'Safety', 'Current ERP role was not returned.');
 principalResolverAssert($events === ['session', 'identity', 'lookup', 'refresh'] && !$invalidated, 'Identity refresh sequence changed or invalidated a valid session.');
 
@@ -78,29 +92,29 @@ foreach ([null, 'upstream_erp'] as $type) {
     $events = [];
     $invalidated = false;
     try {
-        resolverFixture(authType: $type, events: $events, invalidated: $invalidated)->resolve();
+        resolverFixture($type, null, null, null, null, $events, $invalidated)->resolve();
         throw new RuntimeException('Missing or upstream session was accepted as standalone authentication.');
-    } catch (StandaloneAuthenticationRequired) {
+    } catch (StandaloneAuthenticationRequired $exception) {
         principalResolverAssert($events === ['session'] && !$invalidated, 'Non-standalone session was queried or invalidated.');
     }
 }
 
 try {
-    resolverFixture(authType: null)->resolve();
+    resolverFixture(null)->resolve();
     throw new RuntimeException('Local profile identity was accepted as Production application authentication.');
-} catch (StandaloneAuthenticationRequired) {
+} catch (StandaloneAuthenticationRequired $exception) {
 }
 
 foreach ([
-    ['deleted', static fn() => throw new AccountProfileNotFoundException()],
-    ['duplicate', static fn() => throw new AccountProfileAmbiguousException()],
+    ['deleted', static function () { throw new AccountProfileNotFoundException(); }],
+    ['duplicate', static function () { throw new AccountProfileAmbiguousException(); }],
 ] as [$case, $lookup]) {
     $events = [];
     $invalidated = false;
     try {
-        resolverFixture(lookup: $lookup, events: $events, invalidated: $invalidated)->resolve();
+        resolverFixture('standalone', $trustedFixtureIdentity, $lookup, null, null, $events, $invalidated)->resolve();
         throw new RuntimeException($case . ' mapping was accepted.');
-    } catch (StandaloneIdentityRejected) {
+    } catch (StandaloneIdentityRejected $exception) {
         principalResolverAssert($invalidated && end($events) === 'invalidate', $case . ' mapping did not invalidate the session.');
     }
 }
@@ -109,12 +123,16 @@ $events = [];
 $invalidated = false;
 try {
     resolverFixture(
-        eligibility: new ResolverEligibilityFixture(false),
-        events: $events,
-        invalidated: $invalidated
+        'standalone',
+        $trustedFixtureIdentity,
+        null,
+        new ResolverEligibilityFixture(false),
+        null,
+        $events,
+        $invalidated
     )->resolve();
     throw new RuntimeException('Ineligible ERP account was accepted.');
-} catch (StandaloneAccountIneligible) {
+} catch (StandaloneAccountIneligible $exception) {
     principalResolverAssert($invalidated && end($events) === 'invalidate', 'Eligibility denial did not invalidate the session.');
 }
 
@@ -122,9 +140,13 @@ $events = [];
 $invalidated = false;
 try {
     resolverFixture(
-        lookup: static fn() => throw new RuntimeException('synthetic database outage'),
-        events: $events,
-        invalidated: $invalidated
+        'standalone',
+        $trustedFixtureIdentity,
+        static function () { throw new RuntimeException('synthetic database outage'); },
+        null,
+        null,
+        $events,
+        $invalidated
     )->resolve();
     throw new RuntimeException('Database failure was accepted.');
 } catch (RuntimeException $exception) {
@@ -135,37 +157,53 @@ try {
 $events = [];
 $invalidated = false;
 $changedSafetyToUnknown = resolverFixture(
-    lookup: static fn() => resolverPrincipal('Unlisted Role'),
-    events: $events,
-    invalidated: $invalidated
+    'standalone',
+    $trustedFixtureIdentity,
+    static function () { return resolverPrincipal('Unlisted Role'); },
+    null,
+    null,
+    $events,
+    $invalidated
 )->resolve();
 principalResolverAssert($changedSafetyToUnknown->role() === 'Unlisted Role', 'Current ERP role change was not refreshed.');
 principalResolverAssert(!$policy->allows($changedSafetyToUnknown->role(), Permission::DRIVER_READ), 'A stale Safety role continued to authorize after ERP role changed to an unlisted role.');
 
 $changedAdminItToUnknown = resolverFixture(
-    lookup: static fn() => resolverPrincipal('Unlisted Role'),
-    refresh: static fn() => true
+    'standalone',
+    $trustedFixtureIdentity,
+    static function () { return resolverPrincipal('Unlisted Role'); },
+    null,
+    static function () { return true; }
 )->resolve();
 principalResolverAssert(!$policy->allows($changedAdminItToUnknown->role(), Permission::DRIVER_READ), 'An authorized AdminIT session continued to authorize after its role changed to an unlisted role.');
 
 $invalidUserMapping = resolverFixture(
-    lookup: static fn() => resolverPrincipal('Safety', '99'),
-    refresh: static fn() => false
+    'standalone',
+    $trustedFixtureIdentity,
+    static function () { return resolverPrincipal('Safety', '99'); },
+    null,
+    static function () { return false; }
 );
 try {
     $invalidUserMapping->resolve();
     throw new RuntimeException('Changed ERP user mapping was accepted.');
-} catch (StandaloneIdentityRejected) {
+} catch (StandaloneIdentityRejected $exception) {
 }
 
 $denyAllInvalidated = false;
+$denyAllEvents = [];
 try {
     resolverFixture(
-        eligibility: new DenyAllErpAccountEligibilityPolicy(),
-        invalidated: $denyAllInvalidated
+        'standalone',
+        $trustedFixtureIdentity,
+        null,
+        new DenyAllErpAccountEligibilityPolicy(),
+        null,
+        $denyAllEvents,
+        $denyAllInvalidated
     )->resolve();
     throw new RuntimeException('Production DenyAll eligibility policy was bypassed.');
-} catch (StandaloneAccountIneligible) {
+} catch (StandaloneAccountIneligible $exception) {
     principalResolverAssert($denyAllInvalidated, 'DenyAll eligibility did not revoke the session.');
 }
 
@@ -173,21 +211,28 @@ $originalPolicyEnvironment = $_ENV;
 try {
     $_ENV['ERP_ACCOUNT_ELIGIBILITY_POLICY'] = 'mapped_user';
     $mappedNonDriver = resolverFixture(
-        lookup: static fn() => resolverPrincipal('Managing Director'),
-        eligibility: StandaloneAuthConfig::createEligibilityPolicy()
+        'standalone',
+        $trustedFixtureIdentity,
+        static function () { return resolverPrincipal('Managing Director'); },
+        StandaloneAuthConfig::createEligibilityPolicy()
     )->resolve();
     principalResolverAssert($mappedNonDriver->role() === 'Managing Director', 'Mapped-user policy rejected a non-driver role.');
 
     $_ENV['ERP_ACCOUNT_ELIGIBILITY_POLICY'] = 'deny_all';
     $revokedByPolicyChange = false;
+    $revokedByPolicyEvents = [];
     try {
         resolverFixture(
-            lookup: static fn() => resolverPrincipal('Managing Director'),
-            eligibility: StandaloneAuthConfig::createEligibilityPolicy(),
-            invalidated: $revokedByPolicyChange
+            'standalone',
+            $trustedFixtureIdentity,
+            static function () { return resolverPrincipal('Managing Director'); },
+            StandaloneAuthConfig::createEligibilityPolicy(),
+            null,
+            $revokedByPolicyEvents,
+            $revokedByPolicyChange
         )->resolve();
         throw new RuntimeException('Existing mapped-user session survived a switch to deny_all.');
-    } catch (StandaloneAccountIneligible) {
+    } catch (StandaloneAccountIneligible $exception) {
         principalResolverAssert($revokedByPolicyChange, 'Switching policy to deny_all did not revoke the session.');
     }
 } finally {

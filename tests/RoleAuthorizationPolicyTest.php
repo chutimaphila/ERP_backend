@@ -17,6 +17,13 @@ rolePolicyAssert(is_array($repositoryEntriesBefore), 'Unable to snapshot reposit
 require_once __DIR__ . '/../objects/Permission.php';
 require_once __DIR__ . '/../objects/RoleAuthorizationPolicy.php';
 
+if (!interface_exists('Stringable')) {
+    interface Stringable
+    {
+        public function __toString(): string;
+    }
+}
+
 function rolePolicyAssert(bool $condition, string $message): void
 {
     if (!$condition) {
@@ -36,7 +43,7 @@ function rolePolicyExpectInvalid(array $policy, array $forbiddenValues = []): vo
         foreach ($forbiddenValues as $forbiddenValue) {
             if ($forbiddenValue !== '') {
                 rolePolicyAssert(
-                    !str_contains($exception->getMessage(), $forbiddenValue),
+                    strpos($exception->getMessage(), $forbiddenValue) === false,
                     'Policy exception exposed an invalid value.'
                 );
             }

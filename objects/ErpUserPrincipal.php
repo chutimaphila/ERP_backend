@@ -5,14 +5,22 @@ declare(strict_types=1);
 /** Trusted ERP account resolved from a server-verified Microsoft identity. */
 final class ErpUserPrincipal
 {
+    private string $userId;
+    private string $role;
+    private string $tenantId;
+    private string $objectId;
+    private ?string $displayName;
+    private ?string $posit;
+    private ?string $verifiedEmail;
+
     public function __construct(
-        private string $userId,
-        private string $role,
-        private string $tenantId,
-        private string $objectId,
-        private ?string $displayName = null,
-        private ?string $posit = null,
-        private ?string $verifiedEmail = null
+        string $userId,
+        string $role,
+        string $tenantId,
+        string $objectId,
+        ?string $displayName = null,
+        ?string $posit = null,
+        ?string $verifiedEmail = null
     ) {
         if (
             trim($userId) === '' ||
@@ -25,6 +33,14 @@ final class ErpUserPrincipal
         ) {
             throw new InvalidArgumentException('ERP user principal is invalid.');
         }
+
+        $this->userId = $userId;
+        $this->role = $role;
+        $this->tenantId = $tenantId;
+        $this->objectId = $objectId;
+        $this->displayName = $displayName;
+        $this->posit = $posit;
+        $this->verifiedEmail = $verifiedEmail;
     }
 
     public function userId(): string { return trim($this->userId); }

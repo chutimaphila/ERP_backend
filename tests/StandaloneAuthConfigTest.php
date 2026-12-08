@@ -22,7 +22,7 @@ try {
     try {
         StandaloneAuthConfig::assertAvailable();
         throw new RuntimeException('Disabled standalone authentication was available.');
-    } catch (LogicException) {
+    } catch (LogicException $exception) {
     }
 
     $_ENV = [
@@ -32,7 +32,7 @@ try {
     try {
         StandaloneAuthConfig::assertAvailable();
         throw new RuntimeException('Incomplete Production authentication configuration was accepted.');
-    } catch (InvalidArgumentException) {
+    } catch (InvalidArgumentException $exception) {
     }
 
     $_ENV['APP_ENV'] = 'local';
@@ -40,7 +40,7 @@ try {
     try {
         StandaloneAuthConfig::assertAvailable();
         throw new RuntimeException('Local mode enabled Production standalone authentication.');
-    } catch (LogicException) {
+    } catch (LogicException $exception) {
     }
 
     $_ENV = [
@@ -55,7 +55,7 @@ try {
     try {
         StandaloneAuthConfig::assertAvailable();
         throw new RuntimeException('Insecure Production cookie configuration was accepted.');
-    } catch (InvalidArgumentException) {
+    } catch (InvalidArgumentException $exception) {
     }
     $_ENV['AUTH_COOKIE_SECURE'] = 'true';
     StandaloneAuthConfig::assertAvailable();
@@ -75,14 +75,14 @@ try {
         try {
             StandaloneAuthConfig::createEligibilityPolicy();
             throw new RuntimeException('Invalid eligibility policy was accepted.');
-        } catch (InvalidArgumentException) {
+        } catch (InvalidArgumentException $exception) {
         }
     }
     $_ENV['ERP_ACCOUNT_ELIGIBILITY_POLICY'] = 'unsupported';
     try {
         StandaloneAuthConfig::assertAvailable();
         throw new RuntimeException('Production authentication accepted an unsupported eligibility policy.');
-    } catch (InvalidArgumentException) {
+    } catch (InvalidArgumentException $exception) {
     }
 } finally {
     $_ENV = $original;

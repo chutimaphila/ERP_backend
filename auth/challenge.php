@@ -18,9 +18,9 @@ require_once __DIR__ . '/../objects/LocalMicrosoftProfileSession.php';
 if (ErpApiConfig::getAppEnvironment() === 'production') {
     try {
         StandaloneAuthConfig::assertAvailable();
-    } catch (LogicException) {
+    } catch (LogicException $exception) {
         sendResponse(404, 'error', 'Endpoint not available.');
-    } catch (Throwable) {
+    } catch (Throwable $exception) {
         error_log('[Authentication Challenge API] Configuration validation failed.');
         sendResponse(503, 'error', 'Authentication service is unavailable.');
     }
@@ -56,7 +56,7 @@ $parseOrigin = static function ($value, bool $allowConfiguredPath): ?array {
         return null;
     }
 
-    if (str_starts_with($host, '[') && str_ends_with($host, ']')) {
+    if (PhpCompatibility::startsWith($host, '[') && PhpCompatibility::endsWith($host, ']')) {
         if (filter_var(substr($host, 1, -1), FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) === false) {
             return null;
         }

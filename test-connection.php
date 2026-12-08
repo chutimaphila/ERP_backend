@@ -26,7 +26,7 @@ foreach ($databases as $database) {
         $result = $stmt->fetch();
 
         echo "[SUCCESS] {$result['database_name']}\n";
-    } catch (Throwable) {
+    } catch (Throwable $exception) {
         echo "[FAILED] {$database} -> connection unavailable; check server logs.\n";
     }
 }

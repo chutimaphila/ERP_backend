@@ -10,7 +10,8 @@ final class Permission
     public const DRIVER_READ = 'driver.read';
     public const DRIVER_EXPORT = 'driver.export';
 
-    public static function isKnown(mixed $permission): bool
+    /** @param mixed $permission */
+    public static function isKnown($permission): bool
     {
         return is_string($permission) && in_array($permission, [
             self::SAFEOP_LOGIN,

@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/PhpCompatibility.php';
+
 require_once __DIR__ . '/../config/erp_api.php';
 
 class ErpApiClient
@@ -122,8 +124,8 @@ class ErpApiClient
     private function validateEndpoint(string $endpoint): void
     {
         if (
-            $endpoint === '' || $endpoint[0] !== '/' || str_starts_with($endpoint, '//') ||
-            str_contains($endpoint, '://') || strpbrk($endpoint, "\\\r\n\t") !== false || preg_match('/[\x00-\x20\x7f]/', $endpoint)
+            $endpoint === '' || $endpoint[0] !== '/' || PhpCompatibility::startsWith($endpoint, '//') ||
+            PhpCompatibility::contains($endpoint, '://') || strpbrk($endpoint, "\\\r\n\t") !== false || preg_match('/[\x00-\x20\x7f]/', $endpoint)
         ) {
             throw new InvalidArgumentException('Invalid ERP API endpoint.');
         }

@@ -186,7 +186,8 @@ final class DriverFieldPolicy
         return $response;
     }
 
-    private static function hasDocumentReference(mixed $reference): bool
+    /** @param mixed $reference */
+    private static function hasDocumentReference($reference): bool
     {
         return is_string($reference) && trim($reference) !== '';
     }
@@ -214,7 +215,8 @@ final class DriverFieldPolicy
         return $csvRow;
     }
 
-    public static function csvValue(mixed $value): string
+    /** @param mixed $value */
+    public static function csvValue($value): string
     {
         $text = $value === null ? '' : (string) $value;
         if (preg_match('/^[\s\x00-\x1F]*[=+\-@]/u', $text) === 1) {
@@ -224,7 +226,8 @@ final class DriverFieldPolicy
         return $text;
     }
 
-    private static function assertCode(mixed $code): void
+    /** @param mixed $code */
+    private static function assertCode($code): void
     {
         if (!is_string($code)) {
             throw new InvalidArgumentException('Invalid driver identifier.');
@@ -240,7 +243,8 @@ final class DriverFieldPolicy
         }
     }
 
-    private static function assertEmployeeCode(mixed $employeeCode): void
+    /** @param mixed $employeeCode */
+    private static function assertEmployeeCode($employeeCode): void
     {
         if (
             !is_string($employeeCode) &&

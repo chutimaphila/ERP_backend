@@ -26,7 +26,7 @@ final class MicrosoftProfileExchange
     {
         try {
             $identity = ($this->validateToken)($idToken);
-        } catch (Throwable) {
+        } catch (Throwable $compatException) {
             throw new MicrosoftProfileAuthenticationException('Microsoft authentication failed.');
         }
         if (!$identity instanceof VerifiedMicrosoftIdentity) {
@@ -35,7 +35,7 @@ final class MicrosoftProfileExchange
 
         try {
             $nonceAccepted = ($this->consumeNonce)($identity->nonce());
-        } catch (Throwable) {
+        } catch (Throwable $compatException) {
             $nonceAccepted = false;
         }
         if ($nonceAccepted !== true) {

@@ -21,9 +21,9 @@ $localProfileMode = ErpApiConfig::isLocalMicrosoftProfileEnabled();
 if (!$localProfileMode) {
     try {
         StandaloneAuthConfig::assertAvailable();
-    } catch (LogicException) {
+    } catch (LogicException $compatException) {
         sendResponse(404, 'error', 'Endpoint not available.');
-    } catch (Throwable) {
+    } catch (Throwable $compatException) {
         error_log('[Account Profile API] Standalone configuration is unavailable.');
         sendResponse(503, 'error', 'Authentication service is unavailable.');
     }
@@ -69,27 +69,27 @@ try {
     $rolePolicy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/authorization.php');
     $profile['permissions'] = $rolePolicy->permissionsForRole($profile['role']);
     sendResponse(200, 'success', 'Account profile retrieved successfully.', $profile);
-} catch (AccountProfileNotFoundException) {
+} catch (AccountProfileNotFoundException $compatException) {
     if (!$localProfileMode) {
         AuthSession::destroy();
         sendResponse(401, 'error', 'Authentication required.');
     }
     sendResponse(404, 'error', 'Account profile not found.');
-} catch (StandaloneAuthenticationRequired | StandaloneIdentityRejected | StandaloneAccountIneligible) {
+} catch (StandaloneAuthenticationRequired | StandaloneIdentityRejected | StandaloneAccountIneligible $compatException) {
     sendResponse(401, 'error', 'Authentication required.');
-} catch (AccountProfileAmbiguousException) {
+} catch (AccountProfileAmbiguousException $compatException) {
     if (!$localProfileMode) {
         AuthSession::destroy();
         sendResponse(401, 'error', 'Authentication required.');
     }
     sendResponse(409, 'error', 'Account profile mapping is ambiguous.');
-} catch (AccountProfileIdentityMismatchException) {
+} catch (AccountProfileIdentityMismatchException $compatException) {
     if (!$localProfileMode) {
         AuthSession::destroy();
         sendResponse(401, 'error', 'Authentication required.');
     }
     sendResponse(403, 'error', 'Account profile identity does not match.');
-} catch (AccountProfileLookupException) {
+} catch (AccountProfileLookupException $compatException) {
     sendResponse(500, 'error', 'Unable to retrieve account profile.');
 } catch (Throwable $exception) {
     error_log('[Account Profile API] Request failed.');

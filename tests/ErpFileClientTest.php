@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/fixtures/php74_test_polyfills.php';
 require_once __DIR__ . '/../objects/ErpFileClient.php';
 require_once __DIR__ . '/fixtures/synthetic_employee_files.php';
 
@@ -90,7 +91,7 @@ foreach (['http://erp.example.test', 'https://erp.example.test/path', 'https://u
     try {
         new ErpFileClient(null, $invalidOrigin);
         throw new RuntimeException('Unsafe ERP file origin was accepted.');
-    } catch (InvalidArgumentException) {
+    } catch (InvalidArgumentException $exception) {
     }
 }
 

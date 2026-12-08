@@ -23,11 +23,14 @@ final class StandaloneAuthConfig
             throw new InvalidArgumentException('Invalid ERP account eligibility policy.');
         }
 
-        return match ($value) {
-            'deny_all' => new DenyAllErpAccountEligibilityPolicy(),
-            'mapped_user' => new MappedUserErpAccountEligibilityPolicy(),
-            default => throw new InvalidArgumentException('Invalid ERP account eligibility policy.'),
-        };
+        if ($value === 'deny_all') {
+            return new DenyAllErpAccountEligibilityPolicy();
+        }
+        if ($value === 'mapped_user') {
+            return new MappedUserErpAccountEligibilityPolicy();
+        }
+
+        throw new InvalidArgumentException('Invalid ERP account eligibility policy.');
     }
 
     /** Validate everything required before serving any standalone auth endpoint. */

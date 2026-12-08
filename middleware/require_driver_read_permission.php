@@ -13,7 +13,7 @@ function requireDriverReadPermission(): array
 
     try {
         $environment = ErpApiConfig::getAppEnvironment();
-    } catch (Throwable) {
+    } catch (Throwable $compatException) {
         driverAuthorizationError(503, 'DRIVER_ACCESS_UNAVAILABLE', 'Driver Information is unavailable.');
     }
 
@@ -50,14 +50,14 @@ function requireDriverReadPermission(): array
             StandaloneAuthConfig::createEligibilityPolicy()
         );
         $principal = $resolver->resolve();
-    } catch (StandaloneAuthenticationRequired) {
+    } catch (StandaloneAuthenticationRequired $compatException) {
         driverAuthorizationError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
-    } catch (StandaloneIdentityRejected | StandaloneAccountIneligible) {
+    } catch (StandaloneIdentityRejected | StandaloneAccountIneligible $compatException) {
         driverAuthorizationError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
-    } catch (AccountProfileLookupException) {
+    } catch (AccountProfileLookupException $compatException) {
         error_log('[Driver Authorization] ERP identity refresh failed.');
         driverAuthorizationError(503, 'DRIVER_ACCESS_UNAVAILABLE', 'Driver Information is unavailable.');
-    } catch (Throwable) {
+    } catch (Throwable $compatException) {
         error_log('[Driver Authorization] Authorization dependencies are unavailable.');
         driverAuthorizationError(503, 'DRIVER_ACCESS_UNAVAILABLE', 'Driver Information is unavailable.');
     }
@@ -66,7 +66,7 @@ function requireDriverReadPermission(): array
         $rolePolicy = RoleAuthorizationPolicy::fromArray(
             require __DIR__ . '/../config/authorization.php'
         );
-    } catch (Throwable) {
+    } catch (Throwable $compatException) {
         error_log('[Driver Authorization] Policy configuration is invalid.');
         driverAuthorizationError(503, 'DRIVER_ACCESS_UNAVAILABLE', 'Driver Information is unavailable.');
     }
@@ -78,7 +78,7 @@ function requireDriverReadPermission(): array
     return $principal->sessionUser();
 }
 
-function driverAuthorizationError(int $status, string $code, string $message): never
+function driverAuthorizationError(int $status, string $code, string $message): void
 {
     header('Cache-Control: private, no-store');
     if (function_exists('sendResponse')) {

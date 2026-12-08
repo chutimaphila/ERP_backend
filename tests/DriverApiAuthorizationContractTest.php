@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/fixtures/php74_test_polyfills.php';
+
 function driverApiAuthorizationAssert(bool $condition, string $message): void
 {
     if (!$condition) throw new RuntimeException($message);

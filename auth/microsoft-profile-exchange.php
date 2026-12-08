@@ -58,10 +58,10 @@ if (!is_string($body) || $body === '' || strlen($body) > 65536) {
 }
 try {
     $payload = json_decode($body, true, 8, JSON_THROW_ON_ERROR);
-} catch (JsonException) {
+} catch (JsonException $exception) {
     sendResponse(400, 'error', 'Invalid request body.');
 }
-if (!is_array($payload) || array_is_list($payload) || !is_string($payload['id_token'] ?? null) || $payload['id_token'] === '') {
+if (!is_array($payload) || PhpCompatibility::isList($payload) || !is_string($payload['id_token'] ?? null) || $payload['id_token'] === '') {
     sendResponse(400, 'error', 'id_token is required.');
 }
 
@@ -81,22 +81,22 @@ try {
     $profile['permissions'] = $rolePolicy->permissionsForRole($profile['role'] ?? null);
     $profile['csrfToken'] = LocalMicrosoftProfileSession::csrfToken();
     sendResponse(200, 'success', 'Account profile retrieved successfully.', $profile);
-} catch (MicrosoftProfileAuthenticationException) {
+} catch (MicrosoftProfileAuthenticationException $exception) {
     sendResponse(401, 'error', 'Microsoft authentication failed.');
-} catch (AccountProfileMissingEmailException) {
+} catch (AccountProfileMissingEmailException $exception) {
     sendResponse(422, 'error', 'Verified Microsoft account has no usable email claim.');
-} catch (AccountProfileNotFoundException) {
+} catch (AccountProfileNotFoundException $exception) {
     sendResponse(404, 'error', 'Account profile not found.');
-} catch (AccountProfileAmbiguousException) {
+} catch (AccountProfileAmbiguousException $exception) {
     sendResponse(409, 'error', 'Account profile mapping is ambiguous.');
-} catch (AccountProfileIdentityMismatchException) {
+} catch (AccountProfileIdentityMismatchException $exception) {
     sendResponse(403, 'error', 'Account profile identity does not match.');
-} catch (AccountProfileLookupException) {
+} catch (AccountProfileLookupException $exception) {
     sendResponse(500, 'error', 'Unable to retrieve account profile.');
-} catch (InvalidArgumentException) {
+} catch (InvalidArgumentException $exception) {
     error_log('[Microsoft Profile Exchange] Configuration validation failed.');
     sendResponse(500, 'error', 'Service configuration is unavailable.');
-} catch (LogicException) {
+} catch (LogicException $exception) {
     sendResponse(409, 'error', 'Profile authentication cannot replace an ERP-authenticated session.');
 } catch (Throwable $exception) {
     error_log('[Microsoft Profile Exchange] Request failed.');

@@ -224,12 +224,11 @@ final class AuthSession
                 'authenticated_at' => $now,
                 'last_activity_at' => $now,
                 'absolute_expires_at' => $now + AuthConfig::sessionAbsoluteTimeout(),
-                'identity' => [
+                'identity' => array_merge([
                     'provider' => 'microsoft',
                     'tenant_id' => $principal->tenantId(),
                     'object_id' => $principal->objectId(),
-                    ...($principal->verifiedEmail() !== null ? ['email' => $principal->verifiedEmail()] : []),
-                ],
+                ], $principal->verifiedEmail() !== null ? ['email' => $principal->verifiedEmail()] : []),
                 'user' => $principal->sessionUser(),
                 'csrf_token' => $csrfToken,
             ]

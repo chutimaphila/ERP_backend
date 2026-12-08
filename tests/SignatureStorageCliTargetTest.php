@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/fixtures/php74_test_polyfills.php';
 require_once __DIR__ . '/../database/SignatureStorageCliTarget.php';
 
 function signatureStorageTargetAssert(bool $condition, string $message): void
@@ -13,7 +14,7 @@ function signatureStorageTargetRejects(callable $operation, string $message): vo
 {
     try {
         $operation();
-    } catch (RuntimeException) {
+    } catch (RuntimeException $exception) {
         return;
     }
     throw new RuntimeException($message);

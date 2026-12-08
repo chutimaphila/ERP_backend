@@ -47,7 +47,7 @@ function apiRoutingRequest(string $url, string $method = 'GET', array $headers =
 
 $routes = require __DIR__ . '/../config/api_routes.php';
 foreach ($routes as $path => $route) {
-    apiRoutingAssert(str_starts_with($path, '/'), 'Route paths must be absolute.');
+    apiRoutingAssert(strpos($path, '/') === 0, 'Route paths must be absolute.');
     apiRoutingAssert(is_file($route['file']), 'Route target is missing for ' . $path . '.');
     apiRoutingAssert(in_array($route['method'], ['GET', 'POST', 'ANY'], true), 'Unexpected method for ' . $path . '.');
 }
@@ -112,10 +112,10 @@ try {
         '/api/download/employee_idcard?idcard=000123',
     ] as $path) {
         [$status, $body] = apiRoutingRequest($base . $path);
-        apiRoutingAssert($status === 503 && str_contains($body, 'FILE_INTEGRATION_UNAVAILABLE'), 'Canonical/legacy file route did not reach its existing handler: ' . $path . ' (HTTP ' . $status . ', ' . $body . ').');
+        apiRoutingAssert($status === 503 && strpos($body, 'FILE_INTEGRATION_UNAVAILABLE') !== false, 'Canonical/legacy file route did not reach its existing handler: ' . $path . ' (HTTP ' . $status . ', ' . $body . ').');
     }
     [$signatureStatus, $signatureBody, $signatureHeaders] = apiRoutingRequest($base . '/api/user/signature');
-    apiRoutingAssert($signatureStatus === 401 && str_contains($signatureBody, 'AUTHENTICATION_REQUIRED'), 'Signature route bypassed its verified Local profile session requirement.');
+    apiRoutingAssert($signatureStatus === 401 && strpos($signatureBody, 'AUTHENTICATION_REQUIRED') !== false, 'Signature route bypassed its verified Local profile session requirement.');
     apiRoutingAssert(in_array('Cache-Control: no-store, no-cache, must-revalidate', $signatureHeaders, true), 'Signature route omitted no-store response policy.');
     [$signatureWrongMethod] = apiRoutingRequest($base . '/api/user/signature', 'POST');
     apiRoutingAssert($signatureWrongMethod === 405, 'Signature route accepted an unsupported method.');
@@ -123,7 +123,7 @@ try {
     apiRoutingAssert($duplicateStatus === 400, 'Query parameters were not preserved by router dispatch.');
 
     [$documentStatus, $documentBody] = apiRoutingRequest($base . '/api/driver/document?employeeCode=000123&type=criminalrecord');
-    apiRoutingAssert($documentStatus === 503 && str_contains($documentBody, 'FILE_INTEGRATION_UNAVAILABLE'), 'Document endpoint did not use the shared file feature gate.');
+    apiRoutingAssert($documentStatus === 503 && strpos($documentBody, 'FILE_INTEGRATION_UNAVAILABLE') !== false, 'Document endpoint did not use the shared file feature gate.');
     foreach ([
         '/api/download/employee_drivinglicense',
         '/api/download/employee_criminalrecord?drivinglicense=000123',
@@ -138,7 +138,7 @@ try {
         '/driver-support/driver.php',
     ] as $path) {
         [$status, $body, $headers] = apiRoutingRequest($base . $path . '?EMPLOYEE_CODE=000123');
-        apiRoutingAssert($status === 503 && str_contains($body, 'unavailable'), 'Disabled Driver Support route behavior changed: ' . $path . '.');
+        apiRoutingAssert($status === 503 && strpos($body, 'unavailable') !== false, 'Disabled Driver Support route behavior changed: ' . $path . '.');
         apiRoutingAssert(in_array('Cache-Control: no-store', $headers, true), 'Driver Support route lost no-store header.');
     }
 
@@ -148,7 +148,7 @@ try {
         ['Origin: http://localhost:3000', 'Content-Type: application/json'],
         '{}'
     );
-    apiRoutingAssert($challengeStatus === 200 && str_contains($challengeBody, 'nonce'), 'Canonical POST route/body handling failed.');
+    apiRoutingAssert($challengeStatus === 200 && strpos($challengeBody, 'nonce') !== false, 'Canonical POST route/body handling failed.');
     apiRoutingAssert(count(array_filter($challengeHeaders, static fn(string $h): bool => stripos($h, 'Set-Cookie:') === 0)) > 0, 'Canonical challenge did not preserve session cookie behavior.');
 
     [$legacyChallengeStatus, $legacyChallengeBody] = apiRoutingRequest(
@@ -157,7 +157,7 @@ try {
         ['Origin: http://localhost:3000', 'Content-Type: application/json'],
         '{}'
     );
-    apiRoutingAssert($legacyChallengeStatus === 200 && str_contains($legacyChallengeBody, 'nonce'), 'Legacy POST route compatibility failed.');
+    apiRoutingAssert($legacyChallengeStatus === 200 && strpos($legacyChallengeBody, 'nonce') !== false, 'Legacy POST route compatibility failed.');
 
     [$wrongMethod] = apiRoutingRequest($base . '/api/driver/read', 'POST', ['Content-Type: application/json'], '{"keyword":"synthetic"}');
     apiRoutingAssert($wrongMethod === 405, 'Known route with unsupported method did not return 405.');

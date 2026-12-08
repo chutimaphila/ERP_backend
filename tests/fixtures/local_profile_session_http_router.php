@@ -21,7 +21,7 @@ if (getenv('SAFEOP_HTTP_SESSION_TEST') === '1') {
 if ($action === '/auth/challenge.php') {
     require __DIR__ . '/../../auth/challenge.php';
 }
-if (str_starts_with((string) $action, '/erp')) {
+if (strpos((string) $action, '/erp') === 0) {
     require_once __DIR__ . '/../../config/core.php';
 } else {
     require_once __DIR__ . '/../../config/use_local_profile_session.php';

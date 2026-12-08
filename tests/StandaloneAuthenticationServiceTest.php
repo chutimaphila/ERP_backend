@@ -71,21 +71,21 @@ $wrongNonce = new StandaloneAuthenticationService(
 try {
     $wrongNonce->authenticate('synthetic-id-token');
     throw new RuntimeException('Replayed nonce was accepted.');
-} catch (StandaloneAuthenticationFailure) {
+} catch (StandaloneAuthenticationFailure $exception) {
     standaloneServiceAssert($lookupCalls === 0 && $sessionCalls === 0, 'Rejected nonce reached ERP lookup or session creation.');
 }
 
 $invalidToken = new StandaloneAuthenticationService(
-    static fn(): never => throw new RuntimeException('invalid token'),
-    static fn(): bool => throw new RuntimeException('nonce called for invalid token'),
-    static fn(): ErpUserPrincipal => throw new RuntimeException('lookup called for invalid token'),
+    static function () { throw new RuntimeException('invalid token'); },
+    static function (): bool { throw new RuntimeException('nonce called for invalid token'); },
+    static function (): ErpUserPrincipal { throw new RuntimeException('lookup called for invalid token'); },
     new MappedUserErpAccountEligibilityPolicy(),
-    static fn(): string => throw new RuntimeException('session called for invalid token')
+    static function (): string { throw new RuntimeException('session called for invalid token'); }
 );
 try {
     $invalidToken->authenticate('invalid');
     throw new RuntimeException('Invalid Microsoft token was accepted.');
-} catch (StandaloneAuthenticationFailure) {
+} catch (StandaloneAuthenticationFailure $exception) {
 }
 
 $denied = new StandaloneAuthenticationService(
@@ -93,12 +93,12 @@ $denied = new StandaloneAuthenticationService(
     static fn(): bool => true,
     static fn(): ErpUserPrincipal => $GLOBALS['principal'],
     new DenyAllErpAccountEligibilityPolicy(),
-    static fn(): string => throw new RuntimeException('Denied account created a session.')
+    static function (): string { throw new RuntimeException('Denied account created a session.'); }
 );
 try {
     $denied->authenticate('synthetic-id-token');
     throw new RuntimeException('Account without an approved eligibility policy was accepted.');
-} catch (StandaloneAuthenticationFailure) {
+} catch (StandaloneAuthenticationFailure $exception) {
 }
 
 foreach ([new AccountProfileNotFoundException(), new AccountProfileAmbiguousException()] as $mappingFailure) {
@@ -107,12 +107,12 @@ foreach ([new AccountProfileNotFoundException(), new AccountProfileAmbiguousExce
         static fn(): bool => true,
         static function () use ($mappingFailure) { throw $mappingFailure; },
         new MappedUserErpAccountEligibilityPolicy(),
-        static fn(): string => throw new RuntimeException('Invalid mapping created a session.')
+        static function (): string { throw new RuntimeException('Invalid mapping created a session.'); }
     );
     try {
         $mappingDenied->authenticate('synthetic-id-token');
         throw new RuntimeException('Invalid ERP mapping was accepted.');
-    } catch (StandaloneAuthenticationFailure) {
+    } catch (StandaloneAuthenticationFailure $exception) {
     }
 }
 

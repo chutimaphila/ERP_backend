@@ -26,7 +26,7 @@ function signatureCliArgs(array $argv): array
         elseif ($argument === '--dry-run') $execute = false;
         elseif ($argument === '--maintenance-window=ACK') $ack = true;
         elseif ($argument === '--application-database=ACK') $applicationAcknowledged = true;
-        elseif (str_starts_with($argument, '--backup-file=')) $backupFile = substr($argument, strlen('--backup-file='));
+        elseif (strncmp($argument, '--backup-file=', strlen('--backup-file=')) === 0) $backupFile = substr($argument, strlen('--backup-file='));
         elseif (preg_match('/\A--backup-sha256=([a-f0-9]{64})\z/', $argument, $match)) $backupSha256 = $match[1];
         elseif (preg_match('/\A--verified-backup-schema=(safeop_signature_test_restore_[a-z0-9]{10,32})\z/', $argument, $match)) $restoredBackupSchema = $match[1];
         elseif (preg_match('/\A--batch-size=([0-9]{1,3})\z/', $argument, $match)) { $batchSize = (int)$match[1]; if ($batchSize < 1 || $batchSize > 500) throw new InvalidArgumentException('Invalid batch size.'); }
@@ -66,7 +66,7 @@ function signatureCliAssertVerifiedBackup(PDO $applicationDb, string $backupFile
 {
     $absoluteBackupPath = DIRECTORY_SEPARATOR === '\\'
         ? preg_match('/\A[A-Za-z]:[\\\\\/]/', $backupFile) === 1
-        : str_starts_with($backupFile, '/');
+        : strncmp($backupFile, '/', 1) === 0;
     if (!$absoluteBackupPath) {
         throw new RuntimeException('Backup path must be absolute.');
     }
@@ -78,7 +78,7 @@ function signatureCliAssertVerifiedBackup(PDO $applicationDb, string $backupFile
     if (!is_string($realBackup) || !is_string($realRepository)) throw new RuntimeException('Backup path could not be canonicalized.');
     $normalizedBackup = strtolower(str_replace('\\', '/', $realBackup));
     $normalizedRepository = strtolower(rtrim(str_replace('\\', '/', $realRepository), '/') . '/');
-    if (str_starts_with($normalizedBackup, $normalizedRepository) || preg_match('~/public_html(?:/|$)~i', $normalizedBackup) === 1) {
+    if (strncmp($normalizedBackup, $normalizedRepository, strlen($normalizedRepository)) === 0 || preg_match('~/public_html(?:/|$)~i', $normalizedBackup) === 1) {
         throw new RuntimeException('Backup must be outside the repository and public web roots.');
     }
     $actualHash = hash_file('sha256', $realBackup);
@@ -102,21 +102,19 @@ function signatureCliMime(string $bytes): ?string
     if (!is_array($info) || ($info['mime'] ?? null) !== $mime || ($info[0] * $info[1]) > UserSignatureRequest::MAX_IMAGE_PIXELS) return null;
     try {
         UserSignatureRequest::parse(json_encode(['signature_name'=>'Stored signature','signature_image'=>'data:'.$mime.';base64,'.base64_encode($bytes)], JSON_THROW_ON_ERROR));
-    } catch (Throwable) { return null; }
+    } catch (Throwable $exception) { return null; }
     return $mime;
 }
 
 function signatureCliCountInspection(array &$counts, string $status): void
 {
-    $key = match ($status) {
-        'missing' => 'missing',
-        'corrupted_image' => 'corrupted_image',
-        'size_mismatch' => 'size_mismatch',
-        'mime_mismatch' => 'mime_mismatch',
-        'invalid_metadata' => 'invalid_metadata',
-        'unsafe_file' => 'unsafe_file',
-        default => 'invalid_metadata',
-    };
+    if ($status === 'missing') $key = 'missing';
+    elseif ($status === 'corrupted_image') $key = 'corrupted_image';
+    elseif ($status === 'size_mismatch') $key = 'size_mismatch';
+    elseif ($status === 'mime_mismatch') $key = 'mime_mismatch';
+    elseif ($status === 'invalid_metadata') $key = 'invalid_metadata';
+    elseif ($status === 'unsafe_file') $key = 'unsafe_file';
+    else $key = 'invalid_metadata';
     $counts[$key]++;
 }
 
@@ -200,7 +198,7 @@ try {
                 $update->bindValue(':f',$newName);$update->bindValue(':s',strlen($blob),PDO::PARAM_INT);$update->bindValue(':u',$row['UDATE']);$update->bindValue(':id',$lastId,PDO::PARAM_INT);$update->bindValue(':b',$blob,PDO::PARAM_LOB);$update->bindValue(':mode',$recordMode);$update->bindValue(':oldfile',$filename);$update->bindValue(':oldsize',$size);$update->execute();
                 if($update->rowCount()!==1)throw new RuntimeException('Source record changed during storage migration.');
                 $db->commit();$counts['repaired']++;
-            } catch(Throwable) { if($db->inTransaction())$db->rollBack();throw new RuntimeException('Database update failed; immutable file retained for reconciliation.'); }
+            } catch (Throwable $exception) { if($db->inTransaction())$db->rollBack();throw new RuntimeException('Database update failed; immutable file retained for reconciliation.'); }
         }
     } while(count($rows)===$batchSize);
 
@@ -215,7 +213,7 @@ try {
                 $restore=$db->prepare("UPDATE user_signatures SET signature_image=:blob,signature_storage_mode='dual',UDATE=UDATE WHERE ID=:id AND signature_image IS NULL AND signature_storage_mode='file_only' AND signature_filename=:filename AND file_size=:size AND mime_type=:mime");
                 $restore->bindValue(':blob',$inspection['bytes'],PDO::PARAM_LOB);$restore->bindValue(':id',(int)$row['ID'],PDO::PARAM_INT);$restore->bindValue(':filename',$row['signature_filename']);$restore->bindValue(':size',(int)$row['file_size'],PDO::PARAM_INT);$restore->bindValue(':mime',$row['mime_type']);$restore->execute();
                 if($restore->rowCount()!==1)throw new RuntimeException('File-only source changed during BLOB recovery.');$db->commit();$counts['restored_blob']++;
-            }catch(Throwable){if($db->inTransaction())$db->rollBack();throw new RuntimeException('BLOB recovery failed; file retained.');}
+            }catch (Throwable $exception){if($db->inTransaction())$db->rollBack();throw new RuntimeException('BLOB recovery failed; file retained.');}
         }
     }
 
@@ -226,5 +224,5 @@ try {
     if($operation==='reconcile'&&$execute)$integrityIssues=$counts['blocked']>0;
     if($integrityIssues)exit(2);
     exit(0);
-}catch(InvalidArgumentException){signatureCliUsage();fwrite(STDERR,"Invalid CLI arguments.\n");exit(64);}
-catch(Throwable){fwrite(STDERR,"Signature storage CLI failed safely. Check local configuration/schema and retry.\n");exit(1);}
+}catch (InvalidArgumentException $exception){signatureCliUsage();fwrite(STDERR,"Invalid CLI arguments.\n");exit(64);}
+catch (Throwable $exception){fwrite(STDERR,"Signature storage CLI failed safely. Check local configuration/schema and retry.\n");exit(1);}

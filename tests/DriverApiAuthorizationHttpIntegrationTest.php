@@ -74,8 +74,8 @@ try {
     ] as $path) {
         [$status, $body] = driverAuthHttpRequest($base . $path);
         driverAuthHttpAssert($status === 401, 'Unauthenticated Production route did not stop before ERP data/file lookup (' . $path . ', HTTP ' . $status . ', ' . $body . ').');
-        driverAuthHttpAssert(str_contains($body, 'AUTHENTICATION_REQUIRED'), 'Authentication response code changed for ' . $path . '.');
-        driverAuthHttpAssert(!str_contains($body, 'synthetic-code') && !str_contains($body, 'healthcheck_file'), 'Unauthorized response exposed employee data or file reference.');
+        driverAuthHttpAssert(strpos($body, 'AUTHENTICATION_REQUIRED') !== false, 'Authentication response code changed for ' . $path . '.');
+        driverAuthHttpAssert(strpos($body, 'synthetic-code') === false && strpos($body, 'healthcheck_file') === false, 'Unauthorized response exposed employee data or file reference.');
     }
 } finally {
     proc_terminate($process);

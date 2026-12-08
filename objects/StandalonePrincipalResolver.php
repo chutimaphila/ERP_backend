@@ -87,7 +87,7 @@ final class StandalonePrincipalResolver
 
         try {
             $principal = ($this->lookupPrincipal)(strtolower($tenant), strtolower($object), is_string($identity['email'] ?? null) ? $identity['email'] : null);
-        } catch (AccountProfileNotFoundException | AccountProfileAmbiguousException | AccountProfileIdentityMismatchException | AccountProfileDataInvalidException | InvalidArgumentException) {
+        } catch (AccountProfileNotFoundException | AccountProfileAmbiguousException | AccountProfileIdentityMismatchException | AccountProfileDataInvalidException | InvalidArgumentException $compatException) {
             $this->rejectIdentity();
         }
         if (!$principal instanceof ErpUserPrincipal ||
@@ -108,7 +108,7 @@ final class StandalonePrincipalResolver
         return $principal;
     }
 
-    private function rejectIdentity(): never
+    private function rejectIdentity(): void
     {
         ($this->invalidateSession)();
         throw new StandaloneIdentityRejected('Standalone identity mapping is no longer valid.');

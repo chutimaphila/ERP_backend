@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/../objects/PhpCompatibility.php';
+
 final class SignatureStorageConfig
 {
     public static function mode(?array $env = null): string
@@ -23,7 +25,7 @@ final class SignatureStorageConfig
         }
         $absolute = DIRECTORY_SEPARATOR === '\\'
             ? preg_match('/\A(?:[A-Za-z]:[\\\\\/]|\\\\\\\\)/', $path) === 1
-            : str_starts_with($path, '/');
+            : PhpCompatibility::startsWith($path, '/');
         if (!$absolute) throw new RuntimeException('Signature storage path must be absolute.');
         $normalized = strtolower(str_replace('\\', '/', $path));
         if (strpos($normalized, '/public_html/') !== false || substr($normalized, -12) === '/public_html') {

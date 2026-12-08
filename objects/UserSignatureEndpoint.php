@@ -19,7 +19,7 @@ require_once __DIR__ . '/../config/signature_storage.php';
 
 final class UserSignatureEndpoint
 {
-    public static function dispatch(): never
+    public static function dispatch(): void
     {
         header('Cache-Control: no-store, no-cache, must-revalidate');
         header('Pragma: no-cache');
@@ -34,7 +34,7 @@ final class UserSignatureEndpoint
             $identity = self::resolveIdentity();
         } catch (UserSignatureAuthException $exception) {
             self::respond($exception->httpStatus, $exception->errorCode);
-        } catch (Throwable) {
+        } catch (Throwable $compatException) {
             error_log('[User Signature API] Identity resolution failed.');
             self::respond(503, 'SIGNATURE_SERVICE_UNAVAILABLE');
         }
@@ -69,7 +69,7 @@ final class UserSignatureEndpoint
                 $payload = UserSignatureRequest::parse($body);
             } catch (UserSignatureRequestException $exception) {
                 self::respond($exception->httpStatus, $exception->errorCode);
-            } catch (Throwable) {
+            } catch (Throwable $compatException) {
                 error_log('[User Signature API] Image validation service failed.');
                 self::respond(500, 'SIGNATURE_SERVICE_UNAVAILABLE');
             }
@@ -165,7 +165,7 @@ final class UserSignatureEndpoint
             if ($storageMode === 'dual') { $repository->begin(); try { $repository->deleteByObjectId($identity['oid']); $repository->commit(); } catch (Throwable $exception) { $repository->rollback(); throw $exception; } }
             else $repository->deleteByObjectId($identity['oid']);
             self::success(['deleted' => true]);
-        } catch (Throwable) {
+        } catch (Throwable $compatException) {
             error_log('[User Signature API] Database operation failed.');
             self::respond(500, 'SIGNATURE_OPERATION_FAILED');
         }
@@ -202,7 +202,7 @@ final class UserSignatureEndpoint
         }
         try {
             StandaloneAuthConfig::assertAvailable();
-        } catch (Throwable) {
+        } catch (Throwable $compatException) {
             throw new UserSignatureAuthException(503, 'SIGNATURE_SERVICE_UNAVAILABLE');
         }
         if (AuthSession::authenticationType() !== 'standalone') {
@@ -224,12 +224,13 @@ final class UserSignatureEndpoint
         return ['environment' => 'production', 'email' => $email, 'oid' => $principal->objectId(), 'displayName' => $principal->displayName() ?? ''];
     }
 
-    private static function success(array $data): never
+    private static function success(array $data): void
     {
         sendResponse(200, 'success', 'Signature request completed.', $data);
+        exit;
     }
 
-    private static function respond(int $status, string $code): never
+    private static function respond(int $status, string $code): void
     {
         $messages = [
             400 => 'Invalid request.', 401 => 'Authentication required.', 403 => 'Request security validation failed.',
@@ -237,13 +238,33 @@ final class UserSignatureEndpoint
             422 => 'Signature data is invalid.', 500 => 'Signature operation failed.', 503 => 'Signature service is unavailable.',
         ];
         sendResponse($status, 'error', $messages[$status] ?? 'Signature service is unavailable.', ['code' => $code]);
+        exit;
     }
 }
 
 final class UserSignatureAuthException extends RuntimeException
 {
-    public function __construct(public readonly int $httpStatus, public readonly string $errorCode)
+    private int $httpStatus;
+    private string $errorCode;
+
+    public function __construct(int $httpStatus, string $errorCode)
     {
+        $this->httpStatus = $httpStatus;
+        $this->errorCode = $errorCode;
         parent::__construct($errorCode);
+    }
+
+    public function __get(string $name)
+    {
+        if ($name === 'httpStatus' || $name === 'errorCode') {
+            return $this->{$name};
+        }
+
+        throw new LogicException('Unknown signature authentication error property.');
+    }
+
+    public function __set(string $name, $value): void
+    {
+        throw new LogicException('Signature authentication error properties are immutable.');
     }
 }

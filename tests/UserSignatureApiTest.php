@@ -6,6 +6,7 @@ require_once __DIR__ . '/../objects/UserSignatureRequest.php';
 require_once __DIR__ . '/../objects/UserSignatureRepository.php';
 
 function signatureAssert(bool $ok, string $message): void { if (!$ok) throw new RuntimeException($message); }
+function signatureContains(string $haystack, string $needle): bool { return strpos($haystack, $needle) !== false; }
 function signaturePayload(string $mime, string $bytes, string $name = 'ลายเซ็น ผู้ใช้'): string
 {
     return json_encode(['signature_name' => $name, 'signature_image' => 'data:' . $mime . ';base64,' . base64_encode($bytes)], JSON_THROW_ON_ERROR);
@@ -17,6 +18,15 @@ function signatureReject(int $status, string $code, string $body): void
         return;
     }
     throw new RuntimeException('Invalid signature request was accepted.');
+}
+
+$immutableError = new UserSignatureRequestException(400, 'INVALID_REQUEST');
+signatureAssert($immutableError->httpStatus === 400 && $immutableError->errorCode === 'INVALID_REQUEST', 'Signature request exception properties are not readable.');
+try {
+    $immutableError->httpStatus = 500;
+    throw new RuntimeException('Signature request exception properties became mutable.');
+} catch (LogicException $exception) {
+    signatureAssert($immutableError->httpStatus === 400, 'Rejected mutation changed the signature request status.');
 }
 
 $canvas = imagecreatetruecolor(32, 24);
@@ -39,27 +49,34 @@ signatureReject(413, 'REQUEST_TOO_LARGE', str_repeat('x', UserSignatureRequest::
 
 final class SignatureFixtureStatement extends PDOStatement
 {
+    private $db;
+    public string $sql;
     public array $bindings = [];
-    public function __construct(private SignatureFixturePdo $db, public string $sql) {}
-    public function bindValue(string|int $param, mixed $value, int $type = PDO::PARAM_STR): bool { $this->bindings[$param] = [$value, $type]; return true; }
-    public function execute(?array $params = null): bool { $this->db->executions[] = ['sql' => $this->sql, 'bindings' => $this->bindings]; return true; }
-    public function fetch(int $mode = PDO::FETCH_DEFAULT, int $cursorOrientation = PDO::FETCH_ORI_NEXT, int $cursorOffset = 0): mixed { return $this->db->row; }
+    public function __construct(SignatureFixturePdo $db, string $sql) { $this->db = $db; $this->sql = $sql; }
+    #[\ReturnTypeWillChange]
+    public function bindValue($param, $value, $type = null) { $this->bindings[$param] = [$value, $type]; return true; }
+    #[\ReturnTypeWillChange]
+    public function execute($params = null) { $this->db->executions[] = ['sql' => $this->sql, 'bindings' => $this->bindings]; return true; }
+    #[\ReturnTypeWillChange]
+    public function fetch($mode = null, $cursorOrientation = null, $cursorOffset = null) { return $this->db->row; }
 }
 final class SignatureFixturePdo extends PDO
 {
     public array $executions = [];
-    public function __construct(public mixed $row = false) {}
-    public function prepare(string $query, array $options = []): PDOStatement|false { return new SignatureFixtureStatement($this, $query); }
+    public $row;
+    public function __construct($row = false) { $this->row = $row; }
+    #[\ReturnTypeWillChange]
+    public function prepare($query, $options = null) { return new SignatureFixtureStatement($this, $query); }
 }
 $db = new SignatureFixturePdo(['signature_name' => 'Old', 'signature_image' => $png, 'mime_type' => 'image/png']);
 $repository = new UserSignatureRepository($db);
 signatureAssert($repository->findByObjectId('aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee')['signature_name'] === 'Old', 'Signature lookup failed.');
-signatureAssert(str_contains($db->executions[0]['sql'], 'WHERE m365_oid = :oid') && $db->executions[0]['bindings'][':oid'][0] === 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', 'Signature lookup did not bind only the verified OID ownership key.');
+signatureAssert(signatureContains($db->executions[0]['sql'], 'WHERE m365_oid = :oid') && $db->executions[0]['bindings'][':oid'][0] === 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', 'Signature lookup did not bind only the verified OID ownership key.');
 $repository->upsert('new@example.test', 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', 'New', $png, 'image/png');
 $repository->deleteByObjectId('aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee');
-signatureAssert(str_contains($db->executions[1]['sql'], 'ON DUPLICATE KEY UPDATE') && str_contains($db->executions[1]['sql'], 'UDATE = CURRENT_TIMESTAMP'), 'Signature write is not an atomic upsert.');
-signatureAssert(!str_contains($db->executions[1]['sql'], 'CDATE ='), 'Signature update does not preserve CDATE.');
+signatureAssert(signatureContains($db->executions[1]['sql'], 'ON DUPLICATE KEY UPDATE') && signatureContains($db->executions[1]['sql'], 'UDATE = CURRENT_TIMESTAMP'), 'Signature write is not an atomic upsert.');
+signatureAssert(!signatureContains($db->executions[1]['sql'], 'CDATE ='), 'Signature update does not preserve CDATE.');
 signatureAssert($db->executions[1]['bindings'][':email'][0] === 'new@example.test', 'Changed verified email was not saved with the same OID.');
-signatureAssert(str_contains($db->executions[2]['sql'], 'WHERE m365_oid = :oid') && !str_contains($db->executions[2]['sql'], 'users'), 'Delete is not ownership-scoped.');
+signatureAssert(signatureContains($db->executions[2]['sql'], 'WHERE m365_oid = :oid') && !signatureContains($db->executions[2]['sql'], 'users'), 'Delete is not ownership-scoped.');
 
 echo "User signature request/repository tests passed.\n";

@@ -12,7 +12,7 @@ function requireDriverFileAccess(): void
 {
     try {
         $environment = ErpApiConfig::getAppEnvironment();
-    } catch (Throwable) {
+    } catch (Throwable $compatException) {
         DriverFileHttpError::send(503, 'FILE_ACCESS_UNAVAILABLE', 'Driver file access is unavailable.');
     }
 
@@ -27,7 +27,7 @@ function requireDriverFileAccess(): void
 
     try {
         $identity = LocalMicrosoftProfileSession::identity();
-    } catch (Throwable) {
+    } catch (Throwable $compatException) {
         DriverFileHttpError::send(503, 'FILE_ACCESS_UNAVAILABLE', 'Driver file access is unavailable.');
     }
 

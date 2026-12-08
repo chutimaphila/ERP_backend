@@ -9,6 +9,11 @@ function productionApiAssert(bool $condition, string $message): void
     }
 }
 
+function productionApiContains(string $haystack, string $needle): bool
+{
+    return strpos($haystack, $needle) !== false;
+}
+
 /** @return array{int, string, list<string>} */
 function productionApiRequest(string $url, string $method = 'GET', array $headers = [], string $body = ''): array
 {
@@ -84,7 +89,7 @@ try {
         '/api/driver-support/driver?EMPLOYEE_CODE=000123',
     ] as $path) {
         [$status, $body, $headers] = productionApiRequest($base . $path);
-        productionApiAssert($status === 503 && str_contains($body, 'unavailable'), 'Production entrypoint did not dispatch an allowlisted API: ' . $path);
+        productionApiAssert($status === 503 && productionApiContains($body, 'unavailable'), 'Production entrypoint did not dispatch an allowlisted API: ' . $path . ' (HTTP ' . $status . ', body=' . $body . ').');
         productionApiAssert(in_array('Cache-Control: no-store', $headers, true), 'Endpoint response headers were not preserved.');
     }
 
@@ -94,7 +99,7 @@ try {
         ['Content-Type: application/json'],
         '{"EMPLOYEE_CODE":"000123"}'
     );
-    productionApiAssert($methodStatus === 405 && str_contains($methodBody, 'Method not allowed'), 'Endpoint-owned HTTP method handling changed.');
+    productionApiAssert($methodStatus === 405 && productionApiContains($methodBody, 'Method not allowed'), 'Endpoint-owned HTTP method handling changed.');
     productionApiAssert(in_array('Allow: GET', $methodHeaders, true), 'Endpoint-owned Allow header was not preserved.');
 
     foreach ([
@@ -106,7 +111,7 @@ try {
         '/.env',
     ] as $path) {
         [$status, $body] = productionApiRequest($base . $path);
-        productionApiAssert($status === 404 && str_contains($body, 'Not found'), 'Production entrypoint exposed a non-allowlisted path: ' . $path);
+        productionApiAssert($status === 404 && productionApiContains($body, 'Not found'), 'Production entrypoint exposed a non-allowlisted path: ' . $path);
     }
 
     [$echoStatus, $echoBody] = productionApiRequest(

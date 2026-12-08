@@ -5,8 +5,11 @@ declare(strict_types=1);
 /** Database access for a user's single signature, owned only by verified Microsoft OID. */
 final class UserSignatureRepository
 {
-    public function __construct(private PDO $connection)
+    private PDO $connection;
+
+    public function __construct(PDO $connection)
     {
+        $this->connection = $connection;
     }
 
     public function findByObjectId(string $objectId): ?array

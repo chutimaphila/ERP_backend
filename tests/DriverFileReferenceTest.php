@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/fixtures/php74_test_polyfills.php';
 require_once __DIR__ . '/../objects/Driver.php';
 
 function driverFileRefAssert(bool $condition, string $message): void
@@ -14,24 +15,31 @@ function driverFileRefAssert(bool $condition, string $message): void
 final class DriverFileRefStatement extends PDOStatement
 {
     private array $bindings = [];
+    private $connection;
+    private $query;
 
-    public function __construct(private DriverFileRefPdo $connection, private string $query)
+    public function __construct(DriverFileRefPdo $connection, string $query)
     {
+        $this->connection = $connection;
+        $this->query = $query;
     }
 
-    public function bindValue(string|int $param, mixed $value, int $type = PDO::PARAM_STR): bool
+    #[\ReturnTypeWillChange]
+    public function bindValue($param, $value, $type = PDO::PARAM_STR)
     {
         $this->bindings[$param] = [$value, $type];
         return true;
     }
 
-    public function execute(?array $params = null): bool
+    #[\ReturnTypeWillChange]
+    public function execute($params = null)
     {
         $this->connection->executed[] = ['query' => $this->query, 'bindings' => $this->bindings];
         return true;
     }
 
-    public function fetchAll(int $mode = PDO::FETCH_DEFAULT, mixed ...$args): array
+    #[\ReturnTypeWillChange]
+    public function fetchAll($mode = null, $className = null, $constructorArguments = null, ...$args)
     {
         return $this->connection->rows;
     }
@@ -40,12 +48,15 @@ final class DriverFileRefStatement extends PDOStatement
 final class DriverFileRefPdo extends PDO
 {
     public array $executed = [];
+    public array $rows;
 
-    public function __construct(public array $rows = [])
+    public function __construct(array $rows = [])
     {
+        $this->rows = $rows;
     }
 
-    public function prepare(string $query, array $options = []): PDOStatement|false
+    #[\ReturnTypeWillChange]
+    public function prepare($query, $options = [])
     {
         return new DriverFileRefStatement($this, $query);
     }
@@ -113,14 +124,14 @@ foreach ([[], [['CRIMINALRECORD_NAME' => null]], [['CRIMINALRECORD_NAME' => '']]
 try {
     (new Driver(new DriverFileRefPdo()))->getDocumentReferenceByEmployeeCode('001234', 'PROFILEIMAGE_NAME');
     throw new RuntimeException('Unapproved document type was accepted.');
-} catch (InvalidArgumentException) {
+} catch (InvalidArgumentException $exception) {
 }
 foreach (['', '1234567', "bad\ncode"] as $invalidEmployeeCode) {
     $invalidDocumentPdo = new DriverFileRefPdo();
     try {
         (new Driver($invalidDocumentPdo))->getDocumentReferenceByEmployeeCode($invalidEmployeeCode, 'drivinglicense');
         throw new RuntimeException('Invalid employee code was accepted.');
-    } catch (InvalidArgumentException) {
+    } catch (InvalidArgumentException $exception) {
         driverFileRefAssert($invalidDocumentPdo->executed === [], 'Invalid employee code reached the database.');
     }
 }
@@ -156,7 +167,7 @@ $invalidPdo = new DriverFileRefPdo([]);
 try {
     (new Driver($invalidPdo))->getProfileImageFileReferenceByCode('../invalid');
     throw new RuntimeException('Invalid CODE was accepted.');
-} catch (InvalidArgumentException) {
+    } catch (InvalidArgumentException $exception) {
     driverFileRefAssert($invalidPdo->executed === [], 'Invalid CODE reached the database.');
 }
 

@@ -6,8 +6,6 @@ require_once __DIR__ . '/../vendor/autoload.php';
 require_once __DIR__ . '/../objects/MicrosoftIdTokenValidator.php';
 require_once __DIR__ . '/../objects/ErpUserApi.php';
 
-use Firebase\JWT\JWT;
-
 function integrationAssert(bool $ok, string $message): void
 {
     if (!$ok) { throw new RuntimeException($message); }
@@ -17,9 +15,9 @@ function integrationExpect(string $class, callable $call, string $reason, array 
 {
     try { $call(); } catch (Throwable $e) {
         integrationAssert($e instanceof $class, 'Unexpected integration exception class: ' . get_class($e));
-        integrationAssert(str_contains(strtolower($e->getMessage()), strtolower($reason)), 'Unexpected integration rejection: ' . get_class($e));
+        integrationAssert($reason === '' || strpos(strtolower($e->getMessage()), strtolower($reason)) !== false, 'Unexpected integration rejection: ' . get_class($e));
         for ($current = $e; $current !== null; $current = $current->getPrevious()) {
-            foreach ($markers as $marker) { integrationAssert(!str_contains($current->getMessage(), $marker), 'Sensitive integration marker leaked.'); }
+            foreach ($markers as $marker) { integrationAssert(strpos($current->getMessage(), $marker) === false, 'Sensitive integration marker leaked.'); }
         }
         return;
     }
@@ -43,8 +41,14 @@ try {
     $claims = ['iss'=>'https://issuer.invalid/synthetic-tenant/v2.0','aud'=>'synthetic-client','tid'=>'synthetic-tenant','ver'=>'2.0','iat'=>$now,'nbf'=>$now,'exp'=>$now+600,'nonce'=>'synthetic-nonce','oid'=>'synthetic-oid','preferred_username'=>'synthetic@example.test','name'=>'Synthetic Person','sub'=>'synthetic-sub','unknown'=>'must-not-forward'];
     $privatePem = '';
     if (!openssl_pkey_export($key, $privatePem)) { throw new RuntimeException('Synthetic RSA private key export failed.'); }
-    $sign = static function (array $payload, $signingKey) use ($kid): string {
-        return JWT::encode($payload, $signingKey, 'RS256', $kid);
+    $sign = static function (array $payload, $signingKey) use ($kid, $b64u): string {
+        $header = $b64u(json_encode(['typ' => 'JWT', 'alg' => 'RS256', 'kid' => $kid], JSON_THROW_ON_ERROR));
+        $body = $b64u(json_encode($payload, JSON_THROW_ON_ERROR));
+        $input = $header . '.' . $body;
+        if (!openssl_sign($input, $signature, $signingKey, OPENSSL_ALGO_SHA256) || !is_string($signature)) {
+            throw new RuntimeException('Synthetic JWT signing failed.');
+        }
+        return $input . '.' . $b64u($signature);
     };
     $token = $sign($claims, $privatePem);
     $provider = new MicrosoftJwksProvider('https://jwks.invalid/keys', $root . DIRECTORY_SEPARATOR . 'jwks', 3600, 60, 2, 65536, static fn() => json_encode($jwks, JSON_THROW_ON_ERROR));
@@ -61,11 +65,11 @@ try {
     integrationAssert($result->userId()==='synthetic-erp-user' && $result->accessToken()==='synthetic-erp-token','End-to-end success result mismatch.');
     integrationAssert($erpCalls===1 && $captured[0]==='https://mock.invalid/api/user/365login' && $captured[1]==='POST','ERP request count/URL/method mismatch.');
     integrationAssert(in_array('Content-Type: application/x-www-form-urlencoded',$captured[2],true),'ERP Content-Type mismatch.');
-    integrationAssert(count(array_filter($captured[2],static fn($h)=>str_starts_with(strtolower($h),'authorization:')) )===0,'Unexpected ERP Authorization header.');
+    integrationAssert(count(array_filter($captured[2],static fn($h)=>strpos(strtolower($h),'authorization:')===0) )===0,'Unexpected ERP Authorization header.');
     $mapped=json_decode($captured[3],true,512,JSON_THROW_ON_ERROR);
     $expectedMapped=['aud'=>'synthetic-client','iss'=>$claims['iss'],'iat'=>$now,'nbf'=>$now,'exp'=>$now+600,'name'=>'Synthetic Person','nonce'=>'synthetic-nonce','oid'=>'synthetic-oid','preferred_username'=>'synthetic@example.test','tid'=>'synthetic-tenant','ver'=>'2.0','sub'=>'synthetic-sub'];
     integrationAssert($mapped===$expectedMapped,'Complete mapped claims or types differ.');
-    integrationAssert(!str_contains($captured[3],$token) && !in_array($token,$captured[2],true),'Raw JWT forwarded to ERP.');
+    integrationAssert(strpos($captured[3],$token)===false && !in_array($token,$captured[2],true),'Raw JWT forwarded to ERP.');
     integrationAssert($result->userId()==='synthetic-erp-user' && $result->role()==='SyntheticRole' && $result->accessToken()==='synthetic-erp-token','Result getters mismatch.');
     integrationAssert(($_SESSION??null)===$beforeSession && session_status()===$beforeStatus && session_id()===$beforeId,'Integration modified PHP session.');
 
@@ -90,8 +94,8 @@ try {
     foreach ($invalidTokens as $case=>$badToken) {
         $count=$erpCalls;
         $pipeline = static function () use ($validator,$erp,$badToken) { return $erp->authenticate($validator->validate($badToken)); };
-        $expectedClass = $case === 'signature' ? Firebase\JWT\SignatureInvalidException::class : UnexpectedValueException::class;
-        $reason = $case === 'signature' ? 'signature' : ($case==='expired' || $case==='future-nbf' ? 'token' : ($case==='nonce-type' || $case==='required-claim' || $case==='nonce' ? 'claim' : 'claims'));
+        $expectedClass = $case === 'signature' ? MiladRahimi\Jwt\Exceptions\InvalidSignatureException::class : UnexpectedValueException::class;
+        $reason = $case === 'signature' ? '' : ($case==='expired' || $case==='future-nbf' ? 'timestamps' : ($case==='nonce-type' || $case==='required-claim' || $case==='nonce' ? 'claim' : 'claims'));
         integrationExpect($expectedClass,$pipeline,$reason);
         integrationAssert($erpCalls===$count,'Invalid Microsoft token reached ERP: '.$case);
     }
@@ -112,7 +116,11 @@ try {
         $failureAdapter=new ErpUserApi(new ErpApiClient(static function() use (&$failureCalls,$failure):array{$failureCalls++;return $failure();},'https://mock.invalid',15));
         $sessionSnapshot=$_SESSION??null; $statusSnapshot=session_status(); $idSnapshot=session_id();
         $failureClass = $failureName === 'schema' ? UnexpectedValueException::class : RuntimeException::class;
-        $failureReason = match($failureName) { 'transport'=>'transport failed', 'http4xx'=>'401', 'http5xx'=>'502', 'malformed'=>'JSON', default=>'response' };
+        if ($failureName === 'transport') { $failureReason = 'transport failed'; }
+        elseif ($failureName === 'http4xx') { $failureReason = '401'; }
+        elseif ($failureName === 'http5xx') { $failureReason = '502'; }
+        elseif ($failureName === 'malformed') { $failureReason = 'JSON'; }
+        else { $failureReason = 'response'; }
         integrationExpect($failureClass,static fn()=>$failureAdapter->authenticate($identity),$failureReason,['synthetic-erp-token','synthetic-claims','synthetic-body-marker']);
         integrationAssert($failureCalls===1,'ERP failure caused retry or wrong call count.');
         integrationAssert(($_SESSION??null)===$sessionSnapshot && session_status()===$statusSnapshot && session_id()===$idSnapshot,'ERP failure modified PHP session.');

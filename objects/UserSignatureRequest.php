@@ -2,11 +2,32 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/PhpCompatibility.php';
+
 final class UserSignatureRequestException extends RuntimeException
 {
-    public function __construct(public readonly int $httpStatus, public readonly string $errorCode)
+    private int $httpStatus;
+    private string $errorCode;
+
+    public function __construct(int $httpStatus, string $errorCode)
     {
+        $this->httpStatus = $httpStatus;
+        $this->errorCode = $errorCode;
         parent::__construct($errorCode);
+    }
+
+    public function __get(string $name)
+    {
+        if ($name === 'httpStatus' || $name === 'errorCode') {
+            return $this->{$name};
+        }
+
+        throw new LogicException('Unknown signature request error property.');
+    }
+
+    public function __set(string $name, $value): void
+    {
+        throw new LogicException('Signature request error properties are immutable.');
     }
 }
 
@@ -24,10 +45,10 @@ final class UserSignatureRequest
         }
         try {
             $payload = json_decode($body, true, 8, JSON_THROW_ON_ERROR);
-        } catch (JsonException) {
+        } catch (JsonException $compatException) {
             throw new UserSignatureRequestException(400, 'INVALID_REQUEST');
         }
-        if (!is_array($payload) || array_is_list($payload) ||
+        if (!is_array($payload) || PhpCompatibility::isList($payload) ||
             array_diff(array_keys($payload), ['signature_name', 'signature_image']) !== [] ||
             !array_key_exists('signature_name', $payload) || !array_key_exists('signature_image', $payload)) {
             throw new UserSignatureRequestException(400, 'INVALID_REQUEST');

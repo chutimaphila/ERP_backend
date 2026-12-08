@@ -8,8 +8,11 @@ require_once __DIR__ . '/ErpUserPrincipal.php';
 /** Read-only account profile lookup. Caller must pass claims from successful token validation. */
 final class AccountProfileLookup
 {
-    public function __construct(private PDO $connection)
+    private PDO $connection;
+
+    public function __construct(PDO $connection)
     {
+        $this->connection = $connection;
     }
 
     /** @return array{fullname:?string, role:string, posit:string} */
@@ -58,7 +61,7 @@ final class AccountProfileLookup
             $statement->bindValue(':oid', $objectId, PDO::PARAM_STR);
             $statement->execute();
             $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
-        } catch (PDOException) {
+        } catch (PDOException $compatException) {
             throw new AccountProfileLookupException('Unable to retrieve ERP identity.');
         }
 
@@ -111,7 +114,7 @@ final class AccountProfileLookup
             $statement->bindValue(':email', strtolower(trim($email)), PDO::PARAM_STR);
             $statement->execute();
             $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
-        } catch (PDOException) {
+        } catch (PDOException $compatException) {
             throw new AccountProfileLookupException('Unable to retrieve account profile.');
         }
 

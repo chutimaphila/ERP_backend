@@ -73,5 +73,5 @@ try{
     foreach($counts as $key=>$value)echo $key.'='.$value.PHP_EOL;
     if($counts['delete_failed']>0)exit(1);
     exit(0);
-}catch(InvalidArgumentException){fwrite(STDERR,"Invalid cleanup arguments.\n");exit(64);}
-catch(Throwable){fwrite(STDERR,"Signature cleanup failed safely during ".$stage.'; no unverified file was intentionally deleted.'."\n");exit(1);}
+}catch (InvalidArgumentException $exception){fwrite(STDERR,"Invalid cleanup arguments.\n");exit(64);}
+catch (Throwable $exception){fwrite(STDERR,"Signature cleanup failed safely during ".$stage.'; no unverified file was intentionally deleted.'."\n");exit(1);}

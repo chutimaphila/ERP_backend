@@ -52,7 +52,7 @@ final class UserSignatureFileStorage
     public function inspect(string $name, int $expectedSize, string $mime): array
     {
         try { $path = $this->path($name); }
-        catch (Throwable) { return ['status' => 'invalid_metadata']; }
+        catch (Throwable $compatException) { return ['status' => 'invalid_metadata']; }
         if (is_link($path)) return ['status' => 'unsafe_file'];
         if (!is_file($path)) return ['status' => 'missing'];
         if ($expectedSize < 1 || $expectedSize > self::MAX_BYTES) return ['status' => 'invalid_metadata'];

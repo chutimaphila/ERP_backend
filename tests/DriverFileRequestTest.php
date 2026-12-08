@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/fixtures/php74_test_polyfills.php';
 require_once __DIR__ . '/../objects/DriverFileRequest.php';
 
 function driverFileRequestAssert(bool $condition, string $message): void
@@ -46,7 +47,7 @@ foreach ([
     try {
         DriverFileRequest::employeeDocument($query, $raw);
         throw new RuntimeException('Invalid employee document request was accepted.');
-    } catch (InvalidArgumentException) {
+    } catch (InvalidArgumentException $exception) {
     }
 }
 
@@ -61,7 +62,7 @@ foreach ([
     try {
         DriverFileRequest::databaseReference($query, $raw, $parameter);
         throw new RuntimeException('Invalid document reference request was accepted.');
-    } catch (InvalidArgumentException) {
+    } catch (InvalidArgumentException $exception) {
     }
 }
 
@@ -81,7 +82,7 @@ foreach ($invalid as [$query, $raw]) {
     try {
         DriverFileRequest::code($query, $raw);
         throw new RuntimeException('Invalid or ambiguous file request was accepted.');
-    } catch (InvalidArgumentException) {
+    } catch (InvalidArgumentException $exception) {
         // Expected rejection.
     }
 }
