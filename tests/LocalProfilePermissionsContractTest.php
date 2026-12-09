@@ -39,8 +39,11 @@ localProfilePermissionsAssert(
 $policy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/authorization.php');
 foreach (['Account', 'Operation', 'Marketing', 'Maintenance', 'Admin', 'AdminHR', 'Managing Director', 'Safety', 'AdminIT'] as $role) {
     localProfilePermissionsAssert(
-        $policy->permissionsForRole($role) === [Permission::DRIVER_READ, Permission::VEHICLE_READ],
-        'Confirmed role did not receive the Backend-calculated Driver and Vehicle read permissions.'
+        $policy->allows($role, Permission::DRIVER_READ) &&
+        $policy->allows($role, Permission::DRIVER_EXPORT) &&
+        $policy->allows($role, Permission::VEHICLE_READ) &&
+        $policy->allows($role, Permission::DRIVER_SENSITIVE_READ) === in_array($role, ['Admin', 'AdminHR'], true),
+        'Confirmed role did not receive the Backend-calculated privacy-aware permission set.'
     );
 }
 foreach (['Unknown Role'] as $role) {

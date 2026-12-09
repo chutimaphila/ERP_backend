@@ -23,7 +23,8 @@ $policy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/autho
 $approvedRoles = ['Account', 'Operation', 'Marketing', 'Maintenance', 'Admin', 'AdminHR', 'Managing Director', 'Safety', 'AdminIT'];
 foreach ($approvedRoles as $role) {
     vehicleAuthorizationAssert($policy->allows($role, Permission::VEHICLE_READ), 'Approved role is missing vehicle.read.');
-    vehicleAuthorizationAssert($policy->permissionsForRole($role) === [Permission::DRIVER_READ, Permission::VEHICLE_READ], 'Vehicle role gained an unapproved permission.');
+    vehicleAuthorizationAssert($policy->allows($role, Permission::DRIVER_READ), 'Approved role lost driver.read.');
+    vehicleAuthorizationAssert($policy->allows($role, Permission::DRIVER_EXPORT), 'Approved role lost driver.export.');
 }
 foreach (['Unknown', 'Safety Preview', 'AdminIT-preview', 'safety', ''] as $role) {
     vehicleAuthorizationAssert(!$policy->allows($role, Permission::VEHICLE_READ), 'Unapproved/preview role obtained vehicle.read.');

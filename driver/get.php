@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../config/core.php';
 require_once __DIR__ . '/../middleware/require_driver_read_permission.php';
-requireDriverReadPermission();
+$driverPermissions = requireDriverReadPermission();
 
 require_once __DIR__ . '/../config/erp_database.php';
 require_once __DIR__ . '/../objects/Driver.php';
@@ -50,7 +50,7 @@ try {
         200,
         'success',
         'Driver retrieved successfully.',
-        DriverFieldPolicy::toDetailApiResponse($result)
+        DriverFieldPolicy::toDetailApiResponse($result, $driverPermissions)
     );
 } catch (Throwable $e) {
     DriverApiErrorLogger::logFailure('get', $e);

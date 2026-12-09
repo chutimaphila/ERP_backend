@@ -59,6 +59,7 @@ $knownPermissions = [
     Permission::DRIVER_SEARCH,
     Permission::DRIVER_READ,
     Permission::DRIVER_EXPORT,
+    Permission::DRIVER_SENSITIVE_READ,
     Permission::VEHICLE_READ,
 ];
 foreach ($knownPermissions as $permission) {
@@ -154,6 +155,7 @@ $syntheticSafetyPolicy = RoleAuthorizationPolicy::fromArray([
         Permission::DRIVER_SEARCH,
         Permission::DRIVER_READ,
         Permission::DRIVER_EXPORT,
+        Permission::DRIVER_SENSITIVE_READ,
         Permission::VEHICLE_READ,
     ],
 ]);
@@ -331,21 +333,27 @@ $productionPolicy = require __DIR__ . '/../config/authorization.php';
 $vehicleRoles = ['Account', 'Operation', 'Marketing', 'Maintenance', 'Admin', 'AdminHR', 'Managing Director', 'Safety', 'AdminIT'];
 $expectedProductionPolicy = [];
 foreach ($vehicleRoles as $role) {
-    $expectedProductionPolicy[$role] = [Permission::DRIVER_READ, Permission::VEHICLE_READ];
+    $expectedProductionPolicy[$role] = [Permission::DRIVER_READ, Permission::DRIVER_EXPORT];
+    if (in_array($role, ['Admin', 'AdminHR'], true)) {
+        $expectedProductionPolicy[$role][] = Permission::DRIVER_SENSITIVE_READ;
+    }
+    $expectedProductionPolicy[$role][] = Permission::VEHICLE_READ;
 }
-rolePolicyAssert($productionPolicy === $expectedProductionPolicy, 'Production role policy does not match the confirmed Driver and approved Vehicle read grants.');
+rolePolicyAssert($productionPolicy === $expectedProductionPolicy, 'Production role policy does not match the approved Driver privacy permissions.');
 $productionPolicyObject = RoleAuthorizationPolicy::fromArray($productionPolicy);
 foreach ($vehicleRoles as $role) {
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::DRIVER_READ), 'Confirmed system role did not receive driver.read.');
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_READ), 'Approved system role did not receive vehicle.read.');
-    rolePolicyAssert($productionPolicyObject->permissionsForRole($role) === [Permission::DRIVER_READ, Permission::VEHICLE_READ], 'Unexpected effective permission was exposed.');
+    rolePolicyAssert($productionPolicyObject->allows($role, Permission::DRIVER_EXPORT), 'Approved system role did not receive driver.export.');
+    rolePolicyAssert($productionPolicyObject->allows($role, Permission::DRIVER_SENSITIVE_READ) === in_array($role, ['Admin', 'AdminHR'], true), 'Sensitive permission assignment differs from the approved role allowlist.');
+    rolePolicyAssert($productionPolicyObject->permissionsForRole($role) === $expectedProductionPolicy[$role], 'Unexpected effective permission was exposed.');
 }
 foreach (['Safety ', 'safety', 'Unknown Role', ''] as $role) {
     rolePolicyAssert(!$productionPolicyObject->allows($role, Permission::DRIVER_READ), 'Noncanonical or unapproved role obtained driver.read.');
     rolePolicyAssert($productionPolicyObject->permissionsForRole($role) === [], 'Unauthorized role received effective permissions.');
 }
 foreach (['Account', 'Operation', 'Marketing', 'Maintenance', 'Admin', 'AdminHR', 'Managing Director', 'Safety', 'AdminIT'] as $role) {
-    foreach ([Permission::SAFEOP_LOGIN, Permission::DRIVER_SEARCH, Permission::DRIVER_EXPORT] as $permission) {
+    foreach ([Permission::SAFEOP_LOGIN, Permission::DRIVER_SEARCH] as $permission) {
         rolePolicyAssert(!$productionPolicyObject->allows($role, $permission), 'Read permissions implicitly granted an unrelated permission.');
     }
 }

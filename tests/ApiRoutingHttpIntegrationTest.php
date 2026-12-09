@@ -122,6 +122,10 @@ try {
     apiRoutingAssert($clientRoleStatus === 503 && strpos($clientRoleBody, 'VEHICLE_ACCESS_UNAVAILABLE') !== false, 'Client-supplied role values granted Vehicle Information access.');
     [$vehicleWrongMethod] = apiRoutingRequest($base . '/api/vehicle/read', 'POST');
     apiRoutingAssert($vehicleWrongMethod === 405, 'Vehicle read route accepted a non-GET method.');
+    foreach (['IDENNO', 'IDCARD_NAME', 'DRIVINGLICENSE_NAME', 'BANK_ACCOUNT'] as $restrictedColumn) {
+        [$status, $body] = apiRoutingRequest($base . '/api/driver/export?columns=' . rawurlencode($restrictedColumn));
+        apiRoutingAssert($status === 400 && strpos($body, 'Invalid export column.') !== false, 'CSV accepted a restricted/non-allowlisted column: ' . $restrictedColumn . '.');
+    }
     [$signatureStatus, $signatureBody, $signatureHeaders] = apiRoutingRequest($base . '/api/user/signature');
     apiRoutingAssert($signatureStatus === 401 && strpos($signatureBody, 'AUTHENTICATION_REQUIRED') !== false, 'Signature route bypassed its verified Local profile session requirement.');
     apiRoutingAssert(in_array('Cache-Control: no-store, no-cache, must-revalidate', $signatureHeaders, true), 'Signature route omitted no-store response policy.');

@@ -9,6 +9,7 @@ final class Permission
     public const DRIVER_SEARCH = 'driver.search';
     public const DRIVER_READ = 'driver.read';
     public const DRIVER_EXPORT = 'driver.export';
+    public const DRIVER_SENSITIVE_READ = 'driver.sensitive.read';
     public const VEHICLE_READ = 'vehicle.read';
 
     /** @param mixed $permission */
@@ -19,6 +20,7 @@ final class Permission
             self::DRIVER_SEARCH,
             self::DRIVER_READ,
             self::DRIVER_EXPORT,
+            self::DRIVER_SENSITIVE_READ,
             self::VEHICLE_READ,
         ], true);
     }

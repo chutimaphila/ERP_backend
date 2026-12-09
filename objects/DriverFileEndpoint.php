@@ -71,7 +71,7 @@ final class DriverFileEndpoint
         }
 
         require_once __DIR__ . '/../middleware/require_driver_file_access.php';
-        requireDriverFileAccess();
+        requireDriverFileAccess($route['reference_method']);
 
         try {
             if ($referenceResolver !== null) {

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/fixtures/php74_test_polyfills.php';
+require_once __DIR__ . '/../objects/Permission.php';
 require_once __DIR__ . '/../objects/DriverFieldPolicy.php';
 
 function fieldPolicyAssert(bool $condition, string $message): void
@@ -83,7 +84,9 @@ $fixture = [
     'EXTRA_FIELD' => 'synthetic-extra-secret',
 ];
 $original = $fixture;
-$apiRow = DriverFieldPolicy::toApiResponse($fixture);
+$sensitivePermissions = [Permission::DRIVER_READ, Permission::DRIVER_EXPORT, Permission::DRIVER_SENSITIVE_READ];
+$generalPermissions = [Permission::DRIVER_READ, Permission::DRIVER_EXPORT];
+$apiRow = DriverFieldPolicy::toApiResponse($fixture, $sensitivePermissions);
 fieldPolicyAssert(array_keys($apiRow) === $expectedApiFields, 'API mapper returned an unexpected field set.');
 fieldPolicyAssert($apiRow['CODE'] === $fixture['CODE'], 'CODE was transformed.');
 fieldPolicyAssert($apiRow['EMPLOYEE_CODE'] === $fixture['EMPLOYEE_CODE'], 'EMPLOYEE_CODE was transformed.');
@@ -112,7 +115,7 @@ fieldPolicyAssert($fixture === $original, 'CSV mapping mutated its input.');
 $detail = DriverFieldPolicy::toDetailApiResponse($fixture + [
     'CRIMINALRECORD_NAME' => 'synthetic-criminal-record.pdf',
     'DRIVINGLICENSE_NAME' => 'synthetic-license.png',
-]);
+], $sensitivePermissions);
 fieldPolicyAssert($detail['documents'] === [
     'criminalRecord' => ['available' => true],
     'drivingLicense' => ['available' => true],
@@ -121,11 +124,29 @@ fieldPolicyAssert($detail['CRIMINALRECORD_NAME'] === 'synthetic-criminal-record-
 $missingDocuments = DriverFieldPolicy::toDetailApiResponse([
     'CODE' => 'synthetic-code', 'EMPLOYEE_CODE' => 'T00001',
     'CRIMINALRECORD_NAME' => null, 'DRIVINGLICENSE_NAME' => '',
-]);
+], $sensitivePermissions);
 fieldPolicyAssert($missingDocuments['documents'] === [
     'criminalRecord' => ['available' => false],
     'drivingLicense' => ['available' => false],
 ], 'Null/empty document references were not reported as unavailable.');
+
+$generalRow = DriverFieldPolicy::toApiResponse($fixture, $generalPermissions);
+$restrictedFields = [
+    'ID', 'RFID', 'BDATE', 'IDENNO', 'IDCARD_EXP', 'ADDRESS', 'DISTRICTS', 'AMPHURES',
+    'PROVINCES', 'ZIPCODE', 'BANK_OWNER', 'BANK_ACCOUNT', 'BANK_NAME', 'IDCARD_NAME',
+    'DRIVINGLICENSE_NAME', 'HEALTHCHECKUP_NAME', 'CRIMINALRECORD_NAME',
+];
+foreach ($restrictedFields as $field) {
+    fieldPolicyAssert(!array_key_exists($field, $generalRow), 'Restricted field was returned to a general role: ' . $field);
+}
+foreach (['DRIVER_LC_NO', 'DRIVER_LC_TYPE', 'DRIVER_LC_EXP', 'HEALTHCHECKUP_DATE', 'DRIVER_LC_ISSUE', 'DRIVER_LC_ISSUE_LOCA'] as $field) {
+    fieldPolicyAssert(array_key_exists($field, $generalRow), 'Authorized general field was omitted: ' . $field);
+}
+$generalDetail = DriverFieldPolicy::toDetailApiResponse($fixture, $generalPermissions);
+fieldPolicyAssert(!array_key_exists('documents', $generalDetail), 'Restricted document metadata was returned to a general role.');
+foreach ($restrictedFields as $field) {
+    fieldPolicyAssert(!array_key_exists($field, $generalDetail), 'Restricted detail field was returned to a general role: ' . $field);
+}
 
 $missingOptional = DriverFieldPolicy::toApiResponse([
     'CODE' => 'synthetic-code',
@@ -163,8 +184,8 @@ $detailEndpoint = file_get_contents(__DIR__ . '/../driver/get.php');
 fieldPolicyAssert(is_string($searchEndpoint) && is_string($detailEndpoint), 'Could not inspect API endpoint sources.');
 $driverRepositorySource = file_get_contents(__DIR__ . '/../objects/Driver.php');
 fieldPolicyAssert(is_string($driverRepositorySource) && !str_contains($driverRepositorySource, 'getSelectColumns() . ", CRIMINALRECORD_NAME, DRIVINGLICENSE_NAME'), 'Driver Detail duplicates employee document reference columns.');
-fieldPolicyAssert(str_contains($searchEndpoint, "[DriverFieldPolicy::class, 'toApiResponse']"), 'Driver read endpoint does not apply the response allowlist.');
-fieldPolicyAssert(str_contains($detailEndpoint, 'DriverFieldPolicy::toDetailApiResponse($result)'), 'Detail endpoint does not apply the detail response allowlist.');
+fieldPolicyAssert(str_contains($searchEndpoint, 'DriverFieldPolicy::toApiResponse($row, $driverPermissions)'), 'Driver read endpoint does not apply the permission-aware response allowlist.');
+fieldPolicyAssert(str_contains($detailEndpoint, 'DriverFieldPolicy::toDetailApiResponse($result, $driverPermissions)'), 'Detail endpoint does not apply the permission-aware detail response allowlist.');
 fieldPolicyAssert(str_contains($searchEndpoint, "'data' => \$drivers"), 'Driver read success envelope data key changed.');
 fieldPolicyAssert(str_contains($searchEndpoint, "'Unable to retrieve driver information.'"), 'Driver read error response is not generic.');
 fieldPolicyAssert(!str_contains($searchEndpoint, "sendResponse(500, 'error', \$e->getMessage())"), 'Driver read response exposes raw exception messages.');

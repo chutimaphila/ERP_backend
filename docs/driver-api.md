@@ -2,7 +2,7 @@
 
 ## Authorization
 
-Driver Search, Detail, Export and employee document routes require server-side authorization. The nine exact roles listed in `kpattgroup_user.user_role` (`Account`, `Operation`, `Marketing`, `Maintenance`, `Admin`, `AdminHR`, `Managing Director`, `Safety`, `AdminIT`) receive `driver.read`. Local file routes retain the Microsoft profile session and identity allowlist. All file routes share `DRIVER_FILE_INTEGRATION_ENABLED`.
+Driver Search, Detail, Export and employee document routes require server-side authorization. All nine exact roles in `kpattgroup_user.user_role` (`Account`, `Operation`, `Marketing`, `Maintenance`, `Admin`, `AdminHR`, `Managing Director`, `Safety`, `AdminIT`) receive `driver.read` and `driver.export`. Only `Admin` and `AdminHR` receive `driver.sensitive.read`. Local loopback Search/Detail/Export retains its development bypass; Local file routes retain the Microsoft profile session and identity allowlist. All file routes share `DRIVER_FILE_INTEGRATION_ENABLED`.
 
 ## Driver Search
 
@@ -10,9 +10,9 @@ Driver Search, Detail, Export and employee document routes require server-side a
 
 Vehicle data is batch-loaded from `kpattgroup_admin.vehicles_data` using `DRIVER_CODE` candidates for each driver's `EMPLOYEE_CODE`. The existing code also matches the stored vehicle `DRIVER_NAME` to the employee first/last name before including a vehicle. It does not select a single vehicle or add a vehicle-status filter. Drivers without matching vehicles retain `vehicles: []`; the Driver row is not duplicated.
 
-Search and Detail now return every column in the provided `employee_mt` schema, plus the existing customer and nested vehicle data. Added fields are `ID`, `RFID`, `EnglishTitlename`, `EnglishFirstname`, `EnglishLastname`, `DEPT`, `BDATE`, `RESIGN`, `IDENNO`, `IDCARD_EXP`, `TEL`, `ADDRESS`, `DISTRICTS`, `AMPHURES`, `PROVINCES`, `ZIPCODE`, `BANK_ACCOUNT`, `BANK_NAME`, `BANK_OWNER`, `DRIVER_LC_ISSUE`, `DRIVER_LC_ISSUE_LOCA`, `HEALTHCHECKUP_NAME`, `CRIMINALRECORD_NAME`, `PROFILEIMAGE_NAME`, `IDCARD_NAME`, and `DRIVINGLICENSE_NAME`. Field names and values are passed through from `employee_mt`; date columns remain in the database's `YYYY-MM-DD` representation. Fields defined nullable by the source schema may be JSON `null`. `RESIGN` is normally `null` for these results because the existing driver scope still requires `RESIGN IS NULL`.
+Search and Detail return the existing general fields to all nine office roles. Only `Admin` and `AdminHR` receive the full authorized field set, including sensitive employee fields. Other roles omit these fields entirely: `ID`, `RFID`, `BDATE`, `IDENNO`, `IDCARD_EXP`, `ADDRESS`, `DISTRICTS`, `AMPHURES`, `PROVINCES`, `ZIPCODE`, `BANK_ACCOUNT`, `BANK_NAME`, `BANK_OWNER`, `HEALTHCHECKUP_NAME`, `CRIMINALRECORD_NAME`, `IDCARD_NAME`, and `DRIVINGLICENSE_NAME`. Detail document availability metadata is also omitted for other roles. General fields remain available to all nine, including `DRIVER_LC_NO`, `DRIVER_LC_TYPE`, `DRIVER_LC_EXP`, `DRIVER_LC_ISSUE`, `DRIVER_LC_ISSUE_LOCA`, and `HEALTHCHECKUP_DATE`. `PROFILEIMAGE_NAME` remains available for the existing general profile image flow. Field values come from `employee_mt`; dates retain the database representation. `RESIGN` is normally `null` because the existing driver scope requires `RESIGN IS NULL`.
 
-These fields are returned by the existing protected Search and Detail endpoints under the existing `driver.read` authorization policy. This includes personal, identity, address, bank, and document-reference data. Do not expose these responses to users or systems that are not authorized for `driver.read`. CSV columns remain unchanged and do not include these added fields.
+CSV export requires `driver.export` and keeps its existing general-field allowlist and format. Sensitive employee fields and document references are not exportable for any role; unknown or restricted column requests return HTTP 400.
 
 Synthetic excerpt:
 
@@ -79,7 +79,7 @@ Synthetic excerpt:
 
 The Search and Detail response both include `REGISTOR` using the same raw date value and naming convention.
 
-The `documents` availability metadata remains in the protected Detail response. The employee source columns `HEALTHCHECKUP_NAME`, `CRIMINALRECORD_NAME`, `PROFILEIMAGE_NAME`, `IDCARD_NAME`, and `DRIVINGLICENSE_NAME` are now included as database reference values in Search and Detail as part of the full `employee_mt` field set. They are references only; this API does not return document paths, URLs, or binary content. CSV still excludes these references. The existing license number, type and expiry fields remain separate and unchanged.
+Only `Admin` and `AdminHR` receive the `documents` availability metadata and restricted employee document references. These values are database references only; the API does not return document paths, URLs, or binary content. Other roles receive neither restricted references nor availability metadata. The general profile image reference remains available. CSV excludes all document references. The existing license number, type and expiry fields remain available to every office role.
 
 ## Employee Document Retrieval
 
@@ -92,7 +92,7 @@ GET /api/driver/document?employeeCode=000123&type=drivinglicense
 
 `employeeCode` must identify one currently eligible driver. The backend maps `type` to a fixed database column and fixed ERP path/parameter; callers cannot submit filenames, column names or upstream URLs. A successful response is a binary attachment with a generated safe filename, validated PDF/image content type and signature, a streamed 20 MiB maximum, no redirects, TLS verification and `Cache-Control: private, no-store`. Invalid or duplicate parameters return HTTP 400; missing references/files return 404; ambiguous driver matches return 409; the shared file feature gate returns 503; authentication and authorization retain the existing file route behavior.
 
-This route uses the same `requireDriverFileAccess()` guard and `DRIVER_FILE_INTEGRATION_ENABLED` gate as Health Check and profile image routes. It validates the employee code and document type, then looks up a fixed reference column for an active eligible driver. The caller cannot supply a filename, filesystem path or URL. The endpoint does not require a separate document permission. The ERP document paths and query parameter names are developer-provided; they have not been called or runtime-verified. Local document retrieval has not been runtime-verified either.
+This route uses the shared file gate. In Production it requires `driver.sensitive.read` before resolving a document reference or calling the upstream file client. Health Check, Criminal Record, Driving License and ID Card documents are restricted to `Admin` and `AdminHR`; profile images require `driver.read`. Local keeps its separate configured identity allowlist. The caller cannot supply a filename, filesystem path or URL. The ERP document paths and query parameter names are developer-provided; they have not been called or runtime-verified. Local document retrieval has not been runtime-verified either.
 
 The binary client uses the existing `ERP_API_BASE_URL` setting and response protections. Local testing uses a loopback HTTP fixture with synthetic file bytes; this does not verify that the developer's local ERP clone serves these document routes. Keep local configuration pointed only at the authorized local environment. No Production request was made.
 

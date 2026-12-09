@@ -42,20 +42,23 @@ foreach ($fixedDocumentRoutes as $path => [$file, $dispatch]) {
 $documentHandler = file_get_contents(__DIR__ . '/../driver/document.php');
 driverApiAuthorizationAssert(is_string($documentHandler) && str_contains($documentHandler, "DriverFileEndpoint::dispatch('document')"), 'Employee document route does not use the shared employee file pipeline.');
 
-foreach (['read.php', 'get.php', 'export.php'] as $filename) {
+foreach (['read.php', 'get.php'] as $filename) {
     $source = file_get_contents(__DIR__ . '/../driver/' . $filename);
     driverApiAuthorizationAssert(is_string($source) && str_contains($source, 'requireDriverReadPermission();'), 'Driver endpoint omitted the shared authorization guard: ' . $filename);
     $guardPosition = strpos($source, 'requireDriverReadPermission();');
     $queryPosition = strpos($source, 'Database::connect(');
     driverApiAuthorizationAssert($queryPosition === false || $guardPosition < $queryPosition, 'Driver endpoint reaches database access before authorization: ' . $filename);
 }
+$exportSource = file_get_contents(__DIR__ . '/../driver/export.php');
+driverApiAuthorizationAssert(is_string($exportSource) && str_contains($exportSource, 'requireDriverPermission(Permission::DRIVER_EXPORT);'), 'Driver CSV endpoint omitted its dedicated export permission gate.');
+driverApiAuthorizationAssert(strpos($exportSource, 'requireDriverPermission(Permission::DRIVER_EXPORT);') < strpos($exportSource, 'Database::connect('), 'CSV endpoint reaches database access before export authorization.');
 
 $fileEndpoint = file_get_contents(__DIR__ . '/../objects/DriverFileEndpoint.php');
 $fileMiddleware = file_get_contents(__DIR__ . '/../middleware/require_driver_file_access.php');
 driverApiAuthorizationAssert(is_string($fileEndpoint) && is_string($fileMiddleware), 'Employee file authorization sources are missing.');
-driverApiAuthorizationAssert(strpos($fileEndpoint, 'requireDriverFileAccess();') < strpos($fileEndpoint, '$referenceResolver('), 'File reference lookup occurs before authorization.');
-driverApiAuthorizationAssert(strpos($fileEndpoint, 'requireDriverFileAccess();') < strpos($fileEndpoint, 'new ErpFileClient(null, ErpApiConfig::getBaseUrl())'), 'Upstream file retrieval occurs before authorization.');
-driverApiAuthorizationAssert(str_contains($fileMiddleware, 'requireDriverReadPermission();'), 'Production file APIs do not share driver.read authorization.');
+driverApiAuthorizationAssert(strpos($fileEndpoint, 'requireDriverFileAccess($route[\'reference_method\']);') < strpos($fileEndpoint, '$referenceResolver('), 'File reference lookup occurs before authorization.');
+driverApiAuthorizationAssert(strpos($fileEndpoint, 'requireDriverFileAccess($route[\'reference_method\']);') < strpos($fileEndpoint, 'new ErpFileClient(null, ErpApiConfig::getBaseUrl())'), 'Upstream file retrieval occurs before authorization.');
+driverApiAuthorizationAssert(str_contains($fileMiddleware, 'DriverFileAccessPolicy::requiredPermission($fileKind)'), 'Production document APIs do not enforce kind-specific file permissions.');
 driverApiAuthorizationAssert(str_contains($fileMiddleware, 'DriverFileLocalIdentityPolicy::allows($identity)'), 'Local file identity allowlist was removed.');
 
 echo "Driver API authorization contract tests passed.\n";

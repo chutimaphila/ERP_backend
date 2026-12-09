@@ -9,6 +9,12 @@ require_once __DIR__ . '/../objects/RoleAuthorizationPolicy.php';
 /** Require one current, trusted ERP principal with the shared Driver Information permission. */
 function requireDriverReadPermission(): array
 {
+    return requireDriverPermission(Permission::DRIVER_READ);
+}
+
+/** Require one permission for the current trusted ERP role and return its effective grants. */
+function requireDriverPermission(string $requiredPermission): array
+{
     header('Cache-Control: private, no-store');
 
     try {
@@ -23,7 +29,12 @@ function requireDriverReadPermission(): array
         if (!in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)) {
             driverAuthorizationError(403, 'LOCAL_ACCESS_ONLY', 'Driver Information is unavailable.');
         }
-        return [];
+        // Keep loopback read/export development, while denying sensitive access by default.
+        $localPermissions = [Permission::DRIVER_READ, Permission::DRIVER_EXPORT];
+        if (!in_array($requiredPermission, $localPermissions, true)) {
+            driverAuthorizationError(403, 'PERMISSION_DENIED', 'Permission denied.');
+        }
+        return $localPermissions;
     }
 
     if ($environment !== 'production') {
@@ -71,11 +82,11 @@ function requireDriverReadPermission(): array
         driverAuthorizationError(503, 'DRIVER_ACCESS_UNAVAILABLE', 'Driver Information is unavailable.');
     }
 
-    if (!$rolePolicy->allows($principal->role(), Permission::DRIVER_READ)) {
+    if (!$rolePolicy->allows($principal->role(), $requiredPermission)) {
         driverAuthorizationError(403, 'PERMISSION_DENIED', 'Permission denied.');
     }
 
-    return $principal->sessionUser();
+    return $rolePolicy->permissionsForRole($principal->role());
 }
 
 function driverAuthorizationError(int $status, string $code, string $message): void

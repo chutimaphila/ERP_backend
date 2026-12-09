@@ -5,6 +5,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/../objects/StandalonePrincipalResolver.php';
 require_once __DIR__ . '/../objects/Permission.php';
 require_once __DIR__ . '/../objects/RoleAuthorizationPolicy.php';
+require_once __DIR__ . '/../objects/DriverFieldPolicy.php';
+require_once __DIR__ . '/../objects/DriverFileAccessPolicy.php';
 
 function principalResolverAssert(bool $condition, string $message): void
 {
@@ -81,11 +83,96 @@ principalResolverAssert($events === ['session', 'identity', 'lookup', 'refresh']
 
 $policy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/authorization.php');
 principalResolverAssert($policy->allows($safety->role(), Permission::DRIVER_READ), 'Safety did not pass the protected permission check.');
-foreach (['Account', 'Operation', 'Marketing', 'Maintenance', 'Admin', 'AdminHR', 'Managing Director', 'Safety', 'AdminIT'] as $role) {
-    principalResolverAssert($policy->allows($role, Permission::DRIVER_READ), 'System role was denied driver.read: ' . $role);
+$officeRoles = ['Admin', 'AdminHR', 'AdminIT', 'Safety', 'Account', 'Operation', 'Marketing', 'Maintenance', 'Managing Director'];
+$restrictedFields = [
+    'ID', 'RFID', 'BDATE', 'IDENNO', 'IDCARD_EXP', 'ADDRESS', 'DISTRICTS', 'AMPHURES', 'PROVINCES', 'ZIPCODE',
+    'BANK_OWNER', 'BANK_ACCOUNT', 'BANK_NAME', 'IDCARD_NAME', 'DRIVINGLICENSE_NAME', 'HEALTHCHECKUP_NAME', 'CRIMINALRECORD_NAME',
+];
+$syntheticDriver = [
+    'CODE' => 'synthetic-code', 'EMPLOYEE_CODE' => 'SYN001', 'DRIVER_LC_NO' => 'synthetic-license',
+    'DRIVER_LC_TYPE' => 'B', 'DRIVER_LC_EXP' => '2030-01-01', 'HEALTHCHECKUP_DATE' => '2026-01-01',
+    'DRIVER_LC_ISSUE' => 'synthetic-issuer', 'DRIVER_LC_ISSUE_LOCA' => 'synthetic-location',
+    'ID' => 'private-id', 'RFID' => 'private-rfid', 'BDATE' => 'private-birth-date', 'IDENNO' => 'private-idno',
+    'IDCARD_EXP' => 'private-id-expiry', 'ADDRESS' => 'private-address', 'DISTRICTS' => 'private-district',
+    'AMPHURES' => 'private-amphure', 'PROVINCES' => 'private-province', 'ZIPCODE' => 'private-zip',
+    'BANK_OWNER' => 'private-bank-owner', 'BANK_ACCOUNT' => 'private-bank-account', 'BANK_NAME' => 'private-bank-name',
+    'IDCARD_NAME' => 'private-idcard-ref', 'DRIVINGLICENSE_NAME' => 'private-license-ref',
+    'HEALTHCHECKUP_NAME' => 'private-health-ref', 'CRIMINALRECORD_NAME' => 'private-criminal-ref',
+];
+$restrictedFileKinds = ['healthcheck', 'criminalrecord', 'drivinglicense', 'idcard'];
+
+// Principal-resolution and authorization-policy integration: synthetic callback identities,
+// with production policy and projection implementations left intact.
+foreach ($officeRoles as $role) {
+    $resolved = resolverFixture(
+        'standalone',
+        $trustedFixtureIdentity,
+        static function () use ($role) { return resolverPrincipal($role); }
+    )->resolve();
+    principalResolverAssert($resolved->role() === $role, 'Resolver did not return current office role: ' . $role);
+    $permissions = $policy->permissionsForRole($resolved->role());
+    $isSensitive = in_array($role, ['Admin', 'AdminHR'], true);
+    principalResolverAssert($policy->allows($role, Permission::DRIVER_READ), $role . ' was denied driver.read.');
+    principalResolverAssert($policy->allows($role, Permission::DRIVER_EXPORT), $role . ' was denied driver.export.');
+    principalResolverAssert($policy->allows($role, Permission::DRIVER_SENSITIVE_READ) === $isSensitive, $role . ' has incorrect sensitive permission.');
+
+    $list = DriverFieldPolicy::toApiResponse($syntheticDriver, $permissions);
+    $detail = DriverFieldPolicy::toDetailApiResponse($syntheticDriver, $permissions);
+    foreach ($restrictedFields as $field) {
+        principalResolverAssert(array_key_exists($field, $list) === $isSensitive, $role . ' field projection mismatch for ' . $field . '.');
+        principalResolverAssert(array_key_exists($field, $detail) === $isSensitive, $role . ' detail projection mismatch for ' . $field . '.');
+    }
+    principalResolverAssert(array_key_exists('documents', $detail) === $isSensitive, $role . ' document metadata projection mismatch.');
+    foreach (['DRIVER_LC_NO', 'DRIVER_LC_TYPE', 'DRIVER_LC_EXP', 'HEALTHCHECKUP_DATE'] as $field) {
+        principalResolverAssert(array_key_exists($field, $list), $role . ' lost general field ' . $field . '.');
+    }
+    principalResolverAssert(
+        $policy->allows($role, DriverFileAccessPolicy::requiredPermission('profile')),
+        $role . ' was denied general profile image access.'
+    );
+    foreach ($restrictedFileKinds as $fileKind) {
+        principalResolverAssert(
+            $policy->allows($role, DriverFileAccessPolicy::requiredPermission($fileKind)) === $isSensitive,
+            $role . ' has incorrect restricted file access for ' . $fileKind . '.'
+        );
+    }
 }
-foreach (['unknown', 'safety'] as $role) {
-    principalResolverAssert(!$policy->allows($role, Permission::DRIVER_READ), 'Non-authorized role obtained access: ' . $role);
+
+// Resolve the same identity twice and recalculate policy from the newly looked-up principal.
+$currentRole = 'Admin';
+$roleLookupCount = 0;
+$revocationResolver = resolverFixture(
+    'standalone',
+    $trustedFixtureIdentity,
+    static function () use (&$currentRole, &$roleLookupCount) {
+        $roleLookupCount++;
+        return resolverPrincipal($currentRole);
+    }
+);
+$firstPrincipal = $revocationResolver->resolve();
+$firstPermissions = $policy->permissionsForRole($firstPrincipal->role());
+principalResolverAssert($firstPrincipal->role() === 'Admin', 'Initial synthetic role was not Admin.');
+principalResolverAssert($policy->allows('Admin', Permission::DRIVER_SENSITIVE_READ), 'Admin did not receive sensitive permission before revocation.');
+principalResolverAssert(array_key_exists('IDENNO', DriverFieldPolicy::toApiResponse($syntheticDriver, $firstPermissions)), 'Admin sensitive field was not projected before revocation.');
+principalResolverAssert($policy->allows('Admin', DriverFileAccessPolicy::requiredPermission('idcard')), 'Admin restricted file access was denied before revocation.');
+
+$currentRole = 'Safety';
+$secondPrincipal = $revocationResolver->resolve();
+$secondPermissions = $policy->permissionsForRole($secondPrincipal->role());
+$secondList = DriverFieldPolicy::toApiResponse($syntheticDriver, $secondPermissions);
+principalResolverAssert($secondPrincipal->role() === 'Safety', 'Updated Safety role was not resolved.');
+principalResolverAssert($roleLookupCount === 2, 'Role lookup was not repeated for the same identity.');
+principalResolverAssert(!$policy->allows($secondPrincipal->role(), Permission::DRIVER_SENSITIVE_READ), 'Revoked sensitive permission remained granted.');
+principalResolverAssert(!array_key_exists('IDENNO', $secondList), 'Revoked sensitive field remained projected.');
+principalResolverAssert(!$policy->allows($secondPrincipal->role(), DriverFileAccessPolicy::requiredPermission('idcard')), 'Revoked restricted file access remained permitted.');
+principalResolverAssert($policy->allows($secondPrincipal->role(), Permission::DRIVER_READ), 'Safety lost general driver read after role refresh.');
+principalResolverAssert($policy->allows($secondPrincipal->role(), Permission::DRIVER_EXPORT), 'Safety lost export after role refresh.');
+
+foreach ([null, '', 'unknown', 'safety', 'AdminIT-preview', "Safety\n", '123'] as $role) {
+    foreach ([Permission::DRIVER_READ, Permission::DRIVER_EXPORT, Permission::DRIVER_SENSITIVE_READ] as $permission) {
+        principalResolverAssert(!$policy->allows($role, $permission), 'Invalid or unknown role obtained ' . $permission . '.');
+    }
+    principalResolverAssert($policy->permissionsForRole($role) === [], 'Invalid or unknown role received a permission list.');
 }
 
 foreach ([null, 'upstream_erp'] as $type) {

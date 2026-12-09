@@ -2,8 +2,17 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/Permission.php';
+
 final class DriverFieldPolicy
 {
+    private const SENSITIVE_FIELDS = [
+        'ID', 'RFID', 'BDATE', 'IDENNO', 'IDCARD_EXP',
+        'ADDRESS', 'DISTRICTS', 'AMPHURES', 'PROVINCES', 'ZIPCODE',
+        'BANK_ACCOUNT', 'BANK_NAME', 'BANK_OWNER', 'HEALTHCHECKUP_NAME',
+        'CRIMINALRECORD_NAME', 'IDCARD_NAME', 'DRIVINGLICENSE_NAME',
+    ];
+
     private const API_FIELDS = [
         'CODE',
         'EMPLOYEE_CODE',
@@ -143,6 +152,18 @@ final class DriverFieldPolicy
         return self::EMPLOYEE_FIELDS;
     }
 
+    /** Return the API projection authorized by the Backend-calculated permission list. */
+    public static function fieldsForPermissions(array $permissions): array
+    {
+        if (in_array(Permission::DRIVER_SENSITIVE_READ, $permissions, true)) {
+            return self::API_FIELDS;
+        }
+
+        return array_values(array_filter(self::API_FIELDS, static function (string $field): bool {
+            return !in_array($field, self::SENSITIVE_FIELDS, true);
+        }));
+    }
+
     public static function csvFields(): array
     {
         return array_values(array_column(self::CSV_COLUMNS, 'field'));
@@ -153,13 +174,16 @@ final class DriverFieldPolicy
         return self::CSV_COLUMNS;
     }
 
-    public static function toApiResponse(array $row): array
+    public static function toApiResponse(array $row, array $permissions = []): array
     {
         self::assertCode($row['CODE'] ?? null);
         self::assertEmployeeCode($row['EMPLOYEE_CODE'] ?? null);
 
         $response = [];
-        foreach (self::EMPLOYEE_FIELDS as $field) {
+        foreach (self::fieldsForPermissions($permissions) as $field) {
+            if ($field === 'CUSTOMER_FULL_NAME' || $field === 'CUSTOMER_SHORT_NAME' || $field === 'vehicles') {
+                continue;
+            }
             $response[$field] = array_key_exists($field, $row)
                 ? $row[$field]
                 : null;
@@ -172,17 +196,19 @@ final class DriverFieldPolicy
     }
 
     /** Add document availability flags to protected Driver Detail only. */
-    public static function toDetailApiResponse(array $row): array
+    public static function toDetailApiResponse(array $row, array $permissions = []): array
     {
-        $response = self::toApiResponse($row);
-        $response['documents'] = [
-            'criminalRecord' => [
-                'available' => self::hasDocumentReference($row['CRIMINALRECORD_NAME'] ?? null),
-            ],
-            'drivingLicense' => [
-                'available' => self::hasDocumentReference($row['DRIVINGLICENSE_NAME'] ?? null),
-            ],
-        ];
+        $response = self::toApiResponse($row, $permissions);
+        if (in_array(Permission::DRIVER_SENSITIVE_READ, $permissions, true)) {
+            $response['documents'] = [
+                'criminalRecord' => [
+                    'available' => self::hasDocumentReference($row['CRIMINALRECORD_NAME'] ?? null),
+                ],
+                'drivingLicense' => [
+                    'available' => self::hasDocumentReference($row['DRIVINGLICENSE_NAME'] ?? null),
+                ],
+            ];
+        }
         return $response;
     }
 

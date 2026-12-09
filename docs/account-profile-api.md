@@ -60,7 +60,7 @@ Frontend ต้องเริ่ม Microsoft sign-in ด้วย nonce จา
 ### 3. แลก ID token หนึ่งครั้ง
 
 ```http
-`POST /api/auth/microsoft-profile-exchange` and `GET /api/account/profile` return Backend-calculated permissions from one role policy. The nine roles in `kpattgroup_user.user_role` (`Account`, `Operation`, `Marketing`, `Maintenance`, `Admin`, `AdminHR`, `Managing Director`, `Safety`, `AdminIT`) receive `driver.read`; unlisted roles receive no permission. Client permissions only control menu/route presentation; server-side authorization remains authoritative.
+`POST /api/auth/microsoft-profile-exchange` and `GET /api/account/profile` return Backend-calculated permissions from one role policy. The nine approved roles receive `driver.read`, `driver.export`, and `vehicle.read`; only `Admin` and `AdminHR` also receive `driver.sensitive.read`. Unlisted roles receive no permission. Client permissions only control menu/route presentation; server-side authorization remains authoritative.
 Origin: http://localhost:3000
 Content-Type: application/json
 Cookie: SAFEOP_PROFILE_SESSION=<browser-session>
@@ -132,9 +132,9 @@ Cookie: SAFEOP_PROFILE_SESSION=<browser-session>
 - PHP session ID หมุนเมื่อสร้าง challenge และเมื่อสร้าง profile sessionสำเร็จ; logout หมุน ID หากต้องรักษา session data อื่นไว้ หรือทำลาย session เมื่อไม่มี data อื่น
 - Local profile session ไม่ทำให้ `AuthSession::authenticatedUser()` สำเร็จ จึงไม่ใช่ Production ERP session; Local File API สองรายการยังใช้ allowlist แยกตาม [คู่มือ File API](driver-file-api.md)
 
-`POST /api/auth/microsoft-profile-exchange` and `GET /api/account/profile` return Backend-calculated permissions from one role policy. The nine roles in `kpattgroup_user.user_role` (`Account`, `Operation`, `Marketing`, `Maintenance`, `Admin`, `AdminHR`, `Managing Director`, `Safety`, `AdminIT`) receive `driver.read`; unlisted roles receive no permission. Client permissions only control menu/route presentation; server-side authorization remains authoritative. In Local, this field does not make a profile session ERP-authenticated and does not change the file identity allowlist.
+`POST /api/auth/microsoft-profile-exchange` and `GET /api/account/profile` return Backend-calculated permissions from one role policy. The nine approved roles receive `driver.read`, `driver.export`, and `vehicle.read`; only `Admin` and `AdminHR` also receive `driver.sensitive.read`. Unlisted roles receive no permission. Client permissions only control menu/route presentation; server-side authorization remains authoritative. In Local, this field does not make a profile session ERP-authenticated and does not change the file identity allowlist.
 
-Production Search, Detail, Export, Employee Profile Image และ Health Check PDF ใช้ middleware เดียวกัน: ยืนยัน standalone session, revalidate ERP mapping/eligibility/role แล้วจึงตรวจ `driver.read` ก่อนแตะข้อมูลคนขับหรือ file reference ส่วน Local Search/Detail/Export คง development bypass เฉพาะ `APP_ENV=local` และ loopback; Local file access ยังคงใช้ identity allowlist แยก
+Production Search/Detail ใช้ `driver.read`; Export ใช้ `driver.export`; Profile Image ใช้ `driver.read`; ส่วน Health Check, Criminal Record, Driving License และ ID Card ใช้ `driver.sensitive.read` หลังยืนยัน standalone session และ revalidate ERP mapping/eligibility/role ทุกครั้ง การตรวจสิทธิ์เอกสารเกิดก่อนอ่าน file reference หรือเรียก upstream ส่วน Local Search/Detail/Export คง development bypass เฉพาะ `APP_ENV=local` และ loopback; Local file access ยังคงใช้ identity allowlist แยก
 
 ## Error contract จริง
 
