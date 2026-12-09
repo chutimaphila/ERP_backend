@@ -102,6 +102,8 @@ The developer supplied these ERP path and query-name mappings. The backend prefi
 
 All employee file methods use the configured `ERP_API_BASE_URL` origin and the existing TLS, response-size, signature-validation and no-redirect protections. The configuration must point to the authorized local ERP clone during Local development. Automated tests use synthetic loopback fixtures; they do not verify actual ERP file retrieval. Manual Production requests have returned HTTP 200 for profile and criminal-record files, but this is not a production acceptance or security verification. Upstream authentication requirements, behavior for other references/routes, response headers, MIME types and error cases remain unverified.
 
+**Upstream security boundary:** NEWERP authentication, role checks and file-reference controls apply only to requests that pass through the NEWERP proxy. They do not secure direct requests to Legacy ERP file URLs; direct access depends on Legacy ERP's own authentication and authorization controls. Those upstream controls were not verified or changed in this release. Treat this as a separate Legacy ERP security item before relying on NEWERP to protect direct upstream access.
+
 The backend route is `GET /api/driver/document?employeeCode={EMPLOYEE_CODE}&type={criminalrecord|drivinglicense}`. It resolves the reference from the database; the caller cannot supply a filename, database column or upstream URL. It returns a binary attachment with a generated filename and private no-store caching when authorized and enabled.
 
 The fixed Frontend-compatible routes are also available:
