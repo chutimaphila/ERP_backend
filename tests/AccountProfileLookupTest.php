@@ -197,6 +197,37 @@ foreach ([
     }
 }
 
+$signatureEmailDb = new AccountProfileFixturePdo([['email' => ' erp@example.test ']]);
+$signatureEmail = (new AccountProfileLookup($signatureEmailDb))->findSignaturePersistenceEmailByObjectId(
+    'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+);
+accountProfileAssert($signatureEmail === 'erp@example.test', 'Mapped ERP email was not trimmed for signature persistence.');
+accountProfileAssert(
+    $signatureEmailDb->query === 'SELECT email FROM users WHERE LOWER(TRIM(m365_oid)) = :oid LIMIT 2',
+    'Signature fallback query must select only email by the trusted Object ID and cap ambiguity checks.'
+);
+accountProfileAssert(
+    $signatureEmailDb->lastStatement !== null &&
+    $signatureEmailDb->lastStatement->bindings === [':oid' => ['aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', PDO::PARAM_STR]],
+    'Signature fallback did not bind the normalized trusted Object ID.'
+);
+
+foreach ([
+    [[], AccountProfileNotFoundException::class],
+    [[['email' => 'one@example.test'], ['email' => 'two@example.test']], AccountProfileAmbiguousException::class],
+    [[['email' => null]], AccountProfileDataInvalidException::class],
+    [[['email' => 'invalid']], AccountProfileDataInvalidException::class],
+    [[['email' => str_repeat('a', 64) . '@' . str_repeat('b', 63) . '.' . str_repeat('c', 63) . '.' . str_repeat('d', 10) . '.test']], AccountProfileDataInvalidException::class],
+] as [$rows, $expectedException]) {
+    try {
+        (new AccountProfileLookup(new AccountProfileFixturePdo($rows)))->findSignaturePersistenceEmailByObjectId(
+            'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+        );
+        throw new RuntimeException('Invalid or ambiguous ERP email mapping was accepted.');
+    } catch (Throwable $exception) {
+        if (!$exception instanceof $expectedException) throw $exception;
+    }
+}
 $profileEndpoint = file_get_contents(__DIR__ . '/../account/profile.php');
 $profileConfig = file_get_contents(__DIR__ . '/../config/erp_api.php');
 accountProfileAssert(is_string($profileEndpoint) && str_contains($profileEndpoint, 'ErpApiConfig::isLocalMicrosoftProfileEnabled()'), 'Profile endpoint is not local-mode gated.');

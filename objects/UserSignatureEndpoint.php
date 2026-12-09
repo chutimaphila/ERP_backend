@@ -32,6 +32,9 @@ final class UserSignatureEndpoint
 
         try {
             $identity = self::resolveIdentity();
+            $identity = self::resolveOperationIdentity($method, $identity, static function (string $oid): string {
+                return (new AccountProfileLookup(Database::connect('kpattgroup_user')))->findSignaturePersistenceEmailByObjectId($oid);
+            });
         } catch (UserSignatureAuthException $exception) {
             self::respond($exception->httpStatus, $exception->errorCode);
         } catch (Throwable $compatException) {
@@ -215,15 +218,33 @@ final class UserSignatureEndpoint
             StandaloneAuthConfig::createEligibilityPolicy()
         )->resolve();
         $email = $principal->verifiedEmail();
-        if (!is_string($email) || filter_var($email, FILTER_VALIDATE_EMAIL) === false || mb_strlen($email, 'UTF-8') > 200) {
-            throw new UserSignatureAuthException(503, 'VERIFIED_EMAIL_UNAVAILABLE');
-        }
         if (!hash_equals(strtolower($microsoft->tenantId()), $principal->tenantId())) {
             throw new UserSignatureAuthException(401, 'AUTHENTICATION_REQUIRED');
         }
         return ['environment' => 'production', 'email' => $email, 'oid' => $principal->objectId(), 'displayName' => $principal->displayName() ?? ''];
     }
 
+    private static function resolveOperationIdentity(string $method, array $identity, callable $erpEmailLookup): array
+    {
+        if ($method !== 'PUT') {
+            return $identity;
+        }
+
+        $email = $identity['email'] ?? null;
+        if (!is_string($email) || filter_var($email, FILTER_VALIDATE_EMAIL) === false || mb_strlen($email, 'UTF-8') > 200) {
+            try {
+                $email = $erpEmailLookup($identity['oid']);
+            } catch (Throwable $compatException) {
+                throw new UserSignatureAuthException(503, 'VERIFIED_EMAIL_UNAVAILABLE');
+            }
+        }
+        if (!is_string($email) || filter_var($email, FILTER_VALIDATE_EMAIL) === false || mb_strlen($email, 'UTF-8') > 200) {
+            throw new UserSignatureAuthException(503, 'VERIFIED_EMAIL_UNAVAILABLE');
+        }
+
+        $identity['email'] = $email;
+        return $identity;
+    }
     private static function success(array $data): void
     {
         sendResponse(200, 'success', 'Signature request completed.', $data);
