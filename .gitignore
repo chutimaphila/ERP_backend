@@ -18,3 +18,5 @@
 
 # Generated deployment artifacts (keep outside source commits)
 /deployment-packages/
+/deployment-logs/backend/
+/deployment-backups/backend/

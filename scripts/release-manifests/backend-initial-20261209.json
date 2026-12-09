@@ -1,0 +1,28 @@
+{
+  "application": "NEWERP Backend",
+  "release": "initial-profile-signature-endpoints",
+  "target": {
+    "host": "kpattgroup.com",
+    "protocol": "ExplicitTls",
+    "port": 21,
+    "username": "dev-kpatt-backend@kpattgroup.com",
+    "remoteRoot": "/",
+    "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+  },
+  "files": [
+    {
+      "path": "objects/AccountProfileLookup.php",
+      "size": 8440,
+      "sha256": "707b42794bbbab496ca3d33d36613607e967b642a68d87174dd36ed2c78928d9",
+      "uploadOrder": 1,
+      "rollbackOrder": 2
+    },
+    {
+      "path": "objects/UserSignatureEndpoint.php",
+      "size": 15898,
+      "sha256": "65c289446e3171b22f34b88bbfca1211a04d44a2176abe83ef0dcc687ea4e4a6",
+      "uploadOrder": 2,
+      "rollbackOrder": 1
+    }
+  ]
+}
