@@ -114,6 +114,14 @@ try {
         [$status, $body] = apiRoutingRequest($base . $path);
         apiRoutingAssert($status === 503 && strpos($body, 'FILE_INTEGRATION_UNAVAILABLE') !== false, 'Canonical/legacy file route did not reach its existing handler: ' . $path . ' (HTTP ' . $status . ', ' . $body . ').');
     }
+    foreach (['/api/vehicle/read', '/api/vehicle/search', '/api/vehicle/filters'] as $path) {
+        [$status, $body] = apiRoutingRequest($base . $path);
+        apiRoutingAssert($status === 503 && strpos($body, 'VEHICLE_ACCESS_UNAVAILABLE') !== false, 'Vehicle route did not fail closed outside approved Production authentication: ' . $path . '.');
+    }
+    [$clientRoleStatus, $clientRoleBody] = apiRoutingRequest($base . '/api/vehicle/read?role=Admin', 'GET', ['X-Role: Admin']);
+    apiRoutingAssert($clientRoleStatus === 503 && strpos($clientRoleBody, 'VEHICLE_ACCESS_UNAVAILABLE') !== false, 'Client-supplied role values granted Vehicle Information access.');
+    [$vehicleWrongMethod] = apiRoutingRequest($base . '/api/vehicle/read', 'POST');
+    apiRoutingAssert($vehicleWrongMethod === 405, 'Vehicle read route accepted a non-GET method.');
     [$signatureStatus, $signatureBody, $signatureHeaders] = apiRoutingRequest($base . '/api/user/signature');
     apiRoutingAssert($signatureStatus === 401 && strpos($signatureBody, 'AUTHENTICATION_REQUIRED') !== false, 'Signature route bypassed its verified Local profile session requirement.');
     apiRoutingAssert(in_array('Cache-Control: no-store, no-cache, must-revalidate', $signatureHeaders, true), 'Signature route omitted no-store response policy.');

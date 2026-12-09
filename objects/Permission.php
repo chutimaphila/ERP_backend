@@ -9,6 +9,7 @@ final class Permission
     public const DRIVER_SEARCH = 'driver.search';
     public const DRIVER_READ = 'driver.read';
     public const DRIVER_EXPORT = 'driver.export';
+    public const VEHICLE_READ = 'vehicle.read';
 
     /** @param mixed $permission */
     public static function isKnown($permission): bool
@@ -18,6 +19,7 @@ final class Permission
             self::DRIVER_SEARCH,
             self::DRIVER_READ,
             self::DRIVER_EXPORT,
+            self::VEHICLE_READ,
         ], true);
     }
 }

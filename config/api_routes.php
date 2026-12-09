@@ -31,6 +31,9 @@ return [
     '/api/driver-support/driver' => ['file' => __DIR__ . '/../driver-support/driver.php', 'method' => 'GET'],
     '/api/driver-support/vehicle' => ['file' => __DIR__ . '/../driver-support/vehicle.php', 'method' => 'GET'],
     '/api/driver-support/vehicles' => ['file' => __DIR__ . '/../driver-support/vehicles.php', 'method' => 'GET'],
+    '/api/vehicle/read' => ['file' => __DIR__ . '/../vehicle/read.php', 'method' => 'GET'],
+    '/api/vehicle/search' => ['file' => __DIR__ . '/../vehicle/read.php', 'method' => 'GET'],
+    '/api/vehicle/filters' => ['file' => __DIR__ . '/../vehicle/filters.php', 'method' => 'GET'],
 
     // Existing paths remain available for callers during migration.
     '/account/profile.php' => ['file' => __DIR__ . '/../account/profile.php', 'method' => 'GET'],
@@ -47,6 +50,9 @@ return [
     '/driver-support/driver.php' => ['file' => __DIR__ . '/../driver-support/driver.php', 'method' => 'GET'],
     '/driver-support/vehicle.php' => ['file' => __DIR__ . '/../driver-support/vehicle.php', 'method' => 'GET'],
     '/driver-support/vehicles.php' => ['file' => __DIR__ . '/../driver-support/vehicles.php', 'method' => 'GET'],
+    '/vehicle/read.php' => ['file' => __DIR__ . '/../vehicle/read.php', 'method' => 'GET'],
+    '/vehicle/search.php' => ['file' => __DIR__ . '/../vehicle/read.php', 'method' => 'GET'],
+    '/vehicle/filters.php' => ['file' => __DIR__ . '/../vehicle/filters.php', 'method' => 'GET'],
 
     // Empty out-of-scope legacy placeholder; retain its current path while its consumers are unconfirmed.
     '/download/incident_report.php' => ['file' => __DIR__ . '/../download/incident_report.php', 'method' => 'ANY'],
