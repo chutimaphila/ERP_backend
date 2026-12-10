@@ -31,7 +31,7 @@ function Write-BackendSafeDiagnostic {
 $script:CurrentStage = 'Artifact validation'
 try {
     $manifestDirectory = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot 'release-manifests')).TrimEnd('\') + '\'
-    if ([string]::IsNullOrWhiteSpace($ReleaseManifestPath)) { $ReleaseManifestPath = Join-Path $manifestDirectory 'backend-initial-20261209.json' }
+    if ([string]::IsNullOrWhiteSpace($ReleaseManifestPath)) { $ReleaseManifestPath = Join-Path $manifestDirectory 'backend-step07-20261210.json' }
     $manifestPath = [IO.Path]::GetFullPath($ReleaseManifestPath)
     if (-not $manifestPath.StartsWith($manifestDirectory, [StringComparison]::OrdinalIgnoreCase) -or -not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { throw 'Manifest path rejected.' }
     if ((Get-Item -LiteralPath $manifestPath -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Manifest file type rejected.' }
@@ -96,6 +96,7 @@ try {
 
     $script:CurrentStage = 'Remote root verification'
     if ($session.HomePath.TrimEnd('/') -cne '') { throw 'Virtual root verification failed.' }
+    $virtualRootVerified = $true
     Write-Output 'Stage passed: Remote root verification. Category: expected_virtual_root.'
 
     $script:CurrentStage = 'Backend marker verification'
@@ -103,6 +104,16 @@ try {
     $script:CurrentArtifact = $null
     $rootListing = $session.ListDirectory('/')
     $presentEntries = @($rootListing.Files | Where-Object { $_.Name -cnotin @('.', '..') } | ForEach-Object { [string]$_.Name })
+    $vehicleRootEntries = @($rootListing.Files | Where-Object { $_.Name -ceq 'vehicle' })
+    $createVehicleDirectory = $false
+    if ($vehicleRootEntries.Count -gt 1) { throw 'Backend vehicle directory entry is ambiguous.' }
+    if ($vehicleRootEntries.Count -eq 1) {
+        $vehicleEntryKind = Get-BackendRemoteEntryKind -FileType ([string]$vehicleRootEntries[0].FileType)
+        if ($vehicleEntryKind -ceq 'symbolic_link') { throw 'Backend vehicle directory is a symbolic link.' }
+        if ($vehicleEntryKind -cne 'directory') { throw 'Backend vehicle directory entry has an unsupported type.' }
+    } else {
+        $createVehicleDirectory = $true
+    }
     foreach ($marker in $config.rootMarkers) {
         $script:CurrentSubStage = 'FileExists(root_marker)'
         $script:CurrentArtifact = if ($marker -in @('objects/AccountProfileLookup.php', 'objects/UserSignatureEndpoint.php')) { [string]$marker } else { $null }
@@ -115,6 +126,7 @@ try {
         if ($session.FileExists('/' + [string]$marker)) { $presentEntries += [string]$marker }
     }
     if (-not (Test-BackendRootMarkerPolicy -PresentEntries $presentEntries)) { throw 'Backend root marker policy rejected the remote structure.' }
+    $backendMarkersVerified = $true
     Write-Output 'Stage passed: Backend marker verification. Category: backend_root_confirmed.'
 
     if ($TestConnection) {
@@ -131,6 +143,7 @@ try {
     $script:CurrentSubStage = 'ListDirectory(objects)'
     $plan = @()
     $existing = @{}
+    $missingParents = @()
     foreach ($entry in $manifest.files) {
         $script:CurrentStage = 'Artifact validation'
         $script:CurrentSubStage = $null
@@ -139,21 +152,37 @@ try {
         $script:CurrentStage = 'Remote file access'
         $script:CurrentSubStage = 'RemotePathConstruction'
         $remote = Join-BackendRemotePath -RemoteRoot $config.remoteRoot -RelativePath $entry.path
-        $remoteDirectory = Join-BackendRemoteDirectory -RemoteRoot $config.remoteRoot -RelativePath 'objects'
-        $script:CurrentSubStage = 'ListDirectory(objects)'
-        $listing = $session.ListDirectory($remoteDirectory)
+        $remoteParent = Split-Path -Parent $entry.path
+        $remoteDirectory = Join-BackendRemoteDirectory -RemoteRoot $config.remoteRoot -RelativePath $remoteParent
         $leaf = Split-Path -Leaf $entry.path
-        $found = @($listing.Files | Where-Object { $_.Name -ceq $leaf })
-        if ($found.Count -gt 1) { throw 'Remote artifact listing is ambiguous.' }
+        $script:CurrentSubStage = 'RemoteParentVerification'
+        if ($remoteParent -cnotin $presentEntries) {
+            if (Test-BackendPlannedRemoteParent -RelativeParent $remoteParent -VehicleRootEntryCount $vehicleRootEntries.Count -VirtualRootVerified $virtualRootVerified -BackendMarkersVerified $backendMarkersVerified) {
+                $existing[$entry.path] = $false
+                $plan += [pscustomobject]@{ path = $entry.path; action = 'upload after create /vehicle'; localSha256 = $entry.sha256; remoteSha256 = $null }
+                continue
+            }
+            $existing[$entry.path] = $false
+            $missingParents += [string]$entry.path
+            $plan += [pscustomobject]@{ path = $entry.path; action = 'blocked: parent directory missing'; localSha256 = $entry.sha256; remoteSha256 = $null }
+            continue
+        }
+        $script:CurrentSubStage = 'FileExists(artifact)'
+        $exists = $session.FileExists($remote)
+        if (-not $exists) {
+            $exists = $false
+            $existing[$entry.path] = $false
+            $plan += [pscustomobject]@{ path = $entry.path; action = 'upload'; localSha256 = $entry.sha256; remoteSha256 = $null }
+            continue
+        }
+        $script:CurrentSubStage = 'GetFileInfo(artifact)'
+        $remoteInfo = $session.GetFileInfo($remote)
         $script:CurrentSubStage = 'RemoteEntryTypeValidation'
-        if ($found.Count -ne 1) { throw 'Verified marker is missing from the artifact directory listing.' }
-        $entryKind = Get-BackendRemoteEntryKind -FileType ([string]$found[0].FileType)
+        $entryKind = Get-BackendRemoteEntryKind -FileType ([string]$remoteInfo.FileType)
         if ($entryKind -ceq 'symbolic_link') { throw 'Remote artifact is a symbolic link.' }
-        if ($entryKind -ceq 'directory' -or $found[0].IsDirectory) { throw 'Remote artifact resolves to a directory.' }
+        if ($entryKind -ceq 'directory') { throw 'Remote artifact resolves to a directory.' }
         if ($entryKind -cne 'file') { throw 'Remote artifact type is unsupported.' }
-        $remoteInfo = $found[0]
         if ([long]$remoteInfo.Length -lt 0) { $script:CurrentSubStage = 'DownloadedSizeVerification'; throw 'Remote artifact size is unavailable.' }
-        $exists = $true
         $existing[$entry.path] = $exists
         $remoteHash = $null
         if ($exists) {
@@ -171,8 +200,32 @@ try {
         }
         $plan += [pscustomobject]@{ path = $entry.path; action = $(if ($exists) { 'backup then overwrite' } else { 'upload' }); localSha256 = $entry.sha256; remoteSha256 = $remoteHash }
     }
+    if ($createVehicleDirectory) {
+        Write-Output 'Planned remote directory operation: create /vehicle inside the verified Backend virtual root.'
+    } else {
+        Write-Output 'Remote directory operation: /vehicle already exists as a directory; no creation needed.'
+    }
     Write-Output 'Backend deployment plan (upload order):'
-    $plan | Format-Table -AutoSize | Out-String | Write-Output
+    $plan | Select-Object path, action, localSha256, remoteSha256 | ConvertTo-Json -Depth 4 | Write-Output
+    $preflightPath = Join-Path $logRoot "preflight-$run.json"
+    if (Test-Path -LiteralPath $preflightPath) { throw 'Unique preflight report path collision.' }
+    $preflightRecord = [ordered]@{
+        application = $manifest.application
+        release = $manifest.release
+        manifestSha256 = $manifestHash
+        capturedUtc = (Get-Date).ToUniversalTime().ToString('o')
+        status = $(if ($missingParents.Count -gt 0) { 'blocked' } else { 'read_only_dry_run_passed' })
+        directories = @([pscustomobject]@{ path = '/vehicle'; action = $(if ($createVehicleDirectory) { 'create after production approval' } else { 'already exists; no operation' }) })
+        files = @($plan)
+    }
+    [IO.File]::WriteAllText($preflightPath, ((ConvertTo-Json -InputObject $preflightRecord -Depth 8) + [Environment]::NewLine), (New-Object System.Text.UTF8Encoding($false)))
+    Write-Output ("Read-only preflight report saved: {0}" -f $preflightPath.Substring($root.Length + 1).Replace('\','/'))
+    if ($missingParents.Count -gt 0) {
+        $script:CurrentStage = 'Remote file access'
+        $script:CurrentSubStage = 'RemoteParentVerification'
+        $script:CurrentArtifact = [string]$missingParents[0]
+        throw 'One or more approved artifact parent directories are missing from the verified Backend root listing.'
+    }
     if (-not $Deploy) { Write-Output 'Dry run complete. No remote files were modified.'; return }
 
     $backupRoot = Join-Path (Join-Path $root $config.backupDirectory) $run
@@ -187,6 +240,12 @@ try {
     }
     $written = @()
     try {
+        if ($createVehicleDirectory) {
+            $script:CurrentSubStage = 'CreateDirectory(/vehicle)'
+            $script:CurrentArtifact = $null
+            if (-not $virtualRootVerified -or -not $backendMarkersVerified -or $vehicleRootEntries.Count -ne 0) { throw 'Backend vehicle directory creation gate rejected the remote state.' }
+            $session.CreateDirectory('/vehicle')
+        }
         foreach ($entry in @($manifest.files | Sort-Object uploadOrder)) {
             $local = Assert-BackendLocalArtifact -RepositoryRoot $root -Entry $entry
             $session.PutFiles($local, (Join-BackendRemotePath '/' $entry.path), $false, $transfer).Check()

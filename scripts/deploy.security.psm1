@@ -6,7 +6,70 @@ $script:Expected = [ordered]@{
     physicalRoot = '/home/kpattgroup/domains/kpattgroup.com/newerp_backend/'
     credentialPath = '%LOCALAPPDATA%\KPATT-Deploy\backend.credential'
 }
-$script:Allowed = @('objects/AccountProfileLookup.php', 'objects/UserSignatureEndpoint.php')
+$script:Release = 'safeop-step07-20261210'
+$script:Allowed = @(
+    'objects/PhpCompatibility.php',
+    'objects/Permission.php',
+    'objects/VerifiedMicrosoftIdentity.php',
+    'objects/ErpUserPrincipal.php',
+    'objects/RoleAuthorizationPolicy.php',
+    'objects/AccountProfileLookup.php',
+    'objects/StandaloneAuthConfig.php',
+    'objects/StandaloneAuthenticationService.php',
+    'objects/StandalonePrincipalResolver.php',
+    'config/bootstrap.php',
+    'config/auth.php',
+    'config/erp_api.php',
+    'config/microsoft_auth.php',
+    'config/standalone_auth.php',
+    'config/core.php',
+    'config/use_local_profile_session.php',
+    'config/database_config.php',
+    'config/erp_database.php',
+    'config/authorization.php',
+    'config/driver_files.php',
+    'config/signature_storage.php',
+    'objects/AuthSession.php',
+    'objects/AuthRequestSecurity.php',
+    'objects/LocalMicrosoftProfileSession.php',
+    'objects/MicrosoftJwksProvider.php',
+    'objects/MicrosoftIdTokenValidator.php',
+    'objects/MicrosoftProfileExchange.php',
+    'objects/DriverApiErrorLogger.php',
+    'objects/DriverRelatedData.php',
+    'objects/DriverFieldPolicy.php',
+    'objects/Driver.php',
+    'objects/DriverFileAccessPolicy.php',
+    'objects/DriverFileLocalIdentityPolicy.php',
+    'objects/DriverFileRequest.php',
+    'objects/ErpFileClient.php',
+    'objects/DriverFileResponseSender.php',
+    'objects/DriverFileEndpoint.php',
+    'objects/VehicleExpiryPolicy.php',
+    'objects/VehicleCustomerLookup.php',
+    'objects/VehicleInformationRepository.php',
+    'objects/VehicleSearchCriteria.php',
+    'objects/UserSignatureFileStorage.php',
+    'objects/UserSignatureRepository.php',
+    'objects/UserSignatureRequest.php',
+    'objects/UserSignatureEndpoint.php',
+    'middleware/require_driver_read_permission.php',
+    'middleware/require_driver_file_access.php',
+    'middleware/require_vehicle_read_permission.php',
+    'auth/challenge.php',
+    'auth/microsoft-login.php',
+    'auth/microsoft-profile-exchange.php',
+    'account/profile.php',
+    'account/logout.php',
+    'user/signature.php',
+    'driver/read.php',
+    'driver/get.php',
+    'driver/export.php',
+    'vehicle/read.php',
+    'vehicle/filters.php',
+    'config/api_routes.php'
+)
+$script:AllowedParentDirectories = @('account', 'auth', 'config', 'driver', 'middleware', 'objects', 'user', 'vehicle')
 $script:ExpectedRootMarkers = @('production_api.php', 'composer.json', 'config/api_routes.php', 'objects/ApiRouteDispatcher.php', 'objects/AccountProfileLookup.php', 'objects/UserSignatureEndpoint.php')
 $script:ExpectedForbiddenRootMarkers = @('index.html', 'static')
 
@@ -42,17 +105,21 @@ function Test-BackendArtifactPath {
 
 function Assert-BackendManifest {
     param([Parameter(Mandatory = $true)]$Manifest)
-    if ($Manifest.application -cne 'NEWERP Backend' -or $Manifest.release -cne 'initial-profile-signature-endpoints' -or
+    if ($Manifest.application -cne 'NEWERP Backend' -or $Manifest.release -cne $script:Release -or
         $Manifest.target.host -cne $script:Expected.host -or $Manifest.target.protocol -cne $script:Expected.protocol -or
         [int]$Manifest.target.port -ne 21 -or $Manifest.target.username -cne $script:Expected.username -or
         $Manifest.target.remoteRoot -cne '/' -or $Manifest.target.physicalRoot -cne $script:Expected.physicalRoot) {
         throw 'Release manifest target or release identity is not approved.'
     }
     $files = @($Manifest.files)
-    if ($files.Count -ne 2 -or $files[0].path -cne $script:Allowed[0] -or $files[1].path -cne $script:Allowed[1] -or
-        [int]$files[0].uploadOrder -ne 1 -or [int]$files[1].uploadOrder -ne 2 -or
-        [int]$files[0].rollbackOrder -ne 2 -or [int]$files[1].rollbackOrder -ne 1) { throw 'Release manifest file list or dependency order differs from the approved exact allowlist.' }
-    foreach ($entry in $files) {
+    if ($Manifest.version -cne $script:Release -or $files.Count -ne $script:Allowed.Count) { throw 'Release manifest identity or exact file count is not approved.' }
+    for ($index = 0; $index -lt $script:Allowed.Count; $index++) {
+        $entry = $files[$index]
+        if ($entry.path -cne $script:Allowed[$index] -or [int]$entry.uploadOrder -ne ($index + 1) -or
+            [int]$entry.rollbackOrder -ne ($script:Allowed.Count - $index) -or
+            $entry.destination -cne ('/' + $entry.path) -or $entry.classification -cne 'runtime') {
+            throw 'Release manifest file list, destination, classification, or dependency order differs from the approved exact allowlist.'
+        }
         if (-not (Test-BackendArtifactPath $entry.path) -or [long]$entry.size -le 0 -or $entry.sha256 -cnotmatch '^[0-9a-f]{64}$') { throw 'Release manifest contains an invalid artifact record.' }
     }
 }
@@ -82,8 +149,19 @@ function Join-BackendRemotePath {
 
 function Join-BackendRemoteDirectory {
     param([Parameter(Mandatory = $true)][string]$RemoteRoot, [Parameter(Mandatory = $true)][string]$RelativePath)
-    if ($RemoteRoot -cne '/' -or $RelativePath -cne 'objects') { throw 'Remote directory is outside the fixed Backend inspection allowlist.' }
-    return '/objects'
+    if ($RemoteRoot -cne '/' -or $RelativePath -cnotin $script:AllowedParentDirectories) { throw 'Remote directory is outside the fixed Backend inspection allowlist.' }
+    return '/' + $RelativePath
+}
+
+function Test-BackendPlannedRemoteParent {
+    param(
+        [Parameter(Mandatory = $true)][string]$RelativeParent,
+        [Parameter(Mandatory = $true)][int]$VehicleRootEntryCount,
+        [Parameter(Mandatory = $true)][bool]$VirtualRootVerified,
+        [Parameter(Mandatory = $true)][bool]$BackendMarkersVerified
+    )
+    return $VirtualRootVerified -and $BackendMarkersVerified -and
+        $RelativeParent -ceq 'vehicle' -and $VehicleRootEntryCount -eq 0
 }
 
 function Test-BackendTempPath {
@@ -194,6 +272,8 @@ function Get-BackendStageDiagnostic {
             elseif ($SubStage -ceq 'DownloadedSizeVerification') { $category = 'download_size_mismatch' }
             elseif ($SubStage -ceq 'LocalSHA256') { $category = 'download_hash_failed' }
             elseif ($SubStage -ceq 'RemotePathConstruction') { $category = 'remote_path_rejected' }
+            elseif ($SubStage -ceq 'RemoteParentVerification') { $category = 'remote_parent_directory_missing' }
+            elseif ($SubStage -ceq 'FileExists(artifact)') { $category = 'remote_file_query_failed' }
             elseif ($SubStage -ceq 'RemoteEntryTypeValidation') { $category = 'remote_entry_type_rejected' }
             elseif ($ErrorText -match '(?i)permission|denied|forbidden') { $category = 'remote_access_denied' }
             else { $category = 'remote_file_query_failed' }
@@ -202,10 +282,10 @@ function Get-BackendStageDiagnostic {
         default { $safeStage = 'Backend deployment preflight'; $category = 'operation_failed' }
     }
     $message = 'Deployment preflight failed. Stage: {0}.' -f $safeStage
-    $safeSubStages = @('ListDirectory(root)', 'ListDirectory(objects)', 'FileExists(root_marker)', 'GetFileInfo(artifact)', 'ListDirectory(artifact_parent)', 'RemoteEntryTypeValidation', 'GetFiles(download_for_hash)', 'DownloadedSizeVerification', 'LocalSHA256', 'RemotePathConstruction', 'TemporaryDirectoryInitialization')
+    $safeSubStages = @('ListDirectory(root)', 'ListDirectory(objects)', 'FileExists(root_marker)', 'FileExists(artifact)', 'GetFileInfo(artifact)', 'ListDirectory(artifact_parent)', 'RemoteParentVerification', 'RemoteEntryTypeValidation', 'GetFiles(download_for_hash)', 'DownloadedSizeVerification', 'LocalSHA256', 'RemotePathConstruction', 'TemporaryDirectoryInitialization')
     if ($SubStage -cin $safeSubStages) { $message += ' Sub-stage: {0}.' -f $SubStage }
     if ($Artifact -cin $script:Allowed) { $message += ' Artifact: {0}.' -f $Artifact }
     return ($message + ' Category: {0}.' -f $category)
 }
 
-Export-ModuleMember -Function Assert-BackendDeployConfig, Test-BackendRootMarkerPolicy, Test-BackendArtifactPath, Assert-BackendManifest, Assert-BackendLocalArtifact, Join-BackendRemotePath, Join-BackendRemoteDirectory, Test-BackendTempPath, New-BackendPrivateTempDirectory, Remove-BackendPrivateTempDirectory, Test-BackendDownloadedFileSize, Get-BackendRemoteEntryKind, ConvertTo-BackendSafeError, Get-BackendStageDiagnostic
+Export-ModuleMember -Function Assert-BackendDeployConfig, Test-BackendRootMarkerPolicy, Test-BackendArtifactPath, Assert-BackendManifest, Assert-BackendLocalArtifact, Join-BackendRemotePath, Join-BackendRemoteDirectory, Test-BackendPlannedRemoteParent, Test-BackendTempPath, New-BackendPrivateTempDirectory, Remove-BackendPrivateTempDirectory, Test-BackendDownloadedFileSize, Get-BackendRemoteEntryKind, ConvertTo-BackendSafeError, Get-BackendStageDiagnostic

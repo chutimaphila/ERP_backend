@@ -1,59 +1,49 @@
 # NEWERP Backend deployment
 
-This procedure deploys only an explicit release manifest to the Backend FTPS jail. It is separate from the Frontend deployment implementation and credential. The fixed target is `kpattgroup.com:21` using Explicit FTPS, account `dev-kpatt-backend@kpattgroup.com`, virtual root `/`, mapped by configuration to `/home/kpattgroup/domains/kpattgroup.com/newerp_backend/`.
+Backend deployment uses an explicit release manifest and a separate Backend DPAPI credential. The fixed destination is the Explicit FTPS jail at `kpattgroup.com:21`, virtual root `/`, mapped to `/home/kpattgroup/domains/kpattgroup.com/newerp_backend/`. This tooling is independent of the Frontend deployment account and credential.
 
-## Security model
+## Step 07 release contents
 
-- Running `scripts/deploy.ps1` with no switches is a read-only dry run. `-TestConnection` performs only FTPS/TLS and root-marker checks.
-- A write requires both `-Deploy` and `-ApproveProduction`, plus the SHA-256 of the exact manifest bytes. The script checks this digest before connecting.
-- The only permitted first-release paths and hashes are in [`scripts/release-manifests/backend-initial-20261209.json`](../scripts/release-manifests/backend-initial-20261209.json). Upload order is `objects/AccountProfileLookup.php`, then `objects/UserSignatureEndpoint.php`; rollback restores in reverse order. Any local size/hash or manifest mismatch aborts before writes. `-ReleaseManifestPath` selects a file under `scripts/release-manifests`; each release remains constrained by the code-level artifact allowlist and manifest validation.
-- Credentials are read only from `%LOCALAPPDATA%\KPATT-Deploy\backend.credential` and decrypted by DPAPI for the current Windows user. Never copy or reuse the Frontend credential. WinSCP's Windows certificate trust validation remains enabled; no TLS certificate bypass is configured.
-- The account must be jailed at virtual `/`. Preflight requires `production_api.php`, `composer.json`, `config/api_routes.php`, `objects/ApiRouteDispatcher.php`, `objects/AccountProfileLookup.php` and `objects/UserSignatureEndpoint.php`, matching the Production root inspection. It rejects the Frontend root markers `index.html` and `static`. `vendor/`, `database/` and `tests/` may exist in the Backend root and do not cause root rejection; the exact artifact allowlist still prevents writes to them. Artifact paths are checked for local reparse points and remote symbolic links. Remote existing release files are downloaded and SHA-256 hashed during dry run. Before any approved upload, every existing release artifact is backed up locally.
-- The script does not delete remote files, recurse through the repository, or automatically retry writes. A failed multi-file write attempts restoration of completed overwrites in reverse dependency order from the protected local backup.
+The release manifest is [`scripts/release-manifests/backend-step07-20261210.json`](../scripts/release-manifests/backend-step07-20261210.json). It contains exactly 60 runtime artifacts: Standalone Microsoft Authentication and session dependencies, account/auth/signature endpoints, Driver Information privacy and file authorization dependencies, and the Vehicle Information runtime files. Tests, documentation, dependency trees, caches, configuration secrets, database scripts, Driver Support, API Bridge and Frontend files are outside the allowlist. The manifest records each destination, byte count, SHA-256, classification and dependency order.
 
-## Initial release manifest
+The deployment module independently enforces the exact path sequence and rollback order. It permits only these artifact parent directories: `account/`, `auth/`, `config/`, `driver/`, `middleware/`, `objects/`, `user/` and `vehicle/`. API routes are uploaded last. Files are restored in exact reverse order on rollback. Existing artifacts are backed up before any write. If `/vehicle` is absent, the deploy script plans and creates only that directory under the verified Backend root; creation is idempotent and the only artifacts placed there are `vehicle/read.php` and `vehicle/filters.php`.
 
-The manifest is an exact, two-artifact allowlist. Its recorded hashes were calculated from the Backend working tree on 2026-12-09. The repository had pre-existing uncommitted edits to both files, so these hashes identify those exact current bytes; they are not independently verified against an older release baseline. Review source and manifest together before any production approval.
+## Security behavior
 
-The required root marker paths are based on the user's direct Production directory inspection. No trusted Production content or hash baseline was supplied for these marker files, so preflight verifies their presence and the expected virtual root only; it does not claim content/hash identity. TLS certificate validation remains enabled.
+- No switches runs a read-only dry run. `-TestConnection` performs a read-only FTPS/TLS and Backend root-marker preflight.
+- A write requires both `-Deploy` and `-ApproveProduction`, plus the SHA-256 of the exact manifest bytes. The current owner approval applies only after all stated Production safety gates pass.
+- The credential is read from `%LOCALAPPDATA%\KPATT-Deploy\backend.credential` and DPAPI-decrypted for the current Windows user. Never use the Frontend credential.
+- Explicit FTPS certificate trust validation remains on. The account must map virtual `/` to the expected Backend root and the verified Backend root markers must match.
+- Local artifact paths reject traversal and reparse points. Exact allowlisting prevents uploads to `.env`, `.htaccess`, `vendor/`, `jwks-cache/`, `database/`, `tests/`, credentials, API Bridge, Legacy ERP, Driver Support and Frontend paths.
+- Remote files are read-only downloaded for local SHA-256 verification. Each overwrite is backed up before upload. No remote deletion or write retry is used.
+- Errors and deployment logs contain only safe stage/category details; raw exceptions, session URLs and credentials are not emitted.
 
-Calculate the manifest digest without reserializing JSON:
+## Verification and dry run
 
-```powershell
-$manifest = Join-Path $PWD 'scripts/release-manifests/backend-initial-20261209.json'
-(Get-FileHash -LiteralPath $manifest -Algorithm SHA256).Hash.ToLowerInvariant()
-```
-
-## Validation and dry run
-
-Run from `E:\ERP_backend` in the authorized Windows user context that owns the Backend DPAPI credential:
+Run from `E:\ERP_backend` under the Windows account that owns the Backend DPAPI credential:
 
 ```powershell
-.\scripts\test-deploy.ps1
-php -l objects\AccountProfileLookup.php
-php -l objects\UserSignatureEndpoint.php
-.\scripts\deploy.ps1 -TestConnection
-.\scripts\deploy.ps1
+./scripts/test-deploy.ps1
+$release = Get-Content ./scripts/release-manifests/backend-step07-20261210.json -Raw | ConvertFrom-Json
+$release.files.path | Where-Object { $_.EndsWith('.php') } | ForEach-Object { php -l $_; if ($LASTEXITCODE -ne 0) { throw "PHP lint failed: $_" } }
+./scripts/deploy.ps1 -TestConnection
+./scripts/deploy.ps1
 ```
 
-The dry run prints the manifest digest, exact upload/overwrite plan, local hashes and current remote hashes. It performs FTPS reads/downloads for hashing but no remote writes. A missing root marker, unexpected root marker, untrusted TLS certificate, wrong virtual root, or DPAPI failure aborts.
+The full dry run reports the exact upload/overwrite plan, local manifest hashes and downloaded remote hashes. A missing/unexpected root marker, TLS failure, wrong virtual root, artifact mismatch or inaccessible file aborts before a write.
 
-Preflight errors report only an allowlisted stage and category, for example `Stage: TLS certificate verification. Category: certificate_validation_failed.` The stages cover WinSCP initialization, DPAPI loading, FTPS connection, TLS certificate verification, FTP authentication, virtual root, Backend markers, remote file access and artifact validation. Logs contain the same sanitized diagnostic only; raw WinSCP exceptions, credentials and session details are not logged.
-
-The dry run lists the normalized `/objects` directory (without a trailing slash), validates the artifact entry type using WinSCP's documented `RemoteFileInfo.FileType` characters (`-` regular file, `D` directory, `L` symbolic link), then downloads existing artifacts to a uniquely named temporary directory with ACLs restricted to the current user, SYSTEM and Administrators. It compares downloaded byte count with the FTP directory listing and calculates SHA-256 locally. No server-side checksum command is issued or assumed available. Diagnostics identify an allowlisted sub-stage and release artifact. The temporary directory is removed after the run with its path and reparse-point checks.
-
-## Production approval and rollback
-
-Production upload is not authorized by implementation, a passing test, or a dry run. After separate explicit production approval, repeat the dry run and compare its plan and remote hashes. Then supply the exact digest printed from the reviewed manifest:
+Calculate and record the manifest digest from its exact bytes without reserializing JSON:
 
 ```powershell
-.\scripts\deploy.ps1 -Deploy -ApproveProduction -ApprovedManifestSha256 '<reviewed-64-character-manifest-sha256>'
+(Get-FileHash -LiteralPath .\scripts\release-manifests\backend-step07-20261210.json -Algorithm SHA256).Hash.ToLowerInvariant()
 ```
 
-For a later release, select its reviewed manifest explicitly with `-ReleaseManifestPath` and provide that manifest's exact byte hash. The code-level allowlist and order checks must first be updated and reviewed for the intended release.
+The read-only dry run is the final comparison step before a separate deployment approval. No API request, upload or Production write is part of release preparation.
 
-Keep `deployment-backups/backend/<run-id>` protected and intact. To roll back, restore the backups with WinSCP in reverse order: `objects/UserSignatureEndpoint.php`, then `objects/AccountProfileLookup.php`. If a file did not exist before release, do not delete it as part of routine rollback; coordinate any removal as a separately approved operation. Verify restored remote hashes by downloading and hashing each file. There is no automated remote deletion.
+## Backup and rollback
 
-## Runtime diagnostics
+The deploy script stores a protected local backup for every existing artifact at `deployment-backups/backend/<run-id>/<artifact-path>` before upload. Keep that directory intact. Rollback uploads those backup bytes in reverse manifest order and verifies restored hashes by downloading each file. Do not delete a newly created remote file during routine rollback; coordinate that as a separately approved action.
 
-No Production PHP-FPM diagnostic mechanism is available through this deployment tooling. Do not add a public `phpinfo()` or temporary public diagnostic endpoint. Confirm `gd` and `fileinfo` through an existing authorized hosting/IT diagnostic channel before deployment; local CLI lint does not establish Production PHP-FPM compatibility.
+## Runtime and remaining deployment gates
+
+Local defaults remain `STANDALONE_ERP_AUTH_ENABLED=false` and `ERP_ACCOUNT_ELIGIBILITY_POLICY=deny_all`. Production runtime configuration must explicitly set `STANDALONE_ERP_AUTH_ENABLED=true` and `ERP_ACCOUNT_ELIGIBILITY_POLICY=mapped_user` after the owner-approved eligibility decision, without adding secrets or environment files to the release. Confirm PHP 7.4 PHP-FPM has `gd` and `fileinfo`, and verify the Production file/configuration baseline before deployment. Do not change PHP version or add a public `phpinfo()` endpoint.
