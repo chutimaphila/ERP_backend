@@ -59,6 +59,28 @@ standaloneServiceAssert(
     'Authentication response included unexpected user or credential fields.'
 );
 
+$unknownRolePrincipal = new ErpUserPrincipal(
+    '74', 'Unregistered Role', '11111111-2222-4333-8444-555555555555',
+    'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', 'Synthetic ERP User', 'Staff'
+);
+$unknownRoleSessionCalls = 0;
+$unknownRole = new StandaloneAuthenticationService(
+    static fn(): VerifiedMicrosoftIdentity => standaloneServiceIdentity(),
+    static fn(): bool => true,
+    static fn(): ErpUserPrincipal => $unknownRolePrincipal,
+    new MappedUserErpAccountEligibilityPolicy(),
+    static function () use (&$unknownRoleSessionCalls): string {
+        $unknownRoleSessionCalls++;
+        return str_repeat('c', 64);
+    }
+);
+try {
+    $unknownRole->authenticate('synthetic-id-token');
+    throw new RuntimeException('Unknown ERP role was accepted for authentication.');
+} catch (StandaloneAuthenticationFailure $exception) {
+    standaloneServiceAssert($unknownRoleSessionCalls === 0, 'Unknown ERP role reached session creation.');
+}
+
 $lookupCalls = 0;
 $sessionCalls = 0;
 $wrongNonce = new StandaloneAuthenticationService(

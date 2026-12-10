@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/VerifiedMicrosoftIdentity.php';
 require_once __DIR__ . '/AccountProfileLookup.php';
 require_once __DIR__ . '/StandaloneAuthConfig.php';
+require_once __DIR__ . '/RoleAuthorizationPolicy.php';
 
 final class StandaloneAuthenticationFailure extends RuntimeException {}
 
@@ -15,6 +16,7 @@ final class StandaloneAuthenticationService
     private $consumeNonce;
     private $lookupPrincipal;
     private ErpAccountEligibilityPolicy $eligibilityPolicy;
+    private RoleAuthorizationPolicy $authorizationPolicy;
     private $createSession;
 
     /** Callbacks are injectable so automated tests use synthetic identities and fixtures. */
@@ -29,6 +31,9 @@ final class StandaloneAuthenticationService
         $this->consumeNonce = $consumeNonce;
         $this->lookupPrincipal = $lookupPrincipal;
         $this->eligibilityPolicy = $eligibilityPolicy;
+        $this->authorizationPolicy = RoleAuthorizationPolicy::fromArray(
+            require __DIR__ . '/../config/authorization.php'
+        );
         $this->createSession = $createSession;
     }
 
@@ -59,6 +64,9 @@ final class StandaloneAuthenticationService
             throw new StandaloneAuthenticationFailure('Authentication failed.');
         }
         if (!$principal instanceof ErpUserPrincipal || !$this->eligibilityPolicy->isEligible($principal)) {
+            throw new StandaloneAuthenticationFailure('Authentication failed.');
+        }
+        if ($this->authorizationPolicy->permissionsForRole($principal->role()) === []) {
             throw new StandaloneAuthenticationFailure('Authentication failed.');
         }
 
