@@ -1,6 +1,6 @@
 # Vehicle Information Search API
 
-Internal, read-only Vehicle Information API for the ERP web application. This API is separate from the external Driver Support service. It does not provide detail, export, or document download routes.
+Internal Vehicle Information API for the ERP web application. This API is separate from the external Driver Support service. It does not provide export or document upload/download routes. Vehicle detail and partial update are available; Create and Delete are not implemented.
 
 ## Routes and authorization
 
@@ -9,8 +9,52 @@ Internal, read-only Vehicle Information API for the ERP web application. This AP
 | GET | `/api/vehicle/read` | Search and filter vehicles |
 | GET | `/api/vehicle/search` | Alias of `/api/vehicle/read`; same handler |
 | GET | `/api/vehicle/filters` | Dynamic customer and GPS options plus fixed approved status categories |
+| GET | `/api/vehicle/get?id=123` | Retrieve one vehicle by ID, including customer display names and document presence flags |
+| GET | `/api/vehicle/customers` | Unique customer CODE, SHORT_NAME, and FULL_NAME values for forms |
+| PUT/PATCH | `/api/vehicle/update` | Admin-only partial update |
 
-All routes require the existing standalone ERP server session and a current identity resolved through `StandalonePrincipalResolver`. The role is read from the refreshed server-side ERP principal and checked against `vehicle.read`. The exact allowlist is Account, Operation, Marketing, Maintenance, Admin, AdminHR, Managing Director, Safety, and AdminIT. Client role/permission values are ignored. Local development does not bypass this authorization; with the current standalone auth configuration disabled by default, the routes fail closed.
+All routes require the existing standalone ERP server session and a current identity resolved through `StandalonePrincipalResolver`. Read routes use `vehicle.read`, which is granted to Account, Operation, Marketing, Maintenance, Admin, AdminHR, Managing Director, Safety, and AdminIT. Update additionally requires the exact backend role `Admin` and `vehicle.update`; AdminHR and AdminIT do not receive it. Update requires the trusted Origin, JSON content type, and current CSRF token. Client role/permission values are ignored. Local development does not bypass this authorization; with standalone auth disabled by default, the routes fail closed.
+
+## Vehicle detail
+
+`GET /api/vehicle/get?id=123` accepts one positive integer ID. It returns 404 when that ID does not exist. The response includes vehicle detail fields, customer CODE, `CUSTOMER_SHORT_NAME`, `CUSTOMER_FULL_NAME`, normalized tax expiry, and boolean document-presence flags. Raw document references and filenames are never returned. If the customer code is missing, unknown, or ambiguous, both customer display names are `null`.
+
+## Customer lookup
+
+`GET /api/vehicle/customers` returns only `CODE`, `SHORT_NAME`, and `FULL_NAME` for nonblank customer codes that resolve to exactly one `customer_data` row. Ambiguous duplicate codes are omitted. Vehicle rows continue storing the customer CODE; the table uses SHORT_NAME and detail uses FULL_NAME. This endpoint is read-only and uses the existing `kpattgroup_mk` connection.
+
+## Vehicle update
+
+`PUT` and `PATCH /api/vehicle/update` accept a JSON object with exactly `id` and `fields`:
+
+```json
+{
+  "id": 123,
+  "fields": {
+    "VH_GPS": "GPS-X",
+    "DRIVER_CODE_OLD": "OLD-001"
+  }
+}
+```
+
+`id` is only the record locator. `fields` must contain at least one approved editable field. The update is partial: omitted fields and all existing document references remain unchanged. The server sets `UDATE` in the `Asia/Bangkok` timezone. `CDATE` and `INPUT_BY` are never changed by this endpoint.
+
+Editable fields:
+
+- `VH_CODE`, `VH_TYPE`, `VH_REGIS_DATE`, `VH_GPS`, `VH_CHECKUP_DATE`, `VH_MIDYEAR_CHECKUP_DATE`
+- `INRC_NAME`, `INRC_POLICY_NO`, `INRC_EXP_DATE`, `ACT_NAME`, `ACT_POLICY_NO`, `ACT_EXP_DATE`
+- `TAX_NUMBER`, `TAX_PAY_DATE`, `TAX_EXP_DATE`, `TAX_REF_NO`
+- `DRIVER_CODE_OLD`, `DRIVER_NAME`
+- `OWNER_NAME`, `OWNER_ADDRESS`, `OWNER_DISTRICTS`, `OWNER_AMPHURES`, `OWNER_PROVINCES`, `OWNER_ZIPCODE`, `OWNER_TEL`
+- `M_CUSTOMER`
+
+String lengths and nullability follow the Local `vehicles_data` schema. Date values must be valid `YYYY-MM-DD` SQL dates; valid Buddhist Era dates are accepted and stored as submitted. `M_CUSTOMER` must be a nonblank CODE of at most five characters that resolves to exactly one customer row. Customer names cannot be submitted in place of CODE. Customer master is never modified.
+
+The endpoint rejects update fields `ID`, `VH_REGIS_PLATE`, `VH_REGIS_PROVINCE`, and `DRIVER_CODE`, as well as `UDATE`, `CDATE`, `INPUT_BY`, and document references `VH_REGIS_FILENAME`, `VH_CHECKUP_FILENAME`, `INRC_FILENAME`, `ACT_FILENAME`, and `TAX_FILENAME`. Registration plate/province are immutable after creation; Driver CODE is system-managed. Document upload, replacement, and deletion are disabled.
+
+Updates use `Database::connectVehicleWrite()` for the vehicle transaction and the existing read-only `kpattgroup_mk` connection for customer validation. The write account must have only `SELECT, INSERT, UPDATE, DELETE` on `vehicles_data` and `SELECT, INSERT` on `vehicles_data_bk`; Update itself only reads and updates `vehicles_data`. The connection uses `VEHICLE_WRITE_DB_HOST`, `VEHICLE_WRITE_DB_PORT`, `VEHICLE_WRITE_DB_NAME`, `VEHICLE_WRITE_DB_USERNAME`, and `VEHICLE_WRITE_DB_PASSWORD`. Credentials must be provisioned through the runtime environment and must not be committed.
+
+The repository begins a transaction, locks the target ID, verifies any submitted customer CODE, performs one allowlisted partial `UPDATE`, sets the server timestamp, and commits. Missing IDs return 404. Database constraint conflicts return 409. Invalid request JSON or ID returns 400; invalid/forbidden fields return 422; unauthenticated requests return 401; non-Admin requests return 403; database/configuration failures return a generic 500.
 
 ## Search request
 
@@ -91,6 +135,6 @@ The API returns strict ISO `YYYY-MM-DD` Gregorian dates. Stored years greater th
 
 ## Errors and operational boundaries
 
-Existing response conventions are used: 400 invalid parameters, 401 unauthenticated, 403 missing `vehicle.read`, 405 unsupported method, 503 auth/configuration unavailable, and generic 500 for repository failures. Internal SQL details are not returned. Only explicit vehicle columns are selected. Database access is SELECT-only; no schema, record, or index changes are part of this API. The legacy vehicle download paths remain unverified and are not called or exposed here. Actual Production DB grants and PHP-FPM configuration require separate verification.
+Existing response conventions are used: 400 invalid request/parameters, 401 unauthenticated, 403 missing permission or rejected Origin/CSRF, 405 unsupported method, 409 database constraint conflict, 415 non-JSON update body, 422 invalid or prohibited update field, 503 auth/configuration unavailable, and generic 500 for repository failures. Internal SQL details are not returned. Read APIs select explicit vehicle columns; detail returns only document-presence booleans. Update uses the dedicated least-privilege Vehicle Write connection and changes only allowlisted columns plus server-managed `UDATE`. Create, Delete, and Export are not implemented. The legacy vehicle download paths remain unverified and are not called or exposed here. Production database grants and PHP-FPM configuration require separate verification.
 
-The implementation uses PHP 7.4-compatible syntax and existing PDO connections. Run the normal test suite with each `tests/*Test.php` in a separate PHP process. The opt-in `tests/VehicleInformationLocalIntegration.php` performs guarded SELECT-only checks and must only run after verifying the configured loopback host, port 3307, and connected database names.
+The implementation uses PHP 7.4-compatible syntax. Run the normal test suite with each `tests/*Test.php` in a separate PHP process. `tests/VehicleInformationLocalIntegration.php` performs guarded read-only checks; `tests/VehicleWriteDatabaseLocalVerification.php` verifies the dedicated Local account's target, allowed table grants, SELECT access, and denial of unrelated table access without modifying data or attempting DDL. Both must run only against the approved loopback host, port 3307, and database names.

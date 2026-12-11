@@ -22,6 +22,64 @@ final class VehicleInformationRepository
         $this->customerLookup = new VehicleCustomerLookup($customerConnection);
     }
 
+    /** Retrieve one approved vehicle detail record without exposing document references. */
+    public function getById(int $id): ?array
+    {
+        if ($id < 1) {
+            throw new InvalidArgumentException('Vehicle ID is invalid.');
+        }
+
+        $statement = $this->vehicleConnection->prepare(
+            'SELECT ID, VH_CODE, VH_TYPE, VH_REGIS_PLATE, VH_REGIS_PROVINCE, VH_REGIS_DATE, VH_GPS, ' .
+            'VH_CHECKUP_DATE, VH_MIDYEAR_CHECKUP_DATE, INRC_NAME, INRC_POLICY_NO, INRC_EXP_DATE, ' .
+            'ACT_NAME, ACT_POLICY_NO, ACT_EXP_DATE, TAX_NUMBER, TAX_PAY_DATE, TAX_EXP_DATE, TAX_REF_NO, ' .
+            'DRIVER_CODE, DRIVER_CODE_OLD, DRIVER_NAME, OWNER_NAME, OWNER_ADDRESS, OWNER_DISTRICTS, ' .
+            'OWNER_AMPHURES, OWNER_PROVINCES, OWNER_ZIPCODE, OWNER_TEL, UDATE, CDATE, INPUT_BY, M_CUSTOMER, ' .
+            "CASE WHEN NULLIF(TRIM(COALESCE(VH_REGIS_FILENAME, '')), '') IS NULL THEN 0 ELSE 1 END AS HAS_REGISTRATION_DOCUMENT, " .
+            "CASE WHEN NULLIF(TRIM(COALESCE(VH_CHECKUP_FILENAME, '')), '') IS NULL THEN 0 ELSE 1 END AS HAS_CHECKUP_DOCUMENT, " .
+            "CASE WHEN NULLIF(TRIM(COALESCE(INRC_FILENAME, '')), '') IS NULL THEN 0 ELSE 1 END AS HAS_INSURANCE_DOCUMENT, " .
+            "CASE WHEN NULLIF(TRIM(COALESCE(ACT_FILENAME, '')), '') IS NULL THEN 0 ELSE 1 END AS HAS_ACT_DOCUMENT, " .
+            "CASE WHEN NULLIF(TRIM(COALESCE(TAX_FILENAME, '')), '') IS NULL THEN 0 ELSE 1 END AS HAS_TAX_DOCUMENT " .
+            'FROM kpattgroup_admin.vehicles_data WHERE ID = :vehicle_id LIMIT 1'
+        );
+        $statement->bindValue(':vehicle_id', $id, PDO::PARAM_INT);
+        $statement->execute();
+        $row = $statement->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($row)) {
+            return null;
+        }
+
+        $customer = null;
+        if (is_string($row['M_CUSTOMER'] ?? null) && trim($row['M_CUSTOMER']) !== '') {
+            $customer = $this->customerLookup->detail($row['M_CUSTOMER']);
+        }
+        $detail = [];
+        foreach ([
+            'VH_CODE', 'VH_TYPE', 'VH_REGIS_PLATE', 'VH_REGIS_PROVINCE', 'VH_REGIS_DATE', 'VH_GPS',
+            'VH_CHECKUP_DATE', 'VH_MIDYEAR_CHECKUP_DATE', 'INRC_NAME', 'INRC_POLICY_NO', 'INRC_EXP_DATE',
+            'ACT_NAME', 'ACT_POLICY_NO', 'ACT_EXP_DATE', 'TAX_NUMBER', 'TAX_PAY_DATE', 'TAX_REF_NO',
+            'DRIVER_CODE', 'DRIVER_CODE_OLD', 'DRIVER_NAME', 'OWNER_NAME', 'OWNER_ADDRESS',
+            'OWNER_DISTRICTS', 'OWNER_AMPHURES', 'OWNER_PROVINCES', 'OWNER_ZIPCODE', 'OWNER_TEL',
+            'UDATE', 'CDATE', 'INPUT_BY', 'M_CUSTOMER',
+        ] as $field) {
+            $detail[$field] = $this->nullableString($row[$field] ?? null);
+        }
+        $taxDate = VehicleExpiryPolicy::normalizeDate($row['TAX_EXP_DATE'] ?? null);
+        $detail['ID'] = (int) $row['ID'];
+        $detail['TAX_EXP_DATE'] = $taxDate;
+        $detail['TAX_EXPIRY_STATUS'] = VehicleExpiryPolicy::evaluate($row['TAX_EXP_DATE'] ?? null);
+        $detail['CUSTOMER_SHORT_NAME'] = $customer['SHORT_NAME'] ?? null;
+        $detail['CUSTOMER_FULL_NAME'] = $customer['FULL_NAME'] ?? null;
+        $detail['DOCUMENTS'] = [
+            'registration' => (bool) $row['HAS_REGISTRATION_DOCUMENT'],
+            'checkup' => (bool) $row['HAS_CHECKUP_DOCUMENT'],
+            'insurance' => (bool) $row['HAS_INSURANCE_DOCUMENT'],
+            'act' => (bool) $row['HAS_ACT_DOCUMENT'],
+            'tax' => (bool) $row['HAS_TAX_DOCUMENT'],
+        ];
+        return $detail;
+    }
+
     /** @return array{total: int, data: array<int, array<string, mixed>>} */
     public function search(array $filters, int $page, int $limit, ?DateTimeImmutable $today = null): array
     {

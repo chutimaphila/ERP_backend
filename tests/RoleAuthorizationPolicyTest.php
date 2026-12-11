@@ -61,6 +61,7 @@ $knownPermissions = [
     Permission::DRIVER_EXPORT,
     Permission::DRIVER_SENSITIVE_READ,
     Permission::VEHICLE_READ,
+    Permission::VEHICLE_UPDATE,
 ];
 foreach ($knownPermissions as $permission) {
     rolePolicyAssert(Permission::isKnown($permission), 'Known permission was rejected.');
@@ -157,6 +158,7 @@ $syntheticSafetyPolicy = RoleAuthorizationPolicy::fromArray([
         Permission::DRIVER_EXPORT,
         Permission::DRIVER_SENSITIVE_READ,
         Permission::VEHICLE_READ,
+        Permission::VEHICLE_UPDATE,
     ],
 ]);
 foreach ($knownPermissions as $permission) {
@@ -338,12 +340,16 @@ foreach ($vehicleRoles as $role) {
         $expectedProductionPolicy[$role][] = Permission::DRIVER_SENSITIVE_READ;
     }
     $expectedProductionPolicy[$role][] = Permission::VEHICLE_READ;
+    if ($role === 'Admin') {
+        $expectedProductionPolicy[$role][] = Permission::VEHICLE_UPDATE;
+    }
 }
 rolePolicyAssert($productionPolicy === $expectedProductionPolicy, 'Production role policy does not match the approved Driver privacy permissions.');
 $productionPolicyObject = RoleAuthorizationPolicy::fromArray($productionPolicy);
 foreach ($vehicleRoles as $role) {
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::DRIVER_READ), 'Confirmed system role did not receive driver.read.');
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_READ), 'Approved system role did not receive vehicle.read.');
+    rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_UPDATE) === ($role === 'Admin'), 'vehicle.update is not exclusive to Admin.');
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::DRIVER_EXPORT), 'Approved system role did not receive driver.export.');
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::DRIVER_SENSITIVE_READ) === in_array($role, ['Admin', 'AdminHR'], true), 'Sensitive permission assignment differs from the approved role allowlist.');
     rolePolicyAssert($productionPolicyObject->permissionsForRole($role) === $expectedProductionPolicy[$role], 'Unexpected effective permission was exposed.');

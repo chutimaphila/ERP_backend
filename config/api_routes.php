@@ -34,6 +34,9 @@ return [
     '/api/vehicle/read' => ['file' => __DIR__ . '/../vehicle/read.php', 'method' => 'GET'],
     '/api/vehicle/search' => ['file' => __DIR__ . '/../vehicle/read.php', 'method' => 'GET'],
     '/api/vehicle/filters' => ['file' => __DIR__ . '/../vehicle/filters.php', 'method' => 'GET'],
+    '/api/vehicle/get' => ['file' => __DIR__ . '/../vehicle/get.php', 'method' => 'GET'],
+    '/api/vehicle/customers' => ['file' => __DIR__ . '/../vehicle/customers.php', 'method' => 'GET'],
+    '/api/vehicle/update' => ['file' => __DIR__ . '/../vehicle/update.php', 'method' => 'ANY'],
 
     // Existing paths remain available for callers during migration.
     '/account/profile.php' => ['file' => __DIR__ . '/../account/profile.php', 'method' => 'GET'],

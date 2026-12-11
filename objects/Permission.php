@@ -11,6 +11,7 @@ final class Permission
     public const DRIVER_EXPORT = 'driver.export';
     public const DRIVER_SENSITIVE_READ = 'driver.sensitive.read';
     public const VEHICLE_READ = 'vehicle.read';
+    public const VEHICLE_UPDATE = 'vehicle.update';
 
     /** @param mixed $permission */
     public static function isKnown($permission): bool
@@ -22,6 +23,7 @@ final class Permission
             self::DRIVER_EXPORT,
             self::DRIVER_SENSITIVE_READ,
             self::VEHICLE_READ,
+            self::VEHICLE_UPDATE,
         ], true);
     }
 }
