@@ -49,7 +49,7 @@ $routes = require __DIR__ . '/../config/api_routes.php';
 foreach ($routes as $path => $route) {
     apiRoutingAssert(strpos($path, '/') === 0, 'Route paths must be absolute.');
     apiRoutingAssert(is_file($route['file']), 'Route target is missing for ' . $path . '.');
-    apiRoutingAssert(in_array($route['method'], ['GET', 'POST', 'ANY'], true), 'Unexpected method for ' . $path . '.');
+    apiRoutingAssert(in_array($route['method'], ['GET', 'POST', 'DELETE', 'ANY'], true), 'Unexpected method for ' . $path . '.');
 }
 
 $socket = stream_socket_server('tcp://127.0.0.1:0', $errno, $error);

@@ -343,6 +343,7 @@ foreach ($vehicleRoles as $role) {
     if ($role === 'Admin') {
         $expectedProductionPolicy[$role][] = Permission::VEHICLE_CREATE;
         $expectedProductionPolicy[$role][] = Permission::VEHICLE_UPDATE;
+        $expectedProductionPolicy[$role][] = Permission::VEHICLE_DELETE;
     }
 }
 rolePolicyAssert($productionPolicy === $expectedProductionPolicy, 'Production role policy does not match the approved Driver privacy permissions.');
@@ -352,6 +353,7 @@ foreach ($vehicleRoles as $role) {
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_READ), 'Approved system role did not receive vehicle.read.');
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_UPDATE) === ($role === 'Admin'), 'vehicle.update is not exclusive to Admin.');
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_CREATE) === ($role === 'Admin'), 'vehicle.create is not exclusive to Admin.');
+    rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_DELETE) === ($role === 'Admin'), 'vehicle.delete is not exclusive to Admin.');
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::DRIVER_EXPORT), 'Approved system role did not receive driver.export.');
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::DRIVER_SENSITIVE_READ) === in_array($role, ['Admin', 'AdminHR'], true), 'Sensitive permission assignment differs from the approved role allowlist.');
     rolePolicyAssert($productionPolicyObject->permissionsForRole($role) === $expectedProductionPolicy[$role], 'Unexpected effective permission was exposed.');

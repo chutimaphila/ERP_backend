@@ -1,6 +1,6 @@
 # Vehicle Information Search API
 
-Internal Vehicle Information API for the ERP web application. This API is separate from the external Driver Support service. It does not provide export or document upload/download routes. Vehicle detail, create, and partial update are available; Delete is not implemented.
+Internal Vehicle Information API for the ERP web application. This API is separate from the external Driver Support service. It does not provide export or document upload/download routes. Vehicle detail, create, partial update, and archive/delete are available.
 
 ## Routes and authorization
 
@@ -13,8 +13,9 @@ Internal Vehicle Information API for the ERP web application. This API is separa
 | GET | `/api/vehicle/customers` | Unique customer CODE, SHORT_NAME, and FULL_NAME values for forms |
 | PUT/PATCH | `/api/vehicle/update` | Admin-only partial update |
 | POST | `/api/vehicle/create` | Admin-only vehicle creation |
+| DELETE | `/api/vehicle/delete` | Admin-only archive and delete by ID |
 
-All routes require the existing standalone ERP server session and a current identity resolved through `StandalonePrincipalResolver`. Read routes use `vehicle.read`, which is granted to Account, Operation, Marketing, Maintenance, Admin, AdminHR, Managing Director, Safety, and AdminIT. Create and Update additionally require the exact backend role `Admin` and their respective `vehicle.create` and `vehicle.update` permissions; AdminHR and AdminIT do not receive either write permission. Write routes require the trusted Origin, JSON content type, and current CSRF token. Client role/permission values are ignored. Local development does not bypass this authorization; with standalone auth disabled by default, the routes fail closed.
+All routes require the existing standalone ERP server session and a current identity resolved through `StandalonePrincipalResolver`. Read routes use `vehicle.read`, which is granted to Account, Operation, Marketing, Maintenance, Admin, AdminHR, Managing Director, Safety, and AdminIT. Create, Update, and Delete additionally require the exact backend role `Admin` and their respective `vehicle.create`, `vehicle.update`, and `vehicle.delete` permissions; AdminHR and AdminIT do not receive write permissions. Write routes require the trusted Origin, JSON content type, and current CSRF token. Client role/permission values are ignored. Local development does not bypass this authorization; with standalone auth disabled by default, the routes fail closed.
 
 ## Vehicle create
 
@@ -39,6 +40,18 @@ The handler generates `ID` through AUTO_INCREMENT and sets both `CDATE` and `UDA
 If `M_CUSTOMER` is supplied, it must resolve to exactly one row in the read-only `kpattgroup_mk.customer_data` master. The canonical `CODE` is stored. Unknown or ambiguous codes are rejected; customer names are never accepted as substitutes and the master is never modified. Omission is valid because the verified vehicle column is nullable.
 
 Create uses the dedicated `Database::connectVehicleWrite()` connection and a transaction. Only an explicit allowlist of fields plus server-generated `CDATE`/`UDATE` is inserted; database failures roll back and internal SQL details are not returned. Success is HTTP 201 with `{"status":"success","message":"Vehicle created successfully.","data":{"id":123}}`. Invalid JSON returns 400, invalid or prohibited fields/customer mapping 422, unauthenticated requests 401, non-Admin requests 403, duplicate/constraint conflicts 409, unsupported methods 405, non-JSON requests 415, and unavailable auth/configuration 503.
+
+## Vehicle archive and delete
+
+`DELETE /api/vehicle/delete` accepts exactly one positive integer ID:
+
+```json
+{"id":123}
+```
+
+The repository locks that source ID in a transaction, reads the explicit 38-column vehicle mapping, inserts those original values and all document references into `vehicles_data_bk`, adds a Backend-generated `DDATE` in `Asia/Bangkok`, then deletes the source by ID. It checks that the archive insert and source delete each affect exactly one row before commit. Archive constraint conflicts return 409; a later retry returns 404 because the source no longer exists. Any failure before commit rolls back both operations. Existing historical archive values, including zero dates, are not changed.
+
+The verified archive schema requires `VH_REGIS_DATE` to be non-NULL while the source allows NULL. To preserve the original record without inventing a date, a vehicle with a NULL `VH_REGIS_DATE` is not archived or deleted; the transaction rolls back and the API returns 409 with a schema-limitation message. This remains a deletion limitation until the archive schema changes through a separately approved database change.
 
 ## Vehicle detail
 
