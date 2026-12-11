@@ -270,6 +270,17 @@ final class VehicleInformationRepository
         return ['WHERE ' . ($conditions === [] ? '1 = 1' : implode(' AND ', $conditions)), $parameters];
     }
 
+    /** Compile the exact search predicates for other read-only Vehicle operations. */
+    public function whereForFilters(array $filters, ?DateTimeImmutable $today = null): array
+    {
+        $parameters = [];
+        return $this->buildWhere(
+            $filters,
+            ($today ?? VehicleExpiryPolicy::today())->setTimezone(new DateTimeZone(VehicleExpiryPolicy::TIMEZONE)),
+            $parameters
+        );
+    }
+
     private function bind(PDOStatement $statement, array $parameters): void
     {
         foreach ($parameters as $name => $value) {

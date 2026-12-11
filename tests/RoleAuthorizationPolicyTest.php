@@ -61,6 +61,7 @@ $knownPermissions = [
     Permission::DRIVER_EXPORT,
     Permission::DRIVER_SENSITIVE_READ,
     Permission::VEHICLE_READ,
+    Permission::VEHICLE_EXPORT,
     Permission::VEHICLE_UPDATE,
 ];
 foreach ($knownPermissions as $permission) {
@@ -158,6 +159,7 @@ $syntheticSafetyPolicy = RoleAuthorizationPolicy::fromArray([
         Permission::DRIVER_EXPORT,
         Permission::DRIVER_SENSITIVE_READ,
         Permission::VEHICLE_READ,
+        Permission::VEHICLE_EXPORT,
         Permission::VEHICLE_UPDATE,
     ],
 ]);
@@ -340,6 +342,7 @@ foreach ($vehicleRoles as $role) {
         $expectedProductionPolicy[$role][] = Permission::DRIVER_SENSITIVE_READ;
     }
     $expectedProductionPolicy[$role][] = Permission::VEHICLE_READ;
+    $expectedProductionPolicy[$role][] = Permission::VEHICLE_EXPORT;
     if ($role === 'Admin') {
         $expectedProductionPolicy[$role][] = Permission::VEHICLE_CREATE;
         $expectedProductionPolicy[$role][] = Permission::VEHICLE_UPDATE;
@@ -351,6 +354,7 @@ $productionPolicyObject = RoleAuthorizationPolicy::fromArray($productionPolicy);
 foreach ($vehicleRoles as $role) {
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::DRIVER_READ), 'Confirmed system role did not receive driver.read.');
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_READ), 'Approved system role did not receive vehicle.read.');
+    rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_EXPORT), 'Approved system role did not receive vehicle.export.');
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_UPDATE) === ($role === 'Admin'), 'vehicle.update is not exclusive to Admin.');
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_CREATE) === ($role === 'Admin'), 'vehicle.create is not exclusive to Admin.');
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_DELETE) === ($role === 'Admin'), 'vehicle.delete is not exclusive to Admin.');

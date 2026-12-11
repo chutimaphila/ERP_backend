@@ -1,6 +1,6 @@
 # Vehicle Information Search API
 
-Internal Vehicle Information API for the ERP web application. This API is separate from the external Driver Support service. It does not provide export or document upload/download routes. Vehicle detail, create, partial update, and archive/delete are available.
+Internal Vehicle Information API for the ERP web application. This API is separate from the external Driver Support service. It provides a privacy-limited CSV export and does not provide vehicle document upload/download routes. Vehicle detail, create, partial update, and archive/delete are available.
 
 ## Routes and authorization
 
@@ -14,8 +14,44 @@ Internal Vehicle Information API for the ERP web application. This API is separa
 | PUT/PATCH | `/api/vehicle/update` | Admin-only partial update |
 | POST | `/api/vehicle/create` | Admin-only vehicle creation |
 | DELETE | `/api/vehicle/delete` | Admin-only archive and delete by ID |
+| POST | `/api/vehicle/export` | Export approved general vehicle fields as CSV |
 
-All routes require the existing standalone ERP server session and a current identity resolved through `StandalonePrincipalResolver`. Read routes use `vehicle.read`, which is granted to Account, Operation, Marketing, Maintenance, Admin, AdminHR, Managing Director, Safety, and AdminIT. Create, Update, and Delete additionally require the exact backend role `Admin` and their respective `vehicle.create`, `vehicle.update`, and `vehicle.delete` permissions; AdminHR and AdminIT do not receive write permissions. Write routes require the trusted Origin, JSON content type, and current CSRF token. Client role/permission values are ignored. Local development does not bypass this authorization; with standalone auth disabled by default, the routes fail closed.
+All routes require the existing standalone ERP server session and a current identity resolved through `StandalonePrincipalResolver`. Read routes use `vehicle.read`, which is granted to Account, Operation, Marketing, Maintenance, Admin, AdminHR, Managing Director, Safety, and AdminIT. Export additionally requires `vehicle.export`, granted to those same nine roles. Create, Update, and Delete additionally require the exact backend role `Admin` and their respective `vehicle.create`, `vehicle.update`, and `vehicle.delete` permissions; AdminHR and AdminIT do not receive write permissions. JSON POST/PUT/PATCH/DELETE routes require the trusted Origin, JSON content type, and current CSRF token. Client role/permission values are ignored. Local development does not bypass this authorization; with standalone auth disabled by default, the routes fail closed.
+
+## Vehicle export
+
+`POST /api/vehicle/export` returns a UTF-8 CSV with a UTF-8 BOM. The request is JSON, and the selected columns may be any subset of this fixed list; output order always follows this list:
+
+| Field | CSV label |
+| --- | --- |
+| `VH_CODE` | `เบอร์รถ` |
+| `VH_TYPE` | `ประเภทรถ` |
+| `VH_REGIS_PLATE` | `ทะเบียนรถ` |
+| `TAX_EXP_DATE` | `วันสิ้นอายุป้ายทะเบียนภาษี` |
+| `VH_GPS` | `GPS` |
+| `OWNER_NAME` | `เจ้าของรถ` |
+| `DRIVER_NAME` | `ผู้ขับรถ` |
+| `CUSTOMER_SHORT_NAME` | `ลูกค้าหลักที่วิ่ง` |
+
+Example request:
+
+```json
+{
+  "scope": "FILTERED",
+  "columns": ["VH_CODE", "VH_REGIS_PLATE", "CUSTOMER_SHORT_NAME"],
+  "filters": {
+    "keyword": "VAN",
+    "customer": "ALL",
+    "gps": "ALL",
+    "tax_status": "ALL",
+    "owner": "ALL"
+  }
+}
+```
+
+Scopes are exactly `SELECTED`, `FILTERED`, and `ALL`. `SELECTED` requires a non-empty `ids` array of positive integers; IDs are deduplicated and only matching records are returned. Request bodies larger than 65,536 bytes are rejected; this bounds selected-ID input and its prepared SQL parameter list without adding a separate ID-count business limit. `FILTERED` accepts the same `keyword`, `customer`, `gps`, `tax_status`, and `owner` criteria as Vehicle Search and returns all matches, without Search pagination. `ALL` ignores search filters and pagination. All scopes use deterministic `ID ASC` ordering. The export reads `vehicles_data` through the existing `kpattgroup_admin` read connection and resolves customer short names through the existing read-only `kpattgroup_mk.customer_data` lookup. Missing or ambiguous customer mappings yield an empty CSV cell; customer codes are never exported as names. Tax dates use the existing Gregorian normalization policy.
+
+Only the eight listed fields can be requested. Document references, filenames, URLs, paths, and document-presence flags are not selected. CSV cells beginning with spreadsheet formula characters (including after leading whitespace/control characters) are prefixed with an apostrophe. The response uses `text/csv; charset=UTF-8`, a fixed date-based filename, and no-store cache headers. CSV generation uses bounded database batches and a temporary stream; no export records are retained as a second in-memory collection.
 
 ## Vehicle create
 
@@ -173,6 +209,6 @@ The API returns strict ISO `YYYY-MM-DD` Gregorian dates. Stored years greater th
 
 ## Errors and operational boundaries
 
-Existing response conventions are used: 400 invalid request/parameters, 401 unauthenticated, 403 missing permission or rejected Origin/CSRF, 405 unsupported method, 409 database constraint conflict, 415 non-JSON write body, 422 invalid or prohibited write field, 503 auth/configuration unavailable, and generic 500 for repository failures. Internal SQL details are not returned. Read APIs select explicit vehicle columns; detail returns only document-presence booleans. Update changes only allowlisted columns plus server-managed `UDATE`; Create inserts only allowlisted fields plus server-managed timestamps. Delete and Export are not implemented. The legacy vehicle download paths remain unverified and are not called or exposed here. Production database grants and PHP-FPM configuration require separate verification.
+Existing response conventions are used: 400 invalid request/parameters, 401 unauthenticated, 403 missing permission or rejected Origin/CSRF, 405 unsupported method, 409 database constraint conflict, 415 non-JSON write body, 422 invalid or prohibited write field, 503 auth/configuration unavailable, and generic 500 for repository failures. Internal SQL details are not returned. Read APIs select explicit vehicle columns; detail returns only document-presence booleans. Update changes only allowlisted columns plus server-managed `UDATE`; Create inserts only allowlisted fields plus server-managed timestamps. The legacy vehicle download paths remain unverified and are not called or exposed here. Production database grants and PHP-FPM configuration require separate verification.
 
 The implementation uses PHP 7.4-compatible syntax. Run the normal test suite with each `tests/*Test.php` in a separate PHP process. `tests/VehicleInformationLocalIntegration.php` performs guarded read-only checks; `tests/VehicleWriteDatabaseLocalVerification.php` verifies the dedicated Local account's target, allowed table grants, SELECT access, and denial of unrelated table access without modifying data or attempting DDL. Both must run only against the approved loopback host, port 3307, and database names.

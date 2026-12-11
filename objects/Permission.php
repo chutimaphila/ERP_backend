@@ -14,6 +14,7 @@ final class Permission
     public const VEHICLE_CREATE = 'vehicle.create';
     public const VEHICLE_UPDATE = 'vehicle.update';
     public const VEHICLE_DELETE = 'vehicle.delete';
+    public const VEHICLE_EXPORT = 'vehicle.export';
 
     /** @param mixed $permission */
     public static function isKnown($permission): bool
@@ -28,6 +29,7 @@ final class Permission
             self::VEHICLE_CREATE,
             self::VEHICLE_UPDATE,
             self::VEHICLE_DELETE,
+            self::VEHICLE_EXPORT,
         ], true);
     }
 }

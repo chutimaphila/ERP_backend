@@ -21,7 +21,7 @@ foreach ($roles as $role) {
     vehicleDeleteApiAssert($policy->allows($role, Permission::VEHICLE_DELETE) === ($role === 'Admin'), 'vehicle.delete is not exclusive to Admin.');
     vehicleDeleteApiAssert($policy->allows($role, Permission::VEHICLE_READ), 'vehicle.read was removed for an office role.');
 }
-vehicleDeleteApiAssert(!Permission::isKnown('vehicle.export'), 'Unexpected vehicle.export permission was introduced.');
+vehicleDeleteApiAssert(Permission::isKnown(Permission::VEHICLE_EXPORT), 'Vehicle export permission is not registered.');
 
 $endpoint = file_get_contents(__DIR__ . '/../vehicle/delete.php');
 $repository = file_get_contents(__DIR__ . '/../objects/VehicleDeleteRepository.php');
