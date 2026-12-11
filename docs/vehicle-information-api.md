@@ -1,6 +1,6 @@
 # Vehicle Information Search API
 
-Internal Vehicle Information API for the ERP web application. This API is separate from the external Driver Support service. It does not provide export or document upload/download routes. Vehicle detail and partial update are available; Create and Delete are not implemented.
+Internal Vehicle Information API for the ERP web application. This API is separate from the external Driver Support service. It does not provide export or document upload/download routes. Vehicle detail, create, and partial update are available; Delete is not implemented.
 
 ## Routes and authorization
 
@@ -12,8 +12,33 @@ Internal Vehicle Information API for the ERP web application. This API is separa
 | GET | `/api/vehicle/get?id=123` | Retrieve one vehicle by ID, including customer display names and document presence flags |
 | GET | `/api/vehicle/customers` | Unique customer CODE, SHORT_NAME, and FULL_NAME values for forms |
 | PUT/PATCH | `/api/vehicle/update` | Admin-only partial update |
+| POST | `/api/vehicle/create` | Admin-only vehicle creation |
 
-All routes require the existing standalone ERP server session and a current identity resolved through `StandalonePrincipalResolver`. Read routes use `vehicle.read`, which is granted to Account, Operation, Marketing, Maintenance, Admin, AdminHR, Managing Director, Safety, and AdminIT. Update additionally requires the exact backend role `Admin` and `vehicle.update`; AdminHR and AdminIT do not receive it. Update requires the trusted Origin, JSON content type, and current CSRF token. Client role/permission values are ignored. Local development does not bypass this authorization; with standalone auth disabled by default, the routes fail closed.
+All routes require the existing standalone ERP server session and a current identity resolved through `StandalonePrincipalResolver`. Read routes use `vehicle.read`, which is granted to Account, Operation, Marketing, Maintenance, Admin, AdminHR, Managing Director, Safety, and AdminIT. Create and Update additionally require the exact backend role `Admin` and their respective `vehicle.create` and `vehicle.update` permissions; AdminHR and AdminIT do not receive either write permission. Write routes require the trusted Origin, JSON content type, and current CSRF token. Client role/permission values are ignored. Local development does not bypass this authorization; with standalone auth disabled by default, the routes fail closed.
+
+## Vehicle create
+
+`POST /api/vehicle/create` accepts a JSON object containing only `fields` and returns HTTP 201 with the generated ID:
+
+```json
+{
+  "fields": {
+    "VH_CODE": "SYN-001",
+    "VH_TYPE": "Truck",
+    "VH_REGIS_PLATE": "SYN-PLATE",
+    "VH_REGIS_PROVINCE": "Province X",
+    "M_CUSTOMER": "00001"
+  }
+}
+```
+
+Required fields are `VH_CODE` (15 characters maximum), `VH_TYPE` (50), `VH_REGIS_PLATE` (50), and `VH_REGIS_PROVINCE` (50). Optional fields are `VH_REGIS_DATE`, `VH_GPS` (50), `VH_CHECKUP_DATE`, `VH_MIDYEAR_CHECKUP_DATE`, `INRC_NAME` (50), `INRC_POLICY_NO` (50), `INRC_EXP_DATE`, `ACT_NAME` (50), `ACT_POLICY_NO` (50), `ACT_EXP_DATE`, `TAX_NUMBER` (50), `TAX_PAY_DATE`, `TAX_EXP_DATE`, `TAX_REF_NO` (50), `DRIVER_CODE_OLD` (100), `DRIVER_NAME` (100), `OWNER_NAME` (100), `OWNER_ADDRESS` (100), `OWNER_DISTRICTS` (50), `OWNER_AMPHURES` (50), `OWNER_PROVINCES` (50), `OWNER_ZIPCODE` (10), `OWNER_TEL` (50), and nullable `M_CUSTOMER` (5). String limits count Unicode characters. Dates must be valid SQL `YYYY-MM-DD` dates; existing Backend date handling accepts Buddhist Era years and stores the submitted value unchanged. Registration plate and province are preserved as submitted and database unique constraints remain authoritative; a constraint conflict returns 409.
+
+The handler generates `ID` through AUTO_INCREMENT and sets both `CDATE` and `UDATE` to the Backend clock in `Asia/Bangkok`. `INPUT_BY` is omitted and remains NULL because the verified schema permits NULL and no trusted mapping from the authenticated principal to this legacy field is defined. `DRIVER_CODE` is also omitted and remains NULL; it is not inferred from `DRIVER_CODE_OLD`. The client cannot submit ID, timestamps, INPUT_BY, DRIVER_CODE, document references or unknown fields. `VH_REGIS_FILENAME` and all other document references remain NULL; upload and filename fabrication are not supported.
+
+If `M_CUSTOMER` is supplied, it must resolve to exactly one row in the read-only `kpattgroup_mk.customer_data` master. The canonical `CODE` is stored. Unknown or ambiguous codes are rejected; customer names are never accepted as substitutes and the master is never modified. Omission is valid because the verified vehicle column is nullable.
+
+Create uses the dedicated `Database::connectVehicleWrite()` connection and a transaction. Only an explicit allowlist of fields plus server-generated `CDATE`/`UDATE` is inserted; database failures roll back and internal SQL details are not returned. Success is HTTP 201 with `{"status":"success","message":"Vehicle created successfully.","data":{"id":123}}`. Invalid JSON returns 400, invalid or prohibited fields/customer mapping 422, unauthenticated requests 401, non-Admin requests 403, duplicate/constraint conflicts 409, unsupported methods 405, non-JSON requests 415, and unavailable auth/configuration 503.
 
 ## Vehicle detail
 
@@ -135,6 +160,6 @@ The API returns strict ISO `YYYY-MM-DD` Gregorian dates. Stored years greater th
 
 ## Errors and operational boundaries
 
-Existing response conventions are used: 400 invalid request/parameters, 401 unauthenticated, 403 missing permission or rejected Origin/CSRF, 405 unsupported method, 409 database constraint conflict, 415 non-JSON update body, 422 invalid or prohibited update field, 503 auth/configuration unavailable, and generic 500 for repository failures. Internal SQL details are not returned. Read APIs select explicit vehicle columns; detail returns only document-presence booleans. Update uses the dedicated least-privilege Vehicle Write connection and changes only allowlisted columns plus server-managed `UDATE`. Create, Delete, and Export are not implemented. The legacy vehicle download paths remain unverified and are not called or exposed here. Production database grants and PHP-FPM configuration require separate verification.
+Existing response conventions are used: 400 invalid request/parameters, 401 unauthenticated, 403 missing permission or rejected Origin/CSRF, 405 unsupported method, 409 database constraint conflict, 415 non-JSON write body, 422 invalid or prohibited write field, 503 auth/configuration unavailable, and generic 500 for repository failures. Internal SQL details are not returned. Read APIs select explicit vehicle columns; detail returns only document-presence booleans. Update changes only allowlisted columns plus server-managed `UDATE`; Create inserts only allowlisted fields plus server-managed timestamps. Delete and Export are not implemented. The legacy vehicle download paths remain unverified and are not called or exposed here. Production database grants and PHP-FPM configuration require separate verification.
 
 The implementation uses PHP 7.4-compatible syntax. Run the normal test suite with each `tests/*Test.php` in a separate PHP process. `tests/VehicleInformationLocalIntegration.php` performs guarded read-only checks; `tests/VehicleWriteDatabaseLocalVerification.php` verifies the dedicated Local account's target, allowed table grants, SELECT access, and denial of unrelated table access without modifying data or attempting DDL. Both must run only against the approved loopback host, port 3307, and database names.

@@ -26,6 +26,7 @@ foreach ($approvedRoles as $role) {
     vehicleAuthorizationAssert($policy->allows($role, Permission::DRIVER_READ), 'Approved role lost driver.read.');
     vehicleAuthorizationAssert($policy->allows($role, Permission::DRIVER_EXPORT), 'Approved role lost driver.export.');
     vehicleAuthorizationAssert($policy->allows($role, Permission::VEHICLE_UPDATE) === ($role === 'Admin'), 'vehicle.update is not exclusive to Admin.');
+    vehicleAuthorizationAssert($policy->allows($role, Permission::VEHICLE_CREATE) === ($role === 'Admin'), 'vehicle.create is not exclusive to Admin.');
 }
 foreach (['Unknown', 'Safety Preview', 'AdminIT-preview', 'safety', ''] as $role) {
     vehicleAuthorizationAssert(!$policy->allows($role, Permission::VEHICLE_READ), 'Unapproved/preview role obtained vehicle.read.');
