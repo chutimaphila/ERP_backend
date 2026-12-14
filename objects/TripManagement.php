@@ -7,13 +7,12 @@ declare(strict_types=1);
  * OP unlocking a round the driver forgot to scan. KPN DRIVER keeps the data; this Backend only checks the request,
  * forwards it with the server-side token and passes on the fields the page needs (no phone, no LINE id, no GPS points).
  *
- * The rules live in KPN DRIVER (docs/trip-management-api.md): only a missed round, at most 7 days back,
- * the driver scans their own card within 24 hours, only the driver who held the vehicle at the round's time.
+ * The rules live in KPN DRIVER (docs/trip-management-api.md): only a missed round, any day back, the driver scans
+ * their own card within 24 hours: the person who held the vehicle at the round's time, or, when nobody did, whoever
+ * is bound to the vehicle now (2026-12-14).
  */
 final class TripManagement
 {
-    public const DAYS_BACK = 7;
-
     /** KPN DRIVER message → [HTTP status, error code] for the page */
     private const UNLOCK_ERRORS = [
         'not_found' => [404, 'TRIP_NOT_FOUND'],
@@ -116,7 +115,6 @@ final class TripManagement
         if (!is_array($trips)) {
             throw new UnexpectedValueException('Invalid trips answer.');
         }
-        $oldest = date('Y-m-d', (int) strtotime($today . ' -' . self::DAYS_BACK . ' days'));
         $rows = [];
         foreach ($trips as $trip) {
             if (!is_array($trip)) {
@@ -126,7 +124,6 @@ final class TripManagement
             $date = self::text($trip, 'date');
             $driver = self::person($trip['driver'] ?? null);
             $removed = ($trip['removedFromPlan'] ?? false) === true;
-            $location = is_array($trip['location'] ?? null) ? $trip['location'] : null;
             $unlock = is_array($trip['unlock'] ?? null) ? $trip['unlock'] : null;
             $route = is_array($trip['route'] ?? null) ? $trip['route'] : [];
             $rows[] = [
@@ -147,10 +144,6 @@ final class TripManagement
                 'confirmedAt' => self::nullableText($trip, 'confirmedAt'),
                 'confirmedAtThai' => self::nullableText($trip, 'confirmedAtThai'),
                 'confirmedBy' => self::person($trip['confirmedBy'] ?? null),
-                'location' => $location === null ? null : [
-                    'status' => self::nullableText($location, 'status'),
-                    'distanceM' => is_int($location['distanceM'] ?? null) ? $location['distanceM'] : null,
-                ],
                 'unlock' => $unlock === null ? null : [
                     'at' => self::nullableText($unlock, 'at'),
                     'by' => self::nullableText($unlock, 'by'),
@@ -158,7 +151,8 @@ final class TripManagement
                     'reason' => self::nullableText($unlock, 'reason'),
                     'active' => ($unlock['active'] ?? false) === true,
                 ],
-                'canUnlock' => $status === 'missed' && !$removed && $driver !== null && $date >= $oldest && $date <= $today,
+                // any missed round of today or before (2026-12-14: no day limit, a round with no driver too)
+                'canUnlock' => $status === 'missed' && !$removed && $date !== '' && $date <= $today,
             ];
         }
 

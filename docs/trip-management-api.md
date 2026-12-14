@@ -73,7 +73,6 @@ Successful response (synthetic values):
         "confirmedAt": null,
         "confirmedAtThai": null,
         "confirmedBy": null,
-        "location": null,
         "unlock": null,
         "canUnlock": true
       }
@@ -84,14 +83,13 @@ Successful response (synthetic values):
 
 | Field | Meaning |
 | --- | --- |
-| `driver` | The driver who held the vehicle at the round's time (their latest card scan before it) |
+| `driver` | The driver who held the vehicle at the round's time (their latest card scan before it); `null` = nobody had bound the vehicle then |
 | `status` | `confirmed` · `missed` (scan window closed, no scan) · `pending` (window not closed yet) · `unlocked` (OP unlocked it; waiting for the driver) |
-| `scanUntil` | End of the normal scan window (UTC): 1 hour after the last stop's planned time |
+| `scanUntil` | End of the normal scan window (UTC): 1 h 30 after the last stop's planned time (it opens 30 min before the departure) |
 | `confirmedAt` / `confirmedAtThai` | Scan time (UTC / `HH:MM` Bangkok) |
 | `confirmedBy` | Who scanned (name + employee code at that time) |
-| `location` | `{status, distanceM}` at the scan: `at_vehicle` (within 300 m), `away`, `no_phone_location`, `no_vehicle_gps`. Coordinates are not passed on |
 | `unlock` | `{at, by, until, reason, active}` of the latest unlock, else `null` |
-| `canUnlock` | `missed`, still in the plan, has a driver, and at most 7 days back (Bangkok). A hint for the button only; KPN DRIVER decides |
+| `canUnlock` | `missed`, still in the plan, today or before (any day back, with or without a driver; 2026-12-14). A hint for the button only; KPN DRIVER decides |
 
 ## POST /api/trip/unlock
 
@@ -103,7 +101,7 @@ Request:
 
 `reason` is optional (up to 255 characters; control characters are removed). `busNo` is `A–Z a–z 0–9 -` up to 20, `roundTime` is `H:MM`/`HH:MM`, `direction` is `in` or `out`.
 
-What KPN DRIVER does: the round stays unconfirmed, but its driver (the holder at the round's time, and only that person) sees it at the top of their trip sheet for **24 hours** with "🔓 OP ปลดล็อกให้สแกน" and can confirm it by scanning their own card. Unlocking an already-unlocked round within its 24 hours answers `duplicate: true` and changes nothing. After 24 hours without a scan the round is `missed` again and can be unlocked again. There is no "cancel unlock" yet.
+What KPN DRIVER does: the round stays unconfirmed, but its driver sees it (the person who held the vehicle at the round's time, on whichever LINE account carries their employee code; nobody held it = whoever is bound to the vehicle now) at the top of their trip sheet for **24 hours** with "🔓 OP ปลดล็อกให้สแกน" and can confirm it by scanning their own card. Unlocking an already-unlocked round within its 24 hours answers `duplicate: true` and changes nothing. After 24 hours without a scan the round is `missed` again and can be unlocked again. There is no "cancel unlock" yet.
 
 Success (200):
 
@@ -123,9 +121,7 @@ Errors (`data.code`):
 | 409 | `TRIP_ALREADY_CONFIRMED` | The driver already confirmed it |
 | 409 | `TRIP_STILL_OPEN` | Still inside the normal scan window; the driver can scan now |
 | 409 | `TRIP_REMOVED_FROM_PLAN` | The round left the plan |
-| 409 | `TRIP_NO_DRIVER` | Nobody held the vehicle at the round's time |
 | 415 | — | Not `application/json` |
-| 422 | `TRIP_TOO_OLD` | More than 7 days back |
 | 503 | `TRIP_ACCESS_UNAVAILABLE` | Not Production / auth dependencies unavailable |
 | 503 | `TRIP_SERVICE_UNAVAILABLE` | KPN DRIVER off, misconfigured or not answering |
 
