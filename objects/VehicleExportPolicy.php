@@ -11,11 +11,15 @@ final class VehicleExportPolicy
         'VH_CODE' => 'เบอร์รถ',
         'VH_TYPE' => 'ประเภทรถ',
         'VH_REGIS_PLATE' => 'ทะเบียนรถ',
+        'VH_REGIS_PROVINCE' => 'จังหวัดทะเบียน',
         'TAX_EXP_DATE' => 'วันสิ้นอายุป้ายทะเบียนภาษี',
+        'ACT_EXP_DATE' => 'วันหมดอายุ พ.ร.บ.',
+        'INRC_EXP_DATE' => 'วันหมดอายุประกัน',
         'VH_GPS' => 'GPS',
         'OWNER_NAME' => 'เจ้าของรถ',
         'DRIVER_NAME' => 'ผู้ขับรถ',
-        'CUSTOMER_SHORT_NAME' => 'ลูกค้าหลักที่วิ่ง',
+        'CUSTOMER_SHORT_NAME' => 'บริษัทที่วิ่งงาน',
+        'UDATE' => 'อัปเดตล่าสุด',
     ];
 
     public static function columns(): array

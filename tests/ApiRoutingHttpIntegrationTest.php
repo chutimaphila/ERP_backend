@@ -49,7 +49,7 @@ $routes = require __DIR__ . '/../config/api_routes.php';
 foreach ($routes as $path => $route) {
     apiRoutingAssert(strpos($path, '/') === 0, 'Route paths must be absolute.');
     apiRoutingAssert(is_file($route['file']), 'Route target is missing for ' . $path . '.');
-    apiRoutingAssert(in_array($route['method'], ['GET', 'POST', 'DELETE', 'ANY'], true), 'Unexpected method for ' . $path . '.');
+    apiRoutingAssert(in_array($route['method'], ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'ANY'], true), 'Unexpected method for ' . $path . '.');
 }
 
 $socket = stream_socket_server('tcp://127.0.0.1:0', $errno, $error);
@@ -114,12 +114,12 @@ try {
         [$status, $body] = apiRoutingRequest($base . $path);
         apiRoutingAssert($status === 503 && strpos($body, 'FILE_INTEGRATION_UNAVAILABLE') !== false, 'Canonical/legacy file route did not reach its existing handler: ' . $path . ' (HTTP ' . $status . ', ' . $body . ').');
     }
-    foreach (['/api/vehicle/read', '/api/vehicle/search', '/api/vehicle/filters'] as $path) {
-        [$status, $body] = apiRoutingRequest($base . $path);
-        apiRoutingAssert($status === 503 && strpos($body, 'VEHICLE_ACCESS_UNAVAILABLE') !== false, 'Vehicle route did not fail closed outside approved Production authentication: ' . $path . '.');
-    }
-    [$clientRoleStatus, $clientRoleBody] = apiRoutingRequest($base . '/api/vehicle/read?role=Admin', 'GET', ['X-Role: Admin']);
-    apiRoutingAssert($clientRoleStatus === 503 && strpos($clientRoleBody, 'VEHICLE_ACCESS_UNAVAILABLE') !== false, 'Client-supplied role values granted Vehicle Information access.');
+    [$untrustedVehicleOriginStatus, $untrustedVehicleOriginBody] = apiRoutingRequest(
+        $base . '/api/vehicle/read',
+        'GET',
+        ['Origin: http://attacker.example']
+    );
+    apiRoutingAssert($untrustedVehicleOriginStatus === 403 && strpos($untrustedVehicleOriginBody, 'LOCAL_ACCESS_ONLY') !== false, 'Local Vehicle route accepted an untrusted Origin.');
     [$vehicleWrongMethod] = apiRoutingRequest($base . '/api/vehicle/read', 'POST');
     apiRoutingAssert($vehicleWrongMethod === 405, 'Vehicle read route accepted a non-GET method.');
     foreach (['IDENNO', 'IDCARD_NAME', 'DRIVINGLICENSE_NAME', 'BANK_ACCOUNT'] as $restrictedColumn) {

@@ -2,6 +2,11 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/../config/standalone_auth.php';
+$localProfileMode = ErpApiConfig::isLocalMicrosoftProfileEnabled() && !StandaloneAuthConfig::isEnabled();
+if ($localProfileMode) {
+    require_once __DIR__ . '/../config/use_local_profile_session.php';
+}
 require_once __DIR__ . '/../config/core.php';
 $method = $_SERVER['REQUEST_METHOD'] ?? '';
 if ($method !== 'POST') {
@@ -15,15 +20,22 @@ require_once __DIR__ . '/../objects/AuthSession.php';
 require_once __DIR__ . '/../objects/Permission.php';
 require_once __DIR__ . '/../objects/RoleAuthorizationPolicy.php';
 
-$sessionUser = requireVehicleReadPermission();
-try {
-    $policy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/authorization.php');
-} catch (Throwable $exception) {
-    error_log('[Vehicle Authorization] Export policy is unavailable.');
-    vehicleAuthorizationError(503, 'VEHICLE_ACCESS_UNAVAILABLE', 'Vehicle Information is unavailable.');
-}
-if (!$policy->allows($sessionUser['role'] ?? null, Permission::VEHICLE_EXPORT)) {
-    vehicleAuthorizationError(403, 'PERMISSION_DENIED', 'Permission denied.');
+if ($localProfileMode) {
+    require_once __DIR__ . '/../config/microsoft_auth.php';
+    require_once __DIR__ . '/../middleware/require_driver_read_permission.php';
+    requireLocalDriverProfilePermission(Permission::VEHICLE_READ);
+    requireLocalDriverProfilePermission(Permission::VEHICLE_EXPORT);
+} else {
+    $sessionUser = requireVehicleReadPermission();
+    try {
+        $policy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/authorization.php');
+    } catch (Throwable $exception) {
+        error_log('[Vehicle Authorization] Export policy is unavailable.');
+        vehicleAuthorizationError(503, 'VEHICLE_ACCESS_UNAVAILABLE', 'Vehicle Information is unavailable.');
+    }
+    if (!$policy->allows($sessionUser['role'] ?? null, Permission::VEHICLE_EXPORT)) {
+        vehicleAuthorizationError(403, 'PERMISSION_DENIED', 'Permission denied.');
+    }
 }
 if (!AuthRequestSecurity::hasTrustedOrigin()) {
     sendResponse(403, 'error', 'Origin not allowed.');
@@ -31,7 +43,10 @@ if (!AuthRequestSecurity::hasTrustedOrigin()) {
 if (!AuthRequestSecurity::hasJsonContentType()) {
     sendResponse(415, 'error', 'Content-Type must be application/json.');
 }
-if (!AuthSession::verifyCsrfToken(AuthRequestSecurity::submittedCsrfToken())) {
+$csrfValid = $localProfileMode
+    ? LocalMicrosoftProfileSession::verifyCsrfToken(AuthRequestSecurity::submittedCsrfToken())
+    : AuthSession::verifyCsrfToken(AuthRequestSecurity::submittedCsrfToken());
+if (!$csrfValid) {
     sendResponse(403, 'error', 'Invalid request security token.');
 }
 

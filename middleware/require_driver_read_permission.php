@@ -13,7 +13,7 @@ function requireDriverReadPermission(): array
 }
 
 /** Require one permission for the current trusted ERP role and return its effective grants. */
-function requireDriverPermission(string $requiredPermission): array
+function requireDriverPermission(string $requiredPermission, bool $forFile = false): array
 {
     header('Cache-Control: private, no-store');
 
@@ -23,11 +23,16 @@ function requireDriverPermission(string $requiredPermission): array
         driverAuthorizationError(503, 'DRIVER_ACCESS_UNAVAILABLE', 'Driver Information is unavailable.');
     }
 
+    require_once __DIR__ . '/../config/standalone_auth.php';
+    $localStandalone = $environment === 'local' && StandaloneAuthConfig::isEnabled();
     // Existing local Driver Information development workflow is loopback-only.
     // It does not create or claim an authenticated ERP identity.
-    if ($environment === 'local') {
+    if ($environment === 'local' && !$localStandalone) {
         if (!in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true)) {
             driverAuthorizationError(403, 'LOCAL_ACCESS_ONLY', 'Driver Information is unavailable.');
+        }
+        if (!empty($GLOBALS['SAFEOP_LOCAL_PROFILE_SESSION_CONTEXT']) && ErpApiConfig::isLocalMicrosoftProfileEnabled()) {
+            return requireLocalDriverProfilePermission($requiredPermission);
         }
         // Keep loopback read/export development, while denying sensitive access by default.
         $localPermissions = [Permission::DRIVER_READ, Permission::DRIVER_EXPORT];
@@ -37,13 +42,20 @@ function requireDriverPermission(string $requiredPermission): array
         return $localPermissions;
     }
 
-    if ($environment !== 'production') {
+    if ($environment !== 'production' && !$localStandalone) {
         driverAuthorizationError(503, 'DRIVER_ACCESS_UNAVAILABLE', 'Driver Information is unavailable.');
     }
 
     try {
-        require_once __DIR__ . '/../config/standalone_auth.php';
-        StandaloneAuthConfig::assertAvailable();
+        if ($localStandalone) {
+            require_once __DIR__ . '/../objects/LocalRequestPolicy.php';
+            if (!LocalRequestPolicy::allowsLoopbackRequest()) {
+                driverAuthorizationError(403, 'LOCAL_ACCESS_ONLY', 'Driver Information is unavailable.');
+            }
+            StandaloneAuthConfig::assertLocalAvailable();
+        } else {
+            StandaloneAuthConfig::assertAvailable();
+        }
         require_once __DIR__ . '/../objects/AuthSession.php';
         if (AuthSession::authenticationType() !== 'standalone') {
             driverAuthorizationError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
@@ -61,6 +73,15 @@ function requireDriverPermission(string $requiredPermission): array
             StandaloneAuthConfig::createEligibilityPolicy()
         );
         $principal = $resolver->resolve();
+        if ($localStandalone && $forFile) {
+            require_once __DIR__ . '/../objects/DriverFileLocalIdentityPolicy.php';
+            if (!DriverFileLocalIdentityPolicy::isConfigured()) {
+                driverAuthorizationError(503, 'FILE_ACCESS_UNAVAILABLE', 'Driver file access is unavailable.');
+            }
+            if (!DriverFileLocalIdentityPolicy::allows(['tenant' => $principal->tenantId(), 'oid' => $principal->objectId()])) {
+                driverAuthorizationError(403, 'PERMISSION_DENIED', 'Permission denied.');
+            }
+        }
     } catch (StandaloneAuthenticationRequired $compatException) {
         driverAuthorizationError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
     } catch (StandaloneIdentityRejected | StandaloneAccountIneligible $compatException) {
@@ -87,6 +108,34 @@ function requireDriverPermission(string $requiredPermission): array
     }
 
     return $rolePolicy->permissionsForRole($principal->role());
+}
+
+function requireLocalDriverProfilePermission(string $permission): array
+{
+    require_once __DIR__ . '/../objects/LocalMicrosoftProfileSession.php';
+    require_once __DIR__ . '/../objects/LocalRequestPolicy.php';
+    require_once __DIR__ . '/../objects/AccountProfileLookup.php';
+    require_once __DIR__ . '/../config/erp_database.php';
+    try {
+        if (!LocalRequestPolicy::allowsLoopbackRequest()) {
+            driverAuthorizationError(403, 'LOCAL_ACCESS_ONLY', 'Driver Information is unavailable.');
+        }
+        $identity = LocalMicrosoftProfileSession::identity();
+        if (!$identity || !hash_equals(MicrosoftAuthConfig::fromEnvironment()->tenantId(), $identity['tenant'])) {
+            driverAuthorizationError(401, 'AUTHENTICATION_REQUIRED', 'Authentication required.');
+        }
+        $profile = (new AccountProfileLookup(Database::connect('kpattgroup_user')))
+            ->findForTrustedIdentity($identity['email'], $identity['oid']);
+        $policy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/authorization.php');
+        if (!$policy->allows($profile['role'], $permission)) {
+            driverAuthorizationError(403, 'PERMISSION_DENIED', 'Permission denied.');
+        }
+        return $policy->permissionsForRole($profile['role']);
+    } catch (AccountProfileNotFoundException | AccountProfileAmbiguousException | AccountProfileIdentityMismatchException $error) {
+        driverAuthorizationError(403, 'PERMISSION_DENIED', 'Permission denied.');
+    } catch (Throwable $error) {
+        driverAuthorizationError(503, 'DRIVER_ACCESS_UNAVAILABLE', 'Driver Information is unavailable.');
+    }
 }
 
 function driverAuthorizationError(int $status, string $code, string $message): void

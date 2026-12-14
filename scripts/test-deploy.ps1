@@ -1,8 +1,10 @@
+param([string]$ReleaseManifestPath)
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $modulePath = Join-Path $PSScriptRoot 'deploy.security.psm1'
 $config = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'deploy.config.json') -Raw | ConvertFrom-Json
 $manifestPath = Join-Path $PSScriptRoot 'release-manifests/backend-step07-20261210.json'
+if ($ReleaseManifestPath) { $manifestPath = $ReleaseManifestPath }
 $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
 $null = Import-Module $modulePath -Force
 $scriptPath = Join-Path $PSScriptRoot 'deploy.ps1'
@@ -20,7 +22,7 @@ function Check([string]$Name, [bool]$Passed) { $checks.Add([pscustomobject]@{ Na
 try { Assert-BackendDeployConfig $config; $configOk = $true } catch { $configOk = $false }
 try { Assert-BackendManifest $manifest; $manifestOk = $true } catch { $manifestOk = $false }
 Check 'Fixed Backend deployment target' $configOk
-Check 'Exact Step 07 Backend runtime release manifest and dependency order' $manifestOk
+Check 'Exact Backend runtime release manifest and dependency order' $manifestOk
 $manifestPaths = @($manifest.files | ForEach-Object { [string]$_.path })
 $requiredAuthenticationArtifacts = @('account/logout.php','account/profile.php','auth/challenge.php','auth/microsoft-login.php','auth/microsoft-profile-exchange.php','objects/AuthRequestSecurity.php','objects/AuthSession.php','objects/ErpUserPrincipal.php','objects/LocalMicrosoftProfileSession.php','objects/MicrosoftIdTokenValidator.php','objects/MicrosoftJwksProvider.php','objects/MicrosoftProfileExchange.php','objects/PhpCompatibility.php','objects/RoleAuthorizationPolicy.php','objects/StandaloneAuthConfig.php','objects/StandaloneAuthenticationService.php','objects/StandalonePrincipalResolver.php','objects/VerifiedMicrosoftIdentity.php','config/auth.php','config/bootstrap.php','config/core.php','config/database_config.php','config/erp_api.php','config/erp_database.php','config/microsoft_auth.php','config/standalone_auth.php','config/use_local_profile_session.php','objects/UserSignatureFileStorage.php','objects/UserSignatureRepository.php','objects/UserSignatureRequest.php','objects/UserSignatureEndpoint.php','user/signature.php','config/signature_storage.php','config/driver_files.php','objects/Driver.php','objects/DriverApiErrorLogger.php','objects/DriverRelatedData.php','objects/DriverFileLocalIdentityPolicy.php','objects/DriverFileRequest.php','objects/DriverFileResponseSender.php','objects/ErpFileClient.php','objects/DriverFileEndpoint.php')
 Check 'Release contains the complete Standalone Authentication runtime dependency set' (@($requiredAuthenticationArtifacts | Where-Object { $_ -notin $manifestPaths }).Count -eq 0)
@@ -101,17 +103,21 @@ Check 'Missing allowlisted remote files are planned as uploads' ((Get-Content -L
 Check 'Artifact existence uses exact remote paths and direct metadata lookup, not FTP directory listing' ((Get-Content -LiteralPath $scriptPath -Raw) -match '\$session\.FileExists\(\$remote\)' -and (Get-Content -LiteralPath $scriptPath -Raw) -match '\$session\.GetFileInfo\(\$remote\)' -and (Get-Content -LiteralPath $scriptPath -Raw) -notmatch '\$session\.ListDirectory\(\$remoteDirectory\)')
 Check 'Raw exception details are never returned by diagnostics' ((Get-BackendStageDiagnostic 'FTPS connection' 'password=TOPSECRET') -notmatch 'TOPSECRET|password=')
 $deploySource = Get-Content -LiteralPath $scriptPath -Raw
-Check 'Missing vehicle directory is planned for creation only after verified root and Backend markers' ($deploySource.IndexOf('$rootListing = $session.ListDirectory(') -lt $deploySource.IndexOf('$session.CreateDirectory(') -and $deploySource.Contains("path = '/vehicle'; action ="))
+Check 'Missing vehicle directory is planned for creation only after verified root and Backend markers' ($deploySource.IndexOf('$rootListing = Invoke-BackendRead') -ge 0 -and $deploySource.IndexOf('$rootListing = Invoke-BackendRead') -lt $deploySource.IndexOf('$session.CreateDirectory(') -and $deploySource.Contains("path = '/vehicle'; action ="))
 Check 'Vehicle directory creation is idempotent and rejects links or non-directories' ($deploySource -match '\$vehicleRootEntries.Count -eq 1' -and $deploySource -match 'Backend vehicle directory is a symbolic link' -and $deploySource -match 'Backend vehicle directory entry has an unsupported type')
 Check 'Vehicle directory creation rechecks both verification gates immediately before creation' ($deploySource -match 'if \(-not \$virtualRootVerified -or -not \$backendMarkersVerified -or \$vehicleRootEntries.Count -ne 0\)' -and $deploySource.IndexOf('$session.CreateDirectory(') -gt $deploySource.IndexOf('if (-not $virtualRootVerified'))
-Check 'Only vehicle/read.php and vehicle/filters.php use the verified missing-parent creation plan' ((Test-BackendPlannedRemoteParent -RelativeParent 'vehicle' -VehicleRootEntryCount 0 -VirtualRootVerified $true -BackendMarkersVerified $true) -and @($manifest.files | Where-Object { $_.path -in @('vehicle/read.php', 'vehicle/filters.php') }).Count -eq 2 -and @($manifest.files | Where-Object { $_.path -like 'vehicle/*' }).Count -eq 2)
+Check 'Verified missing-parent creation plan includes the selected release vehicle endpoints' ((Test-BackendPlannedRemoteParent -RelativeParent 'vehicle' -VehicleRootEntryCount 0 -VirtualRootVerified $true -BackendMarkersVerified $true) -and @($manifest.files | Where-Object { $_.path -in @('vehicle/read.php', 'vehicle/filters.php') }).Count -eq 2 -and @($manifest.files | Where-Object { $_.path -like 'vehicle/*' -and -not (Test-BackendArtifactPath $_.path) }).Count -eq 0)
 Check 'Missing unapproved remote parents still block before backup or writes' ($deploySource -match 'blocked: parent directory missing' -and $deploySource -match 'if \(\$missingParents.Count -gt 0\)')
 Check 'Vehicle directory is created after all pre-existing artifacts are backed up and before uploads' ($deploySource.IndexOf('$session.CreateDirectory(') -gt $deploySource.IndexOf('Remote artifact backup did not match the preflight SHA-256.') -and $deploySource.IndexOf('$session.CreateDirectory(') -lt $deploySource.IndexOf('$session.PutFiles($local'))
+Check 'Missing trip directory accepted only with verified roots' (Test-BackendPlannedRemoteParent -RelativeParent 'trip' -VehicleRootEntryCount 1 -TripRootEntryCount 0 -VirtualRootVerified $true -BackendMarkersVerified $true)
+Check 'Existing trip directory is not recreated' (-not (Test-BackendPlannedRemoteParent -RelativeParent 'trip' -VehicleRootEntryCount 1 -TripRootEntryCount 1 -VirtualRootVerified $true -BackendMarkersVerified $true))
+Check 'Trip creation rejects unverified root' (-not (Test-BackendPlannedRemoteParent -RelativeParent 'trip' -VehicleRootEntryCount 1 -TripRootEntryCount 0 -VirtualRootVerified $false -BackendMarkersVerified $true))
+Check 'Trip creation occurs after backup and before upload' ($deploySource.IndexOf('$session.CreateDirectory(' + "'/trip')") -gt $deploySource.IndexOf('Remote artifact backup did not match the preflight SHA-256.'))
 foreach ($entry in $manifest.files) {
     try { $null = Assert-BackendLocalArtifact -RepositoryRoot $root -Entry $entry; $ok = $true } catch { $ok = $false }
     Check ("Local artifact matches manifest: " + $entry.path) $ok
 }
-$checks | Format-Table -AutoSize
 $failed = @($checks | Where-Object { -not $_.Passed })
+$failed | Format-Table -AutoSize
 if ($failed.Count) { throw ("Deployment security tests failed: {0}" -f $failed.Count) }
 Write-Output ("Deployment security tests passed: {0}/{0}" -f $checks.Count)

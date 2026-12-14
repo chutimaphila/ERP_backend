@@ -11,12 +11,15 @@ Internal Vehicle Information API for the ERP web application. This API is separa
 | GET | `/api/vehicle/filters` | Dynamic customer and GPS options plus fixed approved status categories |
 | GET | `/api/vehicle/get?id=123` | Retrieve one vehicle by ID, including customer display names and document presence flags |
 | GET | `/api/vehicle/customers` | Unique customer CODE, SHORT_NAME, and FULL_NAME values for forms |
+| GET | `/api/vehicle/document?id=123&type=registration` | View a registration, insurance, act or tax document inline |
 | PUT/PATCH | `/api/vehicle/update` | Admin-only partial update |
 | POST | `/api/vehicle/create` | Admin-only vehicle creation |
 | DELETE | `/api/vehicle/delete` | Admin-only archive and delete by ID |
 | POST | `/api/vehicle/export` | Export approved general vehicle fields as CSV |
 
-All routes require the existing standalone ERP server session and a current identity resolved through `StandalonePrincipalResolver`. Read routes use `vehicle.read`, which is granted to Account, Operation, Marketing, Maintenance, Admin, AdminHR, Managing Director, Safety, and AdminIT. Export additionally requires `vehicle.export`, granted to those same nine roles. Create, Update, and Delete additionally require the exact backend role `Admin` and their respective `vehicle.create`, `vehicle.update`, and `vehicle.delete` permissions; AdminHR and AdminIT do not receive write permissions. JSON POST/PUT/PATCH/DELETE routes require the trusted Origin, JSON content type, and current CSRF token. Client role/permission values are ignored. Local development does not bypass this authorization; with standalone auth disabled by default, the routes fail closed.
+Production routes require the existing standalone ERP server session and a current identity resolved through `StandalonePrincipalResolver`. Local development profile sessions can access read, create, update, and export routes when the Backend grants the matching effective permissions and the request passes local CSRF validation. Read routes use `vehicle.read`, which is granted to Account, Operation, Marketing, Maintenance, Admin, AdminHR, Managing Director, Safety, and AdminIT. Export additionally requires `vehicle.export`, granted to those same nine roles. Create and Update require `vehicle.create` and `vehicle.update`, granted to Admin and AdminHR; Delete requires `vehicle.delete`, granted only to Admin. JSON POST/PUT/PATCH/DELETE routes require the trusted Origin, JSON content type, and current CSRF token. Client role/permission values are ignored. Local development does not bypass this authorization; with standalone auth disabled by default, the routes fail closed.
+
+Document access requires an authenticated standalone or Local Microsoft profile session with both `vehicle.read` and `vehicle.document.read` before database reference lookup. Set `VEHICLE_FILE_INTEGRATION_ENABLED=true` to enable retrieval. The server reads the stored reference for the requested ID and type and uses the configured HTTPS `ERP_API_BASE_URL`. For the supplied Legacy endpoints the origin is `https://kpattgroup.com`. The corresponding boolean in `DOCUMENTS` indicates whether a reference exists. Missing files return 404.
 
 ## Vehicle export
 
@@ -27,11 +30,15 @@ All routes require the existing standalone ERP server session and a current iden
 | `VH_CODE` | `เบอร์รถ` |
 | `VH_TYPE` | `ประเภทรถ` |
 | `VH_REGIS_PLATE` | `ทะเบียนรถ` |
+| `VH_REGIS_PROVINCE` | `จังหวัดทะเบียน` |
 | `TAX_EXP_DATE` | `วันสิ้นอายุป้ายทะเบียนภาษี` |
+| `ACT_EXP_DATE` | `วันหมดอายุ พ.ร.บ.` |
+| `INRC_EXP_DATE` | `วันหมดอายุประกัน` |
 | `VH_GPS` | `GPS` |
 | `OWNER_NAME` | `เจ้าของรถ` |
 | `DRIVER_NAME` | `ผู้ขับรถ` |
-| `CUSTOMER_SHORT_NAME` | `ลูกค้าหลักที่วิ่ง` |
+| `CUSTOMER_SHORT_NAME` | `บริษัทที่วิ่งงาน` |
+| `UDATE` | `อัปเดตล่าสุด` |
 
 Example request:
 
@@ -167,6 +174,8 @@ Successful search response (synthetic values):
       "VH_REGIS_PLATE": "AB-1234",
       "VH_REGIS_PROVINCE": "Province X",
       "TAX_EXP_DATE": "2026-12-31",
+      "ACT_EXP_DATE": "2026-04-05",
+      "INRC_EXP_DATE": "2026-06-30",
       "TAX_EXPIRY_STATUS": {"code": "EXPIRING_SOON", "alertLevel": "30_DAYS", "daysLeft": 22},
       "VH_GPS": "GPS-X",
       "OWNER_NAME": "Example Company Ltd.",
@@ -181,7 +190,7 @@ Successful search response (synthetic values):
 }
 ```
 
-Nullable vehicle and customer values are JSON `null`. Display placeholders belong to the frontend. Customer code is not returned in vehicle rows; customer short names come from batch lookup. Missing or conflicting customer mappings produce `CUSTOMER_SHORT_NAME: null`. `DRIVER_NAME` is the stored Vehicle Master name; employee master and historical driver codes are not used. No document reference, decoded filename, storage path, or URL is returned. `DOCUMENTS` booleans mean a non-empty reference is recorded only; they do not verify that a file exists or can be opened. Owner name is preserved; category is `COMPANY` only for an exact trimmed match to the approved company name, otherwise `OTHER`.
+Nullable vehicle and customer values are JSON `null`. `TAX_EXP_DATE`, `ACT_EXP_DATE`, and `INRC_EXP_DATE` are returned as normalized Gregorian `YYYY-MM-DD` strings, or `null` for missing/zero/invalid dates; the frontend may display a placeholder for `null`. Customer code is not returned in vehicle rows; customer short names come from batch lookup. Missing or conflicting customer mappings produce `CUSTOMER_SHORT_NAME: null`. `DRIVER_NAME` is the stored Vehicle Master name; employee master and historical driver codes are not used. No document reference, decoded filename, storage path, or URL is returned. `DOCUMENTS` booleans mean a non-empty reference is recorded only; they do not verify that a file exists or can be opened. Owner name is preserved; category is `COMPANY` only for an exact trimmed match to the approved company name, otherwise `OTHER`.
 
 ## Filter options
 
@@ -212,3 +221,18 @@ The API returns strict ISO `YYYY-MM-DD` Gregorian dates. Stored years greater th
 Existing response conventions are used: 400 invalid request/parameters, 401 unauthenticated, 403 missing permission or rejected Origin/CSRF, 405 unsupported method, 409 database constraint conflict, 415 non-JSON write body, 422 invalid or prohibited write field, 503 auth/configuration unavailable, and generic 500 for repository failures. Internal SQL details are not returned. Read APIs select explicit vehicle columns; detail returns only document-presence booleans. Update changes only allowlisted columns plus server-managed `UDATE`; Create inserts only allowlisted fields plus server-managed timestamps. The legacy vehicle download paths remain unverified and are not called or exposed here. Production database grants and PHP-FPM configuration require separate verification.
 
 The implementation uses PHP 7.4-compatible syntax. Run the normal test suite with each `tests/*Test.php` in a separate PHP process. `tests/VehicleInformationLocalIntegration.php` performs guarded read-only checks; `tests/VehicleWriteDatabaseLocalVerification.php` verifies the dedicated Local account's target, allowed table grants, SELECT access, and denial of unrelated table access without modifying data or attempting DDL. Both must run only against the approved loopback host, port 3307, and database names.
+
+## Vehicle management authorization update
+
+The trusted Backend role policy grants `vehicle.document.read` to `Admin`, `AdminHR`, and `Account` only. `GET /api/vehicle/document?id={positive ID}&type={registration|insurance|act|tax}` requires a current authenticated principal with both `vehicle.read` and `vehicle.document.read` before resolving a database-owned file reference or calling the legacy file service. A Local Microsoft profile session is checked against its refreshed Backend profile for both permissions. Other known roles receive 403; missing authentication receives 401. The request never accepts a filename or direct path. The file reference is resolved for the requested vehicle ID and document type by `VehicleFileRepository`; the response streams through the existing proxy.
+
+`vehicle.create` and `vehicle.update` are granted to `Admin` and `AdminHR`. `vehicle.delete` remains `Admin` only. `POST /api/vehicle/create` uses the existing JSON `{"fields":{...}}` contract, returns 201 with `data.id`, and now accepts the same Local Microsoft profile session plus trusted-origin and CSRF checks as the update route. It remains restricted by the Backend policy and the explicit `VehicleCreateValidator` field allowlist. No document file or reference is accepted by create. Existing duplicate/constraint conflicts return 409.
+
+The Frontend Excel workflow calls the protected Vehicle CSV export endpoint and converts its authorized response into a real XLSX workbook in the browser. The Backend CSV endpoint and its allowlist remain unchanged for existing clients.
+
+Physical upstream vehicle file storage and direct public web access remain outside this proxy's control and require separate hosting verification. This endpoint does not claim to remove any direct legacy public URLs.
+## Vehicle registration with documents
+
+Create also accepts multipart/form-data with JSON strings named fields (object) and documents (ordered array of file part names) and one to four individual file parts named registration, insurance, act or tax. Send the existing CSRF header and session cookie. JSON-only create remains supported. Each file must have a detected PDF, JPEG or PNG media type and contain 1 byte to 10 MiB. PHP upload_max_filesize must accommodate 10 MiB, post_max_size and proxy limits must accommodate four uploads plus form overhead. Use max_file_uploads of at least four.
+
+Configure ERP_DOCUMENT_ROOT to the absolute legacy file/ directory. New registrations write to vehicles/registor, vehicles/insurance, vehicles/act and vehicles/tax. File references encode the generated timestamp, document suffix and extension in Base64. Existing vdoc references still use VEHICLE_DOCUMENT_PRIVATE_PARENT and the private reader. Ensure the legacy directory denies unauthenticated direct HTTP access and the authenticated download service can read the stored files. Files created by a failed insert are discarded.

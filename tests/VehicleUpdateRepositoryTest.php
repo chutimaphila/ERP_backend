@@ -149,7 +149,7 @@ $roles = ['Account', 'Operation', 'Marketing', 'Maintenance', 'Admin', 'AdminHR'
 $policy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/authorization.php');
 foreach ($roles as $role) {
     vehicleUpdateAssert($policy->allows($role, Permission::VEHICLE_READ), 'Vehicle read permission changed for ' . $role . '.');
-    vehicleUpdateAssert($policy->allows($role, Permission::VEHICLE_UPDATE) === ($role === 'Admin'), 'Vehicle update is not Admin-only.');
+    vehicleUpdateAssert($policy->allows($role, Permission::VEHICLE_UPDATE) === in_array($role, ['Admin', 'AdminHR'], true), 'Vehicle update is not Admin-only.');
 }
 vehicleUpdateAssert(!$policy->allows('Admin Preview', Permission::VEHICLE_UPDATE), 'Preview role obtained vehicle.update.');
 

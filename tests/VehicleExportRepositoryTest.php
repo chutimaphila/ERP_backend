@@ -94,7 +94,9 @@ for ($id = 1; $id <= 501; $id++) {
     $vehicles[] = [
         'ID' => $id, 'VH_CODE' => $id === 1 ? '=1+1' : 'VH-' . $id,
         'VH_TYPE' => 'Truck', 'VH_REGIS_PLATE' => $id === 3 ? "PLATE\nLINE3" : 'PLATE,"' . $id,
-        'TAX_EXP_DATE' => '2026-12-31', 'VH_GPS' => 'GPS-X', 'OWNER_NAME' => 'Owner',
+        'TAX_EXP_DATE' => '2026-12-31', 'ACT_EXP_DATE' => '2027-01-31',
+        'INRC_EXP_DATE' => '2027-02-28', 'VH_REGIS_PROVINCE' => 'Chonburi',
+        'UDATE' => '2026-12-10 12:00:00', 'VH_GPS' => 'GPS-X', 'OWNER_NAME' => 'Owner',
         'DRIVER_NAME' => 'Driver', 'M_CUSTOMER' => $id === 2 ? 'C002' : 'C001',
     ];
 }
@@ -146,6 +148,23 @@ vehicleExportRepositoryAssert(strpos($allCsv, 'VH_REGIS_FILENAME') === false && 
 $firstQuery = $vehicleDb->queries[0]['sql'];
 vehicleExportRepositoryAssert(strpos($firstQuery, 'ORDER BY v.ID ASC LIMIT :export_batch_size') !== false && strpos($firstQuery, 'OFFSET') === false, 'Export is not deterministic keyset/batch iteration.');
 vehicleExportRepositoryAssert(strpos($firstQuery, 'SELECT *') === false && strpos($firstQuery, 'FILENAME') === false, 'Export query selects arbitrary/document fields.');
+
+$expandedStream = fopen('php://temp', 'w+b');
+$repository->writeCsv($expandedStream, [
+    'scope' => 'SELECTED', 'ids' => [1],
+    'columns' => ['VH_REGIS_PROVINCE', 'ACT_EXP_DATE', 'INRC_EXP_DATE', 'UDATE'],
+], $today);
+rewind($expandedStream);
+fread($expandedStream, 3);
+$expandedHeaders = fgetcsv($expandedStream, 0, ',', '"', '');
+$expandedRow = fgetcsv($expandedStream, 0, ',', '"', '');
+fclose($expandedStream);
+vehicleExportRepositoryAssert($expandedHeaders === [
+    'จังหวัดทะเบียน', 'วันหมดอายุ พ.ร.บ.', 'วันหมดอายุประกัน', 'อัปเดตล่าสุด',
+], 'Expanded export headers are incorrect.');
+vehicleExportRepositoryAssert($expandedRow === [
+    'Chonburi', '2027-01-31', '2027-02-28', '2026-12-10 12:00:00',
+], 'Expanded export values are not sourced from the selected vehicle.');
 
 $filteredStream = fopen('php://temp', 'w+b');
 $repository->writeCsv($filteredStream, [

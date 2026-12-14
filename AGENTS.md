@@ -81,3 +81,9 @@ Current Production runtime supplied by the user/IT: PHP 7.4.33 with `fpm-fcgi`; 
 - Do not modify E:\ERP_frontend or E:\safety-officer.
 - Stop and report if the repository root is incorrect.
 - Never discard existing uncommitted changes.
+## Trip Management
+- Grant trip.read and trip.unlock exactly to AdminIT, Operation and Managing Director. Revalidate the principal on every endpoint; unlock requires Origin and CSRF.
+- KPN DRIVER defaults disabled. The configured staging hostname is Production; no live call or deploy is authorized. Never return bearer tokens, phone, LINE IDs or GPS coordinates.
+
+## Approved employee writes
+- Owner approved driver.create (AdminIT) and driver.update (AdminHR). Resign is disabled: no route, no driver.delete grants, no resign artifact in new releases. Preserve read-only retrieval credentials; use the isolated write connection for approved writes only.

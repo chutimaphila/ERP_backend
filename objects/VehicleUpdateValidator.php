@@ -93,6 +93,9 @@ final class VehicleUpdateValidator
     /** @return array<string,mixed> */
     public static function validateFields(array $fields): array
     {
+        if (($fields['VH_GPS'] ?? null) === '__MISSING__') {
+            $fields['VH_GPS'] = null;
+        }
         if ($fields === []) {
             throw new VehicleFieldValidationException('At least one editable field is required.');
         }

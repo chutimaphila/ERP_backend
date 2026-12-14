@@ -20,6 +20,22 @@ The deployment module independently enforces the exact path sequence and rollbac
 
 ## Verification and dry run
 
+For the selected `backend-20261213.json` release (93 artifacts), run under the Windows owner of the Backend DPAPI credential:
+
+```powershell
+./scripts/test-deploy-read.ps1
+./scripts/test-deploy.ps1 -ReleaseManifestPath ./scripts/release-manifests/backend-20261213.json
+./scripts/deploy.ps1 -ReleaseManifestPath ./scripts/release-manifests/backend-20261213.json
+```
+
+The script validates every local artifact before loading credentials or contacting the host. Read retries are limited to four attempts for connection interruptions, timeouts and unavailable data connections. Each reconnect checks all required and forbidden Backend markers. Permission, authentication, certificate and unknown errors stop immediately; safe diagnostics record categories without raw server messages. FTP 550 is classified as file unavailable unless the error explicitly reports a permission failure.
+
+On 2026-12-14 the sandbox account could not decrypt the owner-bound DPAPI credential. No remote preflight or upload was performed from that account. Do not copy plaintext credentials or change TLS validation to work around this. After a successful owner-run dry run and review of its plan, the selected release upload command is:
+
+```powershell
+./scripts/deploy.ps1 -ReleaseManifestPath ./scripts/release-manifests/backend-20261213.json -Deploy -ApproveProduction -ApprovedManifestSha256 219d3dd34045e87cc4c084e72c4f0b4d42d733e568cc79f060a55ec0b8bdddeb
+```
+
 Run from `E:\ERP_backend` under the Windows account that owns the Backend DPAPI credential:
 
 ```powershell

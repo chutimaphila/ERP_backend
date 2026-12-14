@@ -44,6 +44,30 @@ try {
     }
 
     $_ENV = [
+        'APP_ENV' => 'local',
+        'STANDALONE_ERP_AUTH_ENABLED' => 'true',
+        'ERP_ACCOUNT_ELIGIBILITY_POLICY' => 'mapped_user',
+        'FRONTEND_URL' => 'http://localhost:3000',
+        'MICROSOFT_TENANT_ID' => '11111111-2222-4333-8444-555555555555',
+        'MICROSOFT_CLIENT_ID' => '22222222-3333-4444-8555-666666666666',
+        'AUTH_COOKIE_SECURE' => 'false',
+    ];
+    StandaloneAuthConfig::assertLocalAvailable();
+    standaloneConfigAssert(StandaloneAuthConfig::isEnabled(), 'Explicit Local standalone auth enablement was ignored.');
+    $_ENV['FRONTEND_URL'] = 'http://dev.example.test';
+    try {
+        StandaloneAuthConfig::assertLocalAvailable();
+        throw new RuntimeException('Non-loopback Local frontend origin was accepted.');
+    } catch (InvalidArgumentException $exception) {
+    }
+    $_ENV['APP_ENV'] = 'production';
+    try {
+        StandaloneAuthConfig::assertLocalAvailable();
+        throw new RuntimeException('Local standalone auth configuration was accepted in Production.');
+    } catch (LogicException $exception) {
+    }
+
+    $_ENV = [
         'APP_ENV' => 'production',
         'STANDALONE_ERP_AUTH_ENABLED' => 'true',
         'FRONTEND_URL' => 'https://erp.example.test',

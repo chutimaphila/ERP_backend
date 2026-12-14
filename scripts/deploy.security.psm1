@@ -69,7 +69,7 @@ $script:Allowed = @(
     'vehicle/filters.php',
     'config/api_routes.php'
 )
-$script:AllowedParentDirectories = @('account', 'auth', 'config', 'driver', 'middleware', 'objects', 'user', 'vehicle')
+$script:AllowedParentDirectories = @('account', 'auth', 'config', 'driver', 'middleware', 'objects', 'user', 'vehicle', 'trip')
 $script:ExpectedRootMarkers = @('production_api.php', 'composer.json', 'config/api_routes.php', 'objects/ApiRouteDispatcher.php', 'objects/AccountProfileLookup.php', 'objects/UserSignatureEndpoint.php')
 $script:ExpectedForbiddenRootMarkers = @('index.html', 'static')
 
@@ -103,8 +103,40 @@ function Test-BackendArtifactPath {
     return $true
 }
 
+function Get-BackendReadFailureCategory {
+    param([AllowEmptyString()][string]$ErrorText)
+    if ($ErrorText -match '(?i)certificate|TLS.*(?:fail|error)|SSL.*(?:fail|error)|trust') { return 'certificate_or_tls_failed' }
+    if ($ErrorText -match '(?i)permission|access denied|forbidden') { return 'remote_access_denied' }
+    if ($ErrorText -match '(?i)(?<!\d)530(?!\d)|authentication failed|login incorrect') { return 'authentication_rejected' }
+    if ($ErrorText -match '(?i)(?<!\d)550(?!\d)') { return 'remote_file_unavailable' }
+    if ($ErrorText -match '(?i)(?<!\d)425(?!\d)') { return 'data_connection_unavailable' }
+    if ($ErrorText -match '(?i)(?<!\d)(421|426)(?!\d)|connection.*(?:closed|reset|lost|aborted)|disconnected|not connected|server.*closed') { return 'connection_interrupted' }
+    if ($ErrorText -match '(?i)timeout|timed out') { return 'connection_timeout' }
+    return 'remote_file_query_failed'
+}
+
 function Assert-BackendManifest {
     param([Parameter(Mandatory = $true)]$Manifest)
+    if ($Manifest.release -ceq 'newerp-trip-20261214') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-trip-20261214.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '0ce7b0177ef92513af942d431e30774dc66ff6813775d1f8353d754cdb6ac19b') { throw 'Pinned trip manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Trip manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
+    if ($Manifest.release -ceq 'newerp-20261213') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-20261213.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -cne '219D3DD34045E87CC4C084E72C4F0B4D42D733E568CC79F060A55EC0B8BDDDEB') {
+            throw 'Pinned backend release manifest integrity check failed.'
+        }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) {
+            throw 'Backend release differs from the pinned candidate.'
+        }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.application -cne 'NEWERP Backend' -or $Manifest.release -cne $script:Release -or
         $Manifest.target.host -cne $script:Expected.host -or $Manifest.target.protocol -cne $script:Expected.protocol -or
         [int]$Manifest.target.port -ne 21 -or $Manifest.target.username -cne $script:Expected.username -or
@@ -157,11 +189,12 @@ function Test-BackendPlannedRemoteParent {
     param(
         [Parameter(Mandatory = $true)][string]$RelativeParent,
         [Parameter(Mandatory = $true)][int]$VehicleRootEntryCount,
+        [int]$TripRootEntryCount = -1,
         [Parameter(Mandatory = $true)][bool]$VirtualRootVerified,
         [Parameter(Mandatory = $true)][bool]$BackendMarkersVerified
     )
     return $VirtualRootVerified -and $BackendMarkersVerified -and
-        $RelativeParent -ceq 'vehicle' -and $VehicleRootEntryCount -eq 0
+        (($RelativeParent -ceq 'vehicle' -and $VehicleRootEntryCount -eq 0) -or ($RelativeParent -ceq 'trip' -and $TripRootEntryCount -eq 0))
 }
 
 function Test-BackendTempPath {
@@ -273,10 +306,8 @@ function Get-BackendStageDiagnostic {
             elseif ($SubStage -ceq 'LocalSHA256') { $category = 'download_hash_failed' }
             elseif ($SubStage -ceq 'RemotePathConstruction') { $category = 'remote_path_rejected' }
             elseif ($SubStage -ceq 'RemoteParentVerification') { $category = 'remote_parent_directory_missing' }
-            elseif ($SubStage -ceq 'FileExists(artifact)') { $category = 'remote_file_query_failed' }
             elseif ($SubStage -ceq 'RemoteEntryTypeValidation') { $category = 'remote_entry_type_rejected' }
-            elseif ($ErrorText -match '(?i)permission|denied|forbidden') { $category = 'remote_access_denied' }
-            else { $category = 'remote_file_query_failed' }
+            else { $category = Get-BackendReadFailureCategory $ErrorText }
             break
         }
         default { $safeStage = 'Backend deployment preflight'; $category = 'operation_failed' }
@@ -289,3 +320,4 @@ function Get-BackendStageDiagnostic {
 }
 
 Export-ModuleMember -Function Assert-BackendDeployConfig, Test-BackendRootMarkerPolicy, Test-BackendArtifactPath, Assert-BackendManifest, Assert-BackendLocalArtifact, Join-BackendRemotePath, Join-BackendRemoteDirectory, Test-BackendPlannedRemoteParent, Test-BackendTempPath, New-BackendPrivateTempDirectory, Remove-BackendPrivateTempDirectory, Test-BackendDownloadedFileSize, Get-BackendRemoteEntryKind, ConvertTo-BackendSafeError, Get-BackendStageDiagnostic
+Export-ModuleMember -Function Get-BackendReadFailureCategory

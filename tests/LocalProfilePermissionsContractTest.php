@@ -42,7 +42,7 @@ foreach (['Account', 'Operation', 'Marketing', 'Maintenance', 'Admin', 'AdminHR'
         $policy->allows($role, Permission::DRIVER_READ) &&
         $policy->allows($role, Permission::DRIVER_EXPORT) &&
         $policy->allows($role, Permission::VEHICLE_READ) &&
-        $policy->allows($role, Permission::DRIVER_SENSITIVE_READ) === in_array($role, ['Admin', 'AdminHR'], true),
+        $policy->allows($role, Permission::DRIVER_SENSITIVE_READ) === in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true),
         'Confirmed role did not receive the Backend-calculated privacy-aware permission set.'
     );
 }

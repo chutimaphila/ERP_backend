@@ -10,7 +10,7 @@ class Driver
 
     private string $employeeTable = 'kpattgroup_admin.employee_mt';
 
-    private const DRIVER_TYPES = [
+    public const DRIVER_TYPES = [
         'Driver',
         'Driver Subcontract',
         'Driver Addon',

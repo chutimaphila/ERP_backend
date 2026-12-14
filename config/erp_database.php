@@ -72,6 +72,11 @@ class Database
         }
     }
 
+    public static function connectDriverWrite(): PDO
+    {
+        return self::connectVehicleWrite();
+    }
+
     /** Open the isolated least-privilege connection used only for vehicle writes. */
     public static function connectVehicleWrite(): PDO
     {

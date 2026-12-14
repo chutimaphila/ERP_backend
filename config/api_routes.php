@@ -9,6 +9,9 @@ declare(strict_types=1);
  * @return array<string, array{file: string, method: string}>
  */
 return [
+    '/api/trip/companies' => ['file' => __DIR__ . '/../trip/companies.php', 'method' => 'GET'],
+    '/api/trip/read' => ['file' => __DIR__ . '/../trip/read.php', 'method' => 'GET'],
+    '/api/trip/unlock' => ['file' => __DIR__ . '/../trip/unlock.php', 'method' => 'POST'],
     '/api/account/profile' => ['file' => __DIR__ . '/../account/profile.php', 'method' => 'GET'],
     '/api/user/signature' => ['file' => __DIR__ . '/../user/signature.php', 'method' => 'ANY'],
     '/api/account/logout' => ['file' => __DIR__ . '/../account/logout.php', 'method' => 'POST'],
@@ -18,6 +21,8 @@ return [
     '/api/driver/read' => ['file' => __DIR__ . '/../driver/read.php', 'method' => 'GET'],
     '/api/driver/read.php' => ['file' => __DIR__ . '/../driver/read.php', 'method' => 'GET'],
     '/api/driver/search' => ['file' => __DIR__ . '/../driver/read.php', 'method' => 'GET'],
+    '/api/driver/create' => ['file' => __DIR__ . '/../driver/create.php', 'method' => 'POST'],
+    '/api/driver/update' => ['file' => __DIR__ . '/../driver/update.php', 'method' => 'PATCH'],
     '/api/driver/get' => ['file' => __DIR__ . '/../driver/get.php', 'method' => 'GET'],
     '/api/driver/export' => ['file' => __DIR__ . '/../driver/export.php', 'method' => 'GET'],
     '/api/driver/profile-image' => ['file' => __DIR__ . '/../driver/profile-image.php', 'method' => 'GET'],
@@ -36,6 +41,7 @@ return [
     '/api/vehicle/filters' => ['file' => __DIR__ . '/../vehicle/filters.php', 'method' => 'GET'],
     '/api/vehicle/get' => ['file' => __DIR__ . '/../vehicle/get.php', 'method' => 'GET'],
     '/api/vehicle/customers' => ['file' => __DIR__ . '/../vehicle/customers.php', 'method' => 'GET'],
+    '/api/vehicle/document' => ['file' => __DIR__ . '/../vehicle/document.php', 'method' => 'GET'],
     '/api/vehicle/update' => ['file' => __DIR__ . '/../vehicle/update.php', 'method' => 'ANY'],
     '/api/vehicle/create' => ['file' => __DIR__ . '/../vehicle/create.php', 'method' => 'POST'],
     '/api/vehicle/delete' => ['file' => __DIR__ . '/../vehicle/delete.php', 'method' => 'DELETE'],

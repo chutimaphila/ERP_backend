@@ -66,8 +66,8 @@ $row = [
     'ID' => 17, 'VH_CODE' => 'SYN-17', 'VH_TYPE' => 'VAN', 'VH_REGIS_PLATE' => 'SYN-PLATE',
     'VH_REGIS_PROVINCE' => 'Synthetic Province', 'VH_REGIS_DATE' => '2025-01-02', 'VH_GPS' => null,
     'VH_CHECKUP_DATE' => null, 'VH_MIDYEAR_CHECKUP_DATE' => null, 'INRC_NAME' => null,
-    'INRC_POLICY_NO' => null, 'INRC_EXP_DATE' => null, 'ACT_NAME' => null, 'ACT_POLICY_NO' => null,
-    'ACT_EXP_DATE' => null, 'TAX_NUMBER' => null, 'TAX_PAY_DATE' => null, 'TAX_EXP_DATE' => '2569-12-31',
+    'INRC_POLICY_NO' => null, 'INRC_EXP_DATE' => '2569-06-30', 'ACT_NAME' => null, 'ACT_POLICY_NO' => null,
+    'ACT_EXP_DATE' => '2569-04-05', 'TAX_NUMBER' => null, 'TAX_PAY_DATE' => null, 'TAX_EXP_DATE' => '2569-12-31',
     'TAX_REF_NO' => null, 'DRIVER_CODE' => 'SYN-EMP', 'DRIVER_CODE_OLD' => 'OLD-SYN-EMP',
     'DRIVER_NAME' => 'Synthetic Driver', 'OWNER_NAME' => 'Synthetic Owner', 'OWNER_ADDRESS' => null,
     'OWNER_DISTRICTS' => null, 'OWNER_AMPHURES' => null, 'OWNER_PROVINCES' => null, 'OWNER_ZIPCODE' => null,
@@ -88,6 +88,8 @@ vehicleDetailAssert(is_array($detail) && $detail['ID'] === 17, 'Vehicle detail w
 vehicleDetailAssert($detail['CUSTOMER_SHORT_NAME'] === 'Synthetic Customer', 'Detail short-name mapping failed.');
 vehicleDetailAssert($detail['CUSTOMER_FULL_NAME'] === 'Synthetic Customer Ltd.', 'Detail full-name mapping failed.');
 vehicleDetailAssert($detail['TAX_EXP_DATE'] === '2026-12-31', 'Tax expiry normalization changed.');
+vehicleDetailAssert($detail['INRC_EXP_DATE'] === '2026-06-30', 'Insurance expiry date was omitted or not normalized.');
+vehicleDetailAssert($detail['ACT_EXP_DATE'] === '2026-04-05', 'ACT expiry date was omitted or not normalized.');
 vehicleDetailAssert($detail['M_CUSTOMER'] === 'C001', 'Customer CODE was not retained for edit forms.');
 vehicleDetailAssert($detail['DOCUMENTS']['registration'] === true && $detail['DOCUMENTS']['checkup'] === false, 'Document presence flags were not returned.');
 vehicleDetailAssert(!array_key_exists('VH_REGIS_FILENAME', $detail), 'Raw document reference was exposed.');

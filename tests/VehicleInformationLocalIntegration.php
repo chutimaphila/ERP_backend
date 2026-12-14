@@ -28,7 +28,7 @@ $vehicleSchemaStatement->bindValue(':table', 'vehicles_data', PDO::PARAM_STR);
 $vehicleSchemaStatement->execute();
 $vehicleColumns = array_map('strval', $vehicleSchemaStatement->fetchAll(PDO::FETCH_COLUMN));
 $requiredVehicleColumns = [
-    'ID', 'VH_CODE', 'VH_TYPE', 'VH_REGIS_PLATE', 'VH_REGIS_PROVINCE', 'TAX_EXP_DATE', 'VH_GPS',
+    'ID', 'VH_CODE', 'VH_TYPE', 'VH_REGIS_PLATE', 'VH_REGIS_PROVINCE', 'TAX_EXP_DATE', 'ACT_EXP_DATE', 'INRC_EXP_DATE', 'VH_GPS',
     'OWNER_NAME', 'DRIVER_NAME', 'M_CUSTOMER', 'UDATE', 'VH_REGIS_FILENAME', 'INRC_FILENAME', 'ACT_FILENAME', 'TAX_FILENAME',
 ];
 $missingVehicleColumns = array_values(array_diff($requiredVehicleColumns, $vehicleColumns));

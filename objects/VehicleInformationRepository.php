@@ -64,6 +64,8 @@ final class VehicleInformationRepository
         ] as $field) {
             $detail[$field] = $this->nullableString($row[$field] ?? null);
         }
+        $detail['INRC_EXP_DATE'] = VehicleExpiryPolicy::normalizeDate($row['INRC_EXP_DATE'] ?? null);
+        $detail['ACT_EXP_DATE'] = VehicleExpiryPolicy::normalizeDate($row['ACT_EXP_DATE'] ?? null);
         $taxDate = VehicleExpiryPolicy::normalizeDate($row['TAX_EXP_DATE'] ?? null);
         $detail['ID'] = (int) $row['ID'];
         $detail['TAX_EXP_DATE'] = $taxDate;
@@ -101,7 +103,7 @@ final class VehicleInformationRepository
             throw new InvalidArgumentException('Pagination values are invalid.');
         }
         $sql = 'SELECT v.ID, v.VH_CODE, v.VH_TYPE, v.VH_REGIS_PLATE, v.VH_REGIS_PROVINCE, ' .
-            VehicleExpiryPolicy::sqlNormalizedDate() . ' AS TAX_EXP_DATE, ' .
+            VehicleExpiryPolicy::sqlNormalizedDate() . ' AS TAX_EXP_DATE, v.ACT_EXP_DATE, v.INRC_EXP_DATE, ' .
             "NULLIF(TRIM(v.VH_GPS), '') AS VH_GPS, v.OWNER_NAME, v.DRIVER_NAME, v.M_CUSTOMER, v.UDATE, " .
             "CASE WHEN v.VH_REGIS_FILENAME IS NOT NULL AND TRIM(v.VH_REGIS_FILENAME) <> '' THEN 1 ELSE 0 END AS HAS_REGISTRATION_DOCUMENT, " .
             "CASE WHEN v.INRC_FILENAME IS NOT NULL AND TRIM(v.INRC_FILENAME) <> '' THEN 1 ELSE 0 END AS HAS_INSURANCE_DOCUMENT, " .
@@ -134,6 +136,8 @@ final class VehicleInformationRepository
                 'VH_REGIS_PLATE' => $this->nullableString($row['VH_REGIS_PLATE'] ?? null),
                 'VH_REGIS_PROVINCE' => $this->nullableString($row['VH_REGIS_PROVINCE'] ?? null),
                 'TAX_EXP_DATE' => VehicleExpiryPolicy::normalizeDate($row['TAX_EXP_DATE'] ?? null),
+                'ACT_EXP_DATE' => VehicleExpiryPolicy::normalizeDate($row['ACT_EXP_DATE'] ?? null),
+                'INRC_EXP_DATE' => VehicleExpiryPolicy::normalizeDate($row['INRC_EXP_DATE'] ?? null),
                 'TAX_EXPIRY_STATUS' => $status,
                 'VH_GPS' => $this->nullableString($row['VH_GPS'] ?? null),
                 'OWNER_NAME' => $owner,

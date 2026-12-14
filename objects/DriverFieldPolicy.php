@@ -13,6 +13,8 @@ final class DriverFieldPolicy
         'CRIMINALRECORD_NAME', 'IDCARD_NAME', 'DRIVINGLICENSE_NAME',
     ];
 
+    private const BANK_FIELDS = ['BANK_ACCOUNT', 'BANK_NAME', 'BANK_OWNER'];
+
     private const API_FIELDS = [
         'CODE',
         'EMPLOYEE_CODE',
@@ -159,8 +161,10 @@ final class DriverFieldPolicy
             return self::API_FIELDS;
         }
 
-        return array_values(array_filter(self::API_FIELDS, static function (string $field): bool {
-            return !in_array($field, self::SENSITIVE_FIELDS, true);
+        $canReadBank = in_array(Permission::DRIVER_BANK_READ, $permissions, true);
+        return array_values(array_filter(self::API_FIELDS, static function (string $field) use ($canReadBank): bool {
+            return !in_array($field, self::SENSITIVE_FIELDS, true)
+                || ($canReadBank && in_array($field, self::BANK_FIELDS, true));
         }));
     }
 

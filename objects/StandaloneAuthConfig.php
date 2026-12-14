@@ -55,6 +55,24 @@ final class StandaloneAuthConfig
             throw new InvalidArgumentException('Secure Production session cookies are required.');
         }
     }
+
+    /** Validate opt-in Local standalone auth without relaxing the Production checks. */
+    public static function assertLocalAvailable(): void
+    {
+        if (ErpApiConfig::getAppEnvironment() !== 'local') {
+            throw new LogicException('Local standalone authentication is only available in local development.');
+        }
+        if (!self::isEnabled()) {
+            throw new LogicException('Standalone ERP authentication is disabled.');
+        }
+        self::createEligibilityPolicy();
+        if (!array_key_exists('FRONTEND_URL', $_ENV) || trim((string) $_ENV['FRONTEND_URL']) === '') {
+            throw new InvalidArgumentException('Missing required configuration: FRONTEND_URL.');
+        }
+        ErpApiConfig::getFrontendUrl();
+        MicrosoftAuthConfig::fromEnvironment();
+        AuthConfig::cookieOptions();
+    }
 }
 
 /** Account eligibility is checked after server-side Microsoft identity validation and ERP mapping. */

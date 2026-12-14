@@ -17,6 +17,12 @@ function requireDriverFileAccess(string $fileKind): void
         DriverFileHttpError::send(503, 'FILE_ACCESS_UNAVAILABLE', 'Driver file access is unavailable.');
     }
 
+    require_once __DIR__ . '/../config/standalone_auth.php';
+    if ($environment === 'local' && StandaloneAuthConfig::isEnabled()) {
+        requireDriverPermission(DriverFileAccessPolicy::requiredPermission($fileKind), true);
+        return;
+    }
+
     if ($environment !== 'local') {
         requireDriverPermission(DriverFileAccessPolicy::requiredPermission($fileKind));
         return;

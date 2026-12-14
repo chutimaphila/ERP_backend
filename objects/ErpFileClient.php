@@ -101,6 +101,46 @@ final class ErpFileClient
         );
     }
 
+    /** Retrieve a vehicle registration document from the fixed ERP route. */
+    public function vehicleRegistrationDocument(string $reference): ErpFileResponse
+    {
+        return $this->vehicleDocument($reference, '/api/download/vehicle_registor', 'registor', 'vehicle-registration');
+    }
+
+    /** Retrieve a vehicle insurance document from the fixed ERP route. */
+    public function vehicleInsuranceDocument(string $reference): ErpFileResponse
+    {
+        return $this->vehicleDocument($reference, '/api/download/vehicle_insurace', 'insurace', 'vehicle-insurance');
+    }
+
+    /** Retrieve a vehicle compulsory insurance (ACT) document from the fixed ERP route. */
+    public function vehicleActDocument(string $reference): ErpFileResponse
+    {
+        return $this->vehicleDocument($reference, '/api/download/vehicle_act', 'act', 'vehicle-act');
+    }
+
+    /** Retrieve a vehicle tax document from the fixed ERP route. */
+    public function vehicleTaxDocument(string $reference): ErpFileResponse
+    {
+        return $this->vehicleDocument($reference, '/api/download/vehicle_tax', 'tax', 'vehicle-tax');
+    }
+
+    private function vehicleDocument(string $reference, string $path, string $parameter, string $filenamePrefix): ErpFileResponse
+    {
+        return $this->download(
+            $reference,
+            $path,
+            $parameter,
+            ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'],
+            20 * 1024 * 1024,
+            30,
+            null,
+            null,
+            'inline',
+            $filenamePrefix
+        );
+    }
+
     private function download(
         string $reference,
         string $path,

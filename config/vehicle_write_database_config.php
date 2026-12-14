@@ -25,30 +25,30 @@ final class VehicleWriteDatabaseConfig
     public static function fromEnvironment(?array $environment = null): self
     {
         $env = $environment ?? $_ENV;
-        $host = $env['VEHICLE_WRITE_DB_HOST'] ?? null;
-        $portValue = $env['VEHICLE_WRITE_DB_PORT'] ?? null;
-        $database = $env['VEHICLE_WRITE_DB_NAME'] ?? null;
-        $username = $env['VEHICLE_WRITE_DB_USERNAME'] ?? null;
-        $password = $env['VEHICLE_WRITE_DB_PASSWORD'] ?? null;
+        $host = $env['ERP_WRITE_DB_HOST'] ?? $env['VEHICLE_WRITE_DB_HOST'] ?? null;
+        $portValue = $env['ERP_WRITE_DB_PORT'] ?? $env['VEHICLE_WRITE_DB_PORT'] ?? null;
+        $database = $env['ERP_WRITE_DB_NAME'] ?? $env['VEHICLE_WRITE_DB_NAME'] ?? null;
+        $username = $env['ERP_WRITE_DB_USERNAME'] ?? $env['VEHICLE_WRITE_DB_USERNAME'] ?? null;
+        $password = $env['ERP_WRITE_DB_PASSWORD'] ?? $env['ERPE_WRITE_DB_PASSWORD'] ?? $env['VEHICLE_WRITE_DB_PASSWORD'] ?? null;
 
         if (!is_string($host) || trim($host) !== $host || !self::isValidHost($host)) {
-            throw new InvalidArgumentException('Invalid or missing configuration: VEHICLE_WRITE_DB_HOST.');
+            throw new InvalidArgumentException('Invalid or missing configuration: ERP_WRITE_DB_HOST.');
         }
         if (!is_string($portValue) || preg_match('/\A[0-9]{1,5}\z/', $portValue) !== 1) {
-            throw new InvalidArgumentException('Invalid or missing configuration: VEHICLE_WRITE_DB_PORT.');
+            throw new InvalidArgumentException('Invalid or missing configuration: ERP_WRITE_DB_PORT.');
         }
         $port = (int) $portValue;
         if ($port < 1 || $port > 65535) {
-            throw new InvalidArgumentException('Invalid configuration: VEHICLE_WRITE_DB_PORT.');
+            throw new InvalidArgumentException('Invalid configuration: ERP_WRITE_DB_PORT.');
         }
         if (!is_string($database) || $database !== 'kpattgroup_admin') {
-            throw new InvalidArgumentException('Invalid or missing configuration: VEHICLE_WRITE_DB_NAME.');
+            throw new InvalidArgumentException('Invalid or missing configuration: ERP_WRITE_DB_NAME.');
         }
         if (!is_string($username) || $username !== 'kpattgroup_vehicle' || preg_match('/[\x00-\x1f\x7f]/', $username)) {
-            throw new InvalidArgumentException('Invalid or missing configuration: VEHICLE_WRITE_DB_USERNAME.');
+            throw new InvalidArgumentException('Invalid or missing configuration: ERP_WRITE_DB_USERNAME.');
         }
         if (!is_string($password) || $password === '') {
-            throw new InvalidArgumentException('Missing required configuration: VEHICLE_WRITE_DB_PASSWORD.');
+            throw new InvalidArgumentException('Missing required configuration: ERP_WRITE_DB_PASSWORD.');
         }
 
         return new self($host, $port, $database, $username, $password);

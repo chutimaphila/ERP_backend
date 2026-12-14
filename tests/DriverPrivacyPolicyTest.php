@@ -16,7 +16,7 @@ function driverPrivacyAssert(bool $condition, string $message): void
 $roles = ['Admin', 'AdminHR', 'AdminIT', 'Safety', 'Account', 'Operation', 'Marketing', 'Maintenance', 'Managing Director'];
 $restricted = [
     'ID', 'RFID', 'BDATE', 'IDENNO', 'IDCARD_EXP', 'ADDRESS', 'DISTRICTS', 'AMPHURES', 'PROVINCES', 'ZIPCODE',
-    'BANK_OWNER', 'BANK_ACCOUNT', 'BANK_NAME', 'IDCARD_NAME', 'DRIVINGLICENSE_NAME', 'HEALTHCHECKUP_NAME', 'CRIMINALRECORD_NAME',
+    'IDCARD_NAME', 'DRIVINGLICENSE_NAME', 'HEALTHCHECKUP_NAME', 'CRIMINALRECORD_NAME',
 ];
 $general = [
     'CODE' => 'synthetic-code', 'EMPLOYEE_CODE' => 'SYN001', 'DRIVER_LC_NO' => 'synthetic-license',
@@ -33,7 +33,7 @@ $policy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/autho
 
 foreach ($roles as $role) {
     $permissions = $policy->permissionsForRole($role);
-    $isSensitive = in_array($role, ['Admin', 'AdminHR'], true);
+    $isSensitive = in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true);
     driverPrivacyAssert($policy->allows($role, Permission::DRIVER_READ), $role . ' lost driver.read.');
     driverPrivacyAssert($policy->allows($role, Permission::DRIVER_EXPORT), $role . ' lost driver.export.');
     driverPrivacyAssert($policy->allows($role, Permission::VEHICLE_READ), $role . ' lost unrelated vehicle.read.');
@@ -51,7 +51,14 @@ foreach ($roles as $role) {
             driverPrivacyAssert(!array_key_exists($field, $list) && !array_key_exists($field, $detail), $role . ' received restricted field: ' . $field);
         }
         driverPrivacyAssert(!array_key_exists('documents', $detail), $role . ' received restricted document metadata.');
-        driverPrivacyAssert(!str_contains(json_encode([$list, $detail]), 'private-'), $role . ' received a restricted value in JSON.');
+        if ($role !== 'Account') {
+            driverPrivacyAssert(!str_contains(json_encode([$list, $detail]), 'private-'), $role . ' received a restricted value in JSON.');
+        }
+    }
+    foreach (['BANK_OWNER', 'BANK_ACCOUNT', 'BANK_NAME'] as $field) {
+        $canReadBank = in_array($role, ['Account', 'Admin', 'AdminHR', 'AdminIT'], true);
+        driverPrivacyAssert(array_key_exists($field, $list) === $canReadBank, $role . ' bank field projection mismatch: ' . $field);
+        driverPrivacyAssert(array_key_exists($field, $detail) === $canReadBank, $role . ' bank detail projection mismatch: ' . $field);
     }
     foreach (['DRIVER_LC_NO', 'DRIVER_LC_TYPE', 'DRIVER_LC_EXP', 'HEALTHCHECKUP_DATE', 'DRIVER_LC_ISSUE', 'DRIVER_LC_ISSUE_LOCA'] as $field) {
         driverPrivacyAssert(array_key_exists($field, $list), $role . ' lost general field ' . $field . '.');
@@ -71,7 +78,7 @@ foreach (['healthcheck', 'criminalrecord', 'drivinglicense', 'idcard'] as $fileK
 driverPrivacyAssert(DriverFileAccessPolicy::requiredPermission('profile') === Permission::DRIVER_READ, 'General profile image access was restricted.');
 
 $csvFields = DriverFieldPolicy::csvFields();
-driverPrivacyAssert(!array_intersect($csvFields, $restricted), 'CSV allowlist includes a restricted field.');
+driverPrivacyAssert(!array_intersect($csvFields, array_merge($restricted, ['BANK_OWNER', 'BANK_ACCOUNT', 'BANK_NAME'])), 'CSV allowlist includes a restricted field.');
 $exportEndpoint = file_get_contents(__DIR__ . '/../driver/export.php');
 $fileMiddleware = file_get_contents(__DIR__ . '/../middleware/require_driver_file_access.php');
 $fileEndpoint = file_get_contents(__DIR__ . '/../objects/DriverFileEndpoint.php');

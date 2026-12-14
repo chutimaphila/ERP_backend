@@ -25,11 +25,15 @@ $expected = [
     'VH_CODE' => 'เบอร์รถ',
     'VH_TYPE' => 'ประเภทรถ',
     'VH_REGIS_PLATE' => 'ทะเบียนรถ',
+    'VH_REGIS_PROVINCE' => 'จังหวัดทะเบียน',
     'TAX_EXP_DATE' => 'วันสิ้นอายุป้ายทะเบียนภาษี',
+    'ACT_EXP_DATE' => 'วันหมดอายุ พ.ร.บ.',
+    'INRC_EXP_DATE' => 'วันหมดอายุประกัน',
     'VH_GPS' => 'GPS',
     'OWNER_NAME' => 'เจ้าของรถ',
     'DRIVER_NAME' => 'ผู้ขับรถ',
-    'CUSTOMER_SHORT_NAME' => 'ลูกค้าหลักที่วิ่ง',
+    'CUSTOMER_SHORT_NAME' => 'บริษัทที่วิ่งงาน',
+    'UDATE' => 'อัปเดตล่าสุด',
 ];
 vehicleExportPolicyAssert(VehicleExportPolicy::columns() === $expected, 'Approved field labels or ordering changed.');
 
@@ -38,8 +42,8 @@ $policy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/autho
 foreach ($roles as $role) {
     vehicleExportPolicyAssert($policy->allows($role, Permission::VEHICLE_EXPORT), 'Approved role cannot export vehicle information.');
     vehicleExportPolicyAssert($policy->allows($role, Permission::VEHICLE_READ), 'Export permission changed vehicle.read.');
-    vehicleExportPolicyAssert($policy->allows($role, Permission::VEHICLE_CREATE) === ($role === 'Admin'), 'Export changed vehicle.create.');
-    vehicleExportPolicyAssert($policy->allows($role, Permission::VEHICLE_UPDATE) === ($role === 'Admin'), 'Export changed vehicle.update.');
+    vehicleExportPolicyAssert($policy->allows($role, Permission::VEHICLE_CREATE) === ($role === 'AdminIT'), 'Export changed vehicle.create.');
+    vehicleExportPolicyAssert($policy->allows($role, Permission::VEHICLE_UPDATE) === in_array($role, ['Admin', 'AdminHR'], true), 'Export changed vehicle.update.');
     vehicleExportPolicyAssert($policy->allows($role, Permission::VEHICLE_DELETE) === ($role === 'Admin'), 'Export changed vehicle.delete.');
 }
 foreach (['Unknown', 'Safety Preview', 'AdminIT-preview', 'safety', ''] as $role) {

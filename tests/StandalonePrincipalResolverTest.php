@@ -86,7 +86,7 @@ principalResolverAssert($policy->allows($safety->role(), Permission::DRIVER_READ
 $officeRoles = ['Admin', 'AdminHR', 'AdminIT', 'Safety', 'Account', 'Operation', 'Marketing', 'Maintenance', 'Managing Director'];
 $restrictedFields = [
     'ID', 'RFID', 'BDATE', 'IDENNO', 'IDCARD_EXP', 'ADDRESS', 'DISTRICTS', 'AMPHURES', 'PROVINCES', 'ZIPCODE',
-    'BANK_OWNER', 'BANK_ACCOUNT', 'BANK_NAME', 'IDCARD_NAME', 'DRIVINGLICENSE_NAME', 'HEALTHCHECKUP_NAME', 'CRIMINALRECORD_NAME',
+    'IDCARD_NAME', 'DRIVINGLICENSE_NAME', 'HEALTHCHECKUP_NAME', 'CRIMINALRECORD_NAME',
 ];
 $syntheticDriver = [
     'CODE' => 'synthetic-code', 'EMPLOYEE_CODE' => 'SYN001', 'DRIVER_LC_NO' => 'synthetic-license',
@@ -111,7 +111,7 @@ foreach ($officeRoles as $role) {
     )->resolve();
     principalResolverAssert($resolved->role() === $role, 'Resolver did not return current office role: ' . $role);
     $permissions = $policy->permissionsForRole($resolved->role());
-    $isSensitive = in_array($role, ['Admin', 'AdminHR'], true);
+    $isSensitive = in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true);
     principalResolverAssert($policy->allows($role, Permission::DRIVER_READ), $role . ' was denied driver.read.');
     principalResolverAssert($policy->allows($role, Permission::DRIVER_EXPORT), $role . ' was denied driver.export.');
     principalResolverAssert($policy->allows($role, Permission::DRIVER_SENSITIVE_READ) === $isSensitive, $role . ' has incorrect sensitive permission.');
@@ -121,6 +121,11 @@ foreach ($officeRoles as $role) {
     foreach ($restrictedFields as $field) {
         principalResolverAssert(array_key_exists($field, $list) === $isSensitive, $role . ' field projection mismatch for ' . $field . '.');
         principalResolverAssert(array_key_exists($field, $detail) === $isSensitive, $role . ' detail projection mismatch for ' . $field . '.');
+    }
+    foreach (['BANK_OWNER', 'BANK_ACCOUNT', 'BANK_NAME'] as $field) {
+        $bankAllowed = in_array($role, ['Account', 'Admin', 'AdminHR', 'AdminIT'], true);
+        principalResolverAssert(array_key_exists($field, $list) === $bankAllowed, $role . ' bank list projection mismatch.');
+        principalResolverAssert(array_key_exists($field, $detail) === $bankAllowed, $role . ' bank detail projection mismatch.');
     }
     principalResolverAssert(array_key_exists('documents', $detail) === $isSensitive, $role . ' document metadata projection mismatch.');
     foreach (['DRIVER_LC_NO', 'DRIVER_LC_TYPE', 'DRIVER_LC_EXP', 'HEALTHCHECKUP_DATE'] as $field) {

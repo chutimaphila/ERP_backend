@@ -86,6 +86,7 @@ final class VehicleFixturePdo extends PDO
 
 $baseRow = [
     'VH_TYPE' => 'VAN', 'VH_REGIS_PROVINCE' => 'Province X', 'TAX_EXP_DATE' => '2027-01-08',
+    'ACT_EXP_DATE' => '2569-04-05', 'INRC_EXP_DATE' => '2027-08-09',
     'VH_GPS' => 'GPS-X', 'OWNER_NAME' => 'บริษัท กุ้งพัฒนา ทรานสปอร์ต จำกัด', 'DRIVER_NAME' => 'Stored Driver',
     'M_CUSTOMER' => 'C1', 'UDATE' => '2026-12-08 10:00:00', 'HAS_REGISTRATION_DOCUMENT' => 1,
     'HAS_INSURANCE_DOCUMENT' => 0, 'HAS_ACT_DOCUMENT' => 1, 'HAS_TAX_DOCUMENT' => 0,
@@ -108,6 +109,8 @@ $result = $repo->search([
 vehicleRepositoryAssert($result['total'] === 2 && count($result['data']) === 2, 'Vehicle count or duplicate vehicle-code rows changed.');
 vehicleRepositoryAssert($result['data'][0]['ID'] === 10 && $result['data'][1]['ID'] === 11, 'ID ordering was not deterministic.');
 vehicleRepositoryAssert($result['data'][0]['TAX_EXP_DATE'] === '2027-01-08', 'Gregorian normalized date changed.');
+vehicleRepositoryAssert($result['data'][0]['ACT_EXP_DATE'] === '2026-04-05', 'ACT expiry date was omitted or not normalized.');
+vehicleRepositoryAssert($result['data'][0]['INRC_EXP_DATE'] === '2027-08-09', 'Insurance expiry date was omitted or not normalized.');
 vehicleRepositoryAssert($result['data'][0]['TAX_EXPIRY_STATUS']['alertLevel'] === '30_DAYS', 'Tax status was mapped incorrectly.');
 vehicleRepositoryAssert($result['data'][0]['CUSTOMER_SHORT_NAME'] === 'Customer One', 'Customer short name was not mapped.');
 vehicleRepositoryAssert($result['data'][0]['DRIVER_NAME'] === 'Stored Driver', 'Vehicle Master driver name was not returned directly.');
@@ -123,6 +126,7 @@ $dataWhere = substr($dataQuery, strpos($dataQuery, ' WHERE '), strpos($dataQuery
 vehicleRepositoryAssert(strpos($countWhere, 'VH_CODE LIKE') !== false && strpos($countWhere, 'VH_REGIS_PLATE LIKE') !== false && strpos($countWhere, 'DRIVER_NAME LIKE') !== false && strpos($countWhere, 'OWNER_NAME LIKE') !== false, 'Search is missing an approved keyword field.');
 vehicleRepositoryAssert(strpos($countWhere, 'M_CUSTOMER =') !== false && strpos($countWhere, 'VH_GPS') !== false && strpos($countWhere, 'OWNER_NAME') !== false && strpos($countWhere, 'DATEDIFF') !== false, 'Combined filters are incomplete.');
 vehicleRepositoryAssert(strpos($dataQuery, 'ORDER BY v.ID ASC') !== false && strpos($dataQuery, 'LIMIT :vehicle_limit OFFSET :vehicle_offset') !== false, 'Stable server-side pagination is missing.');
+vehicleRepositoryAssert(strpos($dataQuery, 'v.ACT_EXP_DATE') !== false && strpos($dataQuery, 'v.INRC_EXP_DATE') !== false, 'Read query omitted ACT or insurance expiry dates.');
 vehicleRepositoryAssert(strpos($dataQuery, 'VH_REGIS_FILENAME,') === false && strpos($dataQuery, 'SELECT *') === false, 'Query exposed raw document references or selected all columns.');
 vehicleRepositoryAssert(in_array('%車!%!_!!%', array_values($vehicleDb->queries[0]['bindings']), true), 'SQL wildcards or escape characters were not escaped as literals.');
 
@@ -140,4 +144,11 @@ vehicleRepositoryAssert($filterData['customer']['options'][1]['label'] === null,
 vehicleRepositoryAssert((new VehicleCustomerLookup($customerDb))->shortNames(['C3'])['C3'] === null, 'Unknown customer code was used as a display name.');
 vehicleRepositoryAssert(array_column($filterData['owner']['options'], 'value') === ['COMPANY', 'OTHER'], 'Owner options differ from the approved two categories.');
 
-echo "VehicleInformationRepository tests passed (25 assertions).\n";
+$missingDatesDb = new VehicleFixturePdo([
+    array_replace($vehicles[0], ['ACT_EXP_DATE' => '0000-00-00', 'INRC_EXP_DATE' => null]),
+]);
+$missingDates = (new VehicleInformationRepository($missingDatesDb, $customerDb))->search([], 1, 10, $today);
+vehicleRepositoryAssert($missingDates['data'][0]['ACT_EXP_DATE'] === null, 'Zero ACT expiry date was not normalized to null.');
+vehicleRepositoryAssert($missingDates['data'][0]['INRC_EXP_DATE'] === null, 'Missing insurance expiry date was not retained as null.');
+
+echo "VehicleInformationRepository tests passed (29 assertions).\n";

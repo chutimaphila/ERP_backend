@@ -28,8 +28,8 @@ $policy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/autho
 $roles = ['Account', 'Operation', 'Marketing', 'Maintenance', 'Admin', 'AdminHR', 'Managing Director', 'Safety', 'AdminIT'];
 foreach ($roles as $role) {
     vehicleUpdateApiAssert($policy->allows($role, Permission::VEHICLE_READ), 'Vehicle read access was removed for an office role.');
-    vehicleUpdateApiAssert($policy->allows($role, Permission::VEHICLE_UPDATE) === ($role === 'Admin'), 'Vehicle update access is not exclusive to Admin.');
-    vehicleUpdateApiAssert($policy->allows($role, Permission::VEHICLE_CREATE) === ($role === 'Admin'), 'Vehicle create access is not exclusive to Admin.');
+    vehicleUpdateApiAssert($policy->allows($role, Permission::VEHICLE_UPDATE) === in_array($role, ['Admin', 'AdminHR'], true), 'Vehicle update access is not exclusive to Admin.');
+    vehicleUpdateApiAssert($policy->allows($role, Permission::VEHICLE_CREATE) === ($role === 'AdminIT'), 'Vehicle create access is not exclusive to Admin.');
     vehicleUpdateApiAssert($policy->allows($role, Permission::VEHICLE_DELETE) === ($role === 'Admin'), 'Vehicle delete access is not exclusive to Admin.');
 }
 

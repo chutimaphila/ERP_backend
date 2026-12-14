@@ -80,6 +80,26 @@ foreach ($documentMappings as [$type, $method, $path, $parameter, $filename]) {
     erpFileAssert($documentRequest['options']['verify_peer'] === true && $documentRequest['options']['verify_host'] === 2 && $documentRequest['options']['follow_redirects'] === false, 'Employee document TLS/redirect controls are unsafe.');
 }
 
+$vehicleDocumentMappings = [
+    ['vehicleRegistrationDocument', '/api/download/vehicle_registor', 'registor', 'vehicle-registration.pdf'],
+    ['vehicleInsuranceDocument', '/api/download/vehicle_insurace', 'insurace', 'vehicle-insurance.pdf'],
+    ['vehicleActDocument', '/api/download/vehicle_act', 'act', 'vehicle-act.pdf'],
+    ['vehicleTaxDocument', '/api/download/vehicle_tax', 'tax', 'vehicle-tax.pdf'],
+];
+foreach ($vehicleDocumentMappings as [$method, $path, $parameter, $filename]) {
+    $vehicleRequest = [];
+    $vehicleClient = new ErpFileClient(static function (string $url, array $options) use (&$vehicleRequest, $pdf): array {
+        $vehicleRequest = ['url' => $url, 'options' => $options];
+        return ['status' => 200, 'content_type' => 'application/pdf', 'body' => $pdf];
+    }, 'https://kpattgroup.com');
+    $vehicleFile = $vehicleClient->{$method}('registration ref/+ 01.pdf');
+    erpFileAssert($vehicleFile->contentType() === 'application/pdf' && $vehicleFile->disposition() === 'inline', 'Vehicle document was not returned inline with validated MIME.');
+    erpFileAssert($vehicleFile->filename() === $filename, 'Vehicle document filename was not generated safely.');
+    erpFileAssert($vehicleRequest['url'] === 'https://kpattgroup.com' . $path . '?' . $parameter . '=registration%20ref%2F%2B%2001.pdf', 'Vehicle upstream path, query name, or RFC 3986 encoding changed.');
+    erpFileAssert($vehicleRequest['options']['verify_peer'] === true && $vehicleRequest['options']['verify_host'] === 2 && $vehicleRequest['options']['follow_redirects'] === false, 'Vehicle document TLS/redirect controls are unsafe.');
+    erpFileAssert($vehicleRequest['options']['timeout'] === 30 && $vehicleRequest['options']['max_response_bytes'] === 20 * 1024 * 1024, 'Vehicle document transfer bounds changed.');
+}
+
 $configuredOriginRequest = null;
 $configuredOriginClient = new ErpFileClient(static function (string $url, array $options) use (&$configuredOriginRequest, $pdf): array {
     $configuredOriginRequest = $url;

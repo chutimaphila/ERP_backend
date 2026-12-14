@@ -26,11 +26,11 @@ function vehicleWriteConfigReject(array $environment, string $key, ?string $secr
 }
 
 $valid = [
-    'VEHICLE_WRITE_DB_HOST' => '127.0.0.1',
-    'VEHICLE_WRITE_DB_PORT' => '3307',
-    'VEHICLE_WRITE_DB_NAME' => 'kpattgroup_admin',
-    'VEHICLE_WRITE_DB_USERNAME' => 'kpattgroup_vehicle',
-    'VEHICLE_WRITE_DB_PASSWORD' => 'synthetic-secret',
+    'ERP_WRITE_DB_HOST' => '127.0.0.1',
+    'ERP_WRITE_DB_PORT' => '3307',
+    'ERP_WRITE_DB_NAME' => 'kpattgroup_admin',
+    'ERP_WRITE_DB_USERNAME' => 'kpattgroup_vehicle',
+    'ERP_WRITE_DB_PASSWORD' => 'synthetic-secret',
 ];
 $config = VehicleWriteDatabaseConfig::fromEnvironment($valid);
 vehicleWriteConfigAssert($config->host() === '127.0.0.1', 'Vehicle Write host mismatch.');
@@ -39,23 +39,27 @@ vehicleWriteConfigAssert($config->database() === 'kpattgroup_admin', 'Vehicle Wr
 vehicleWriteConfigAssert($config->username() === 'kpattgroup_vehicle', 'Vehicle Write username mismatch.');
 vehicleWriteConfigAssert($config->password() === 'synthetic-secret', 'Vehicle Write password was not retained internally.');
 
-foreach (['VEHICLE_WRITE_DB_HOST', 'VEHICLE_WRITE_DB_PORT', 'VEHICLE_WRITE_DB_NAME', 'VEHICLE_WRITE_DB_USERNAME', 'VEHICLE_WRITE_DB_PASSWORD'] as $key) {
+foreach (['ERP_WRITE_DB_HOST', 'ERP_WRITE_DB_PORT', 'ERP_WRITE_DB_NAME', 'ERP_WRITE_DB_USERNAME', 'ERP_WRITE_DB_PASSWORD'] as $key) {
     $invalid = $valid;
     unset($invalid[$key]);
     vehicleWriteConfigReject($invalid, $key, 'synthetic-secret');
 }
 
 $invalid = $valid;
-$invalid['VEHICLE_WRITE_DB_PORT'] = '3307;database=other';
-vehicleWriteConfigReject($invalid, 'VEHICLE_WRITE_DB_PORT', 'synthetic-secret');
+$invalid['ERP_WRITE_DB_PORT'] = '3307;database=other';
+vehicleWriteConfigReject($invalid, 'ERP_WRITE_DB_PORT', 'synthetic-secret');
 $invalid = $valid;
-$invalid['VEHICLE_WRITE_DB_NAME'] = 'kpattgroup_user';
-vehicleWriteConfigReject($invalid, 'VEHICLE_WRITE_DB_NAME', 'synthetic-secret');
+$invalid['ERP_WRITE_DB_NAME'] = 'kpattgroup_user';
+vehicleWriteConfigReject($invalid, 'ERP_WRITE_DB_NAME', 'synthetic-secret');
 $invalid = $valid;
-$invalid['VEHICLE_WRITE_DB_USERNAME'] = 'other-user';
-vehicleWriteConfigReject($invalid, 'VEHICLE_WRITE_DB_USERNAME', 'synthetic-secret');
+$invalid['ERP_WRITE_DB_USERNAME'] = 'other-user';
+vehicleWriteConfigReject($invalid, 'ERP_WRITE_DB_USERNAME', 'synthetic-secret');
 $invalid = $valid;
-$invalid['VEHICLE_WRITE_DB_PASSWORD'] = '';
-vehicleWriteConfigReject($invalid, 'VEHICLE_WRITE_DB_PASSWORD', 'synthetic-secret');
+$invalid['ERP_WRITE_DB_PASSWORD'] = '';
+vehicleWriteConfigReject($invalid, 'ERP_WRITE_DB_PASSWORD', 'synthetic-secret');
 
+$alias = $valid;
+unset($alias['ERP_WRITE_DB_PASSWORD']);
+$alias['ERPE_WRITE_DB_PASSWORD'] = 'synthetic-alias';
+vehicleWriteConfigAssert(VehicleWriteDatabaseConfig::fromEnvironment($alias)->password() === 'synthetic-alias', 'Transition alias failed.');
 echo "VehicleWriteDatabaseConfig tests passed.\n";

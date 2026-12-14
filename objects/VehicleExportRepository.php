@@ -77,9 +77,9 @@ final class VehicleExportRepository
         $lastId = 0;
         $rowCount = 0;
         while (true) {
-            $sql = 'SELECT v.ID, v.VH_CODE, v.VH_TYPE, v.VH_REGIS_PLATE, ' .
-                VehicleExpiryPolicy::sqlNormalizedDate() . ' AS TAX_EXP_DATE, ' .
-                "NULLIF(TRIM(v.VH_GPS), '') AS VH_GPS, v.OWNER_NAME, v.DRIVER_NAME, v.M_CUSTOMER " .
+            $sql = 'SELECT v.ID, v.VH_CODE, v.VH_TYPE, v.VH_REGIS_PLATE, v.VH_REGIS_PROVINCE, ' .
+                VehicleExpiryPolicy::sqlNormalizedDate() . ' AS TAX_EXP_DATE, v.ACT_EXP_DATE, v.INRC_EXP_DATE, ' .
+                "NULLIF(TRIM(v.VH_GPS), '') AS VH_GPS, v.OWNER_NAME, v.DRIVER_NAME, v.M_CUSTOMER, v.UDATE " .
                 'FROM kpattgroup_admin.vehicles_data v ' . $where .
                 ' AND v.ID > :export_after_id ORDER BY v.ID ASC LIMIT :export_batch_size';
             $statement = $this->vehicleConnection->prepare($sql);
@@ -107,11 +107,15 @@ final class VehicleExportRepository
                     'VH_CODE' => $row['VH_CODE'] ?? null,
                     'VH_TYPE' => $row['VH_TYPE'] ?? null,
                     'VH_REGIS_PLATE' => $row['VH_REGIS_PLATE'] ?? null,
+                    'VH_REGIS_PROVINCE' => $row['VH_REGIS_PROVINCE'] ?? null,
                     'TAX_EXP_DATE' => VehicleExpiryPolicy::normalizeDate($row['TAX_EXP_DATE'] ?? null),
+                    'ACT_EXP_DATE' => VehicleExpiryPolicy::normalizeDate($row['ACT_EXP_DATE'] ?? null),
+                    'INRC_EXP_DATE' => VehicleExpiryPolicy::normalizeDate($row['INRC_EXP_DATE'] ?? null),
                     'VH_GPS' => $row['VH_GPS'] ?? null,
                     'OWNER_NAME' => $row['OWNER_NAME'] ?? null,
                     'DRIVER_NAME' => $row['DRIVER_NAME'] ?? null,
                     'CUSTOMER_SHORT_NAME' => $customerCode === '' ? null : ($customerNames[$customerCode] ?? null),
+                    'UDATE' => $row['UDATE'] ?? null,
                 ];
                 $csvRow = [];
                 foreach ($columns as $column) {
