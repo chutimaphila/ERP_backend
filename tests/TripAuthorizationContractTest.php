@@ -17,6 +17,7 @@ $expected = [
     '/api/trip/unlock' => ['POST', 'unlock.php', 'Permission::TRIP_UNLOCK'],
     '/api/trip/confirm' => ['POST', 'confirm.php', 'Permission::TRIP_CONFIRM'],
     '/api/trip/cut' => ['POST', 'cut.php', 'Permission::TRIP_CUT'],
+    '/api/trip/summary' => ['GET', 'summary.php', 'Permission::TRIP_READ'],
 ];
 $assertions = 0;
 foreach ($expected as $path => [$method, $file, $permission]) {
