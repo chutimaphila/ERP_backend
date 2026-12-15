@@ -46,6 +46,7 @@ return [
     '/api/vehicle/create' => ['file' => __DIR__ . '/../vehicle/create.php', 'method' => 'POST'],
     '/api/vehicle/delete' => ['file' => __DIR__ . '/../vehicle/delete.php', 'method' => 'DELETE'],
     '/api/vehicle/export' => ['file' => __DIR__ . '/../vehicle/export.php', 'method' => 'POST'],
+    '/api/booking/customers' => ['file' => __DIR__ . '/../booking/customers.php', 'method' => 'GET'],
     '/api/op-access/users' => ['file' => __DIR__ . '/../op-access/users.php', 'method' => 'GET'],
     '/api/op-access/user' => ['file' => __DIR__ . '/../op-access/user.php', 'method' => 'PUT'],
 

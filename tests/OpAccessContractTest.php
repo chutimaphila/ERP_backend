@@ -45,4 +45,10 @@ foreach (['', '[]', '{}', '{"user_id":"5","customer_ids":[]}', '{"user_id":5}', 
     }
     throw new RuntimeException('Invalid OP access request was accepted: ' . $bad);
 }
+$routes = require __DIR__ . '/../config/api_routes.php';
+opAccessAssert(isset($routes['/api/booking/customers']) && $routes['/api/booking/customers']['method'] === 'GET', 'Booking customers route is missing.');
+$bookingSource = (string) file_get_contents(__DIR__ . '/../booking/customers.php');
+foreach (['requireVehicleReadPermission(true)', 'OpAccessScope::allowedCustomerIds', 'uniqueCustomers($allowed)'] as $needle) {
+    opAccessAssert(strpos($bookingSource, $needle) !== false, "booking/customers.php is missing $needle.");
+}
 echo "OpAccessContractTest passed\n";
