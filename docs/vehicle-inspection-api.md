@@ -90,3 +90,15 @@ All endpoints need a logged-in user (no anonymous Local access): standalone sess
 Inspection fields: `formType` BUS/VAN/MINIBUS, `mileage?`, `inspectionDate` YYYY-MM-DD (Gregorian), `items` exactly 32 `{itemNo, result PASS|FAIL, problemType, description}` (both required for FAIL, dropped for PASS), `additions` `[{id?, name, description}]` (`id` keeps an existing Addition on update), `reinspectionDate` (required and >= inspectionDate unless PASSED), `remarks?`. The server derives `status` (PASSED only when all 32 pass and there is no Addition) and records the logged-in user's `users.fullname`. A correction entry must name the round's first inspection of the same vehicle.
 
 Tests: `tests/VehicleInspectionInputTest.php` (default suite) and opt-in `tests/VehicleInspectionStoreLocalIntegration.php` (Local 127.0.0.1:3307, synthetic year-2099 rows, cleaned up).
+
+### Images (step 2)
+
+Files live outside the web root in `VEHICLE_INSPECTION_IMAGE_PATH` (absolute, never under `public_html`, writable by PHP). Each file gets a random `<32 hex>.jpg` name; the row in `vi_inspection_images` links it to a FAIL item or an Addition. Validation uses the JPEG signature plus `getimagesizefromstring()` only, because `fileinfo` and `gd` are not confirmed on Production.
+
+| Method | Path | Permission | Body / query | Result |
+|---|---|---|---|---|
+| POST | `/api/vehicle-inspection/images/upload` | write | `{ inspectionId, itemNo \| additionId, image }` (`image` is base64 JPEG, an optional `data:image/jpeg;base64,` prefix is allowed, max 1 MB decoded, request body max 1.5 MB) | 201 `{ id, size }`. 400 for a PASS item or a non-JPEG, 404 for an unknown entry/Addition, 409 after 10 images on one item/Addition |
+| GET | `/api/vehicle-inspection/image?id=` | read | | `image/jpeg` bytes, `Cache-Control: private, no-store`. 404 outside an Operation user's factories |
+| POST | `/api/vehicle-inspection/images/delete` | write | `{ id }` | 200. The row goes first, then the file |
+
+Upload is JSON instead of multipart, so PHP `upload_max_filesize` does not apply; `post_max_size` must be at least 2M. `GET /inspection` now returns `images: [{ id, itemNo, additionId, size }]`; create/update return `additionIds` in the order the Additions were sent. Updating an entry deletes images of items that are no longer FAIL and of removed Additions; deleting an entry deletes its files and those of its corrections.

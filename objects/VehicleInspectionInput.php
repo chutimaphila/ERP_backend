@@ -32,6 +32,31 @@ final class VehicleInspectionInput
     }
 
     /**
+     * Upload body: { inspectionId, itemNo | additionId, image: base64 JPEG }. The bytes are checked by the image storage.
+     * @param mixed $body
+     * @return array{inspectionId:int, itemNo:?int, additionId:?int, bytes:string}
+     */
+    public static function image($body): array
+    {
+        $body = self::object($body);
+        $hasItem = ($body['itemNo'] ?? null) !== null;
+        if ($hasItem === (($body['additionId'] ?? null) !== null)) {
+            throw new InvalidArgumentException('Send either itemNo or additionId.');
+        }
+        $image = $body['image'] ?? null;
+        $bytes = is_string($image) ? base64_decode(preg_replace('/\Adata:image\/jpeg;base64,/', '', $image), true) : false;
+        if (!is_string($bytes) || $bytes === '') {
+            throw new InvalidArgumentException('image must be base64 JPEG data.');
+        }
+        return [
+            'inspectionId' => self::id($body['inspectionId'] ?? null, 'inspectionId'),
+            'itemNo' => $hasItem ? self::intRange($body['itemNo'], 1, 32, 'itemNo') : null,
+            'additionId' => $hasItem ? null : self::id($body['additionId'], 'additionId'),
+            'bytes' => $bytes,
+        ];
+    }
+
+    /**
      * Body for create (with roundId/vehicleId/parentId) or update (with id).
      * @param mixed $body
      * @return array<string, mixed>

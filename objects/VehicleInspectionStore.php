@@ -125,11 +125,24 @@ final class VehicleInspectionStore
         $corrections = $this->db->prepare('SELECT id FROM vi_inspections WHERE parent_id = ? ORDER BY created_at, id');
         $corrections->execute([$row['parent_id'] === null ? $id : (int) $row['parent_id']]);
         $detail['correctionIds'] = array_map('intval', $corrections->fetchAll(PDO::FETCH_COLUMN));
+        $images = $this->db->prepare('SELECT id, item_no, addition_id, file_size FROM vi_inspection_images WHERE inspection_id = ? ORDER BY id');
+        $images->execute([$id]);
+        $detail['images'] = array_map(static function (array $image): array {
+            return [
+                'id' => (int) $image['id'],
+                'itemNo' => $image['item_no'] === null ? null : (int) $image['item_no'],
+                'additionId' => $image['addition_id'] === null ? null : (int) $image['addition_id'],
+                'size' => (int) $image['file_size'],
+            ];
+        }, $images->fetchAll(PDO::FETCH_ASSOC));
         return $detail;
     }
 
-    /** First inspection (parentId null, round must be open) or correction entry (any round state). */
-    public function createInspection(array $input, array $actor): int
+    /**
+     * First inspection (parentId null, round must be open) or correction entry (any round state).
+     * @return array{id:int, additionIds:list<int>} additionIds follow the order of $input['additions']
+     */
+    public function createInspection(array $input, array $actor): array
     {
         $this->db->beginTransaction();
         try {
@@ -163,9 +176,9 @@ final class VehicleInspectionStore
             ]);
             $id = (int) $this->db->lastInsertId();
             $this->writeItems($id, $input['items']);
-            $this->writeAdditions($id, $input['additions']);
+            $additionIds = $this->writeAdditions($id, $input['additions']);
             $this->db->commit();
-            return $id;
+            return ['id' => $id, 'additionIds' => $additionIds];
         } catch (PDOException $exception) {
             $this->db->rollBack();
             if (self::isDuplicate($exception)) {
@@ -180,9 +193,11 @@ final class VehicleInspectionStore
 
     /**
      * Replaces the editable fields. Additions sent with an "id" of this inspection are kept (so their images stay),
-     * those without an id are added and the rest are deleted.
+     * those without an id are added and the rest are deleted. Images of deleted Additions and of items that are
+     * no longer FAIL are deleted too.
+     * @return array{additionIds:list<int>, removedImages:list<string>} removedImages: files to delete after the commit
      */
-    public function updateInspection(array $input, array $actor): void
+    public function updateInspection(array $input, array $actor): array
     {
         $this->db->beginTransaction();
         try {
@@ -203,22 +218,39 @@ final class VehicleInspectionStore
             $existing->execute([$input['id']]);
             $existingIds = array_map('intval', $existing->fetchAll(PDO::FETCH_COLUMN));
             $keptIds = [];
+            $additionIds = [];
             $update = $this->db->prepare('UPDATE vi_inspection_additions SET name = ?, description = ? WHERE id = ? AND inspection_id = ?');
-            $new = [];
+            $insert = $this->db->prepare('INSERT INTO vi_inspection_additions (inspection_id, name, description) VALUES (?, ?, ?)');
             foreach ($input['additions'] as $addition) {
                 if ($addition['id'] !== null && in_array($addition['id'], $existingIds, true)) {
                     $update->execute([$addition['name'], $addition['description'], $addition['id'], $input['id']]);
                     $keptIds[] = $addition['id'];
+                    $additionIds[] = $addition['id'];
                 } else {
-                    $new[] = $addition;
+                    $insert->execute([$input['id'], $addition['name'], $addition['description']]);
+                    $additionIds[] = (int) $this->db->lastInsertId();
                 }
             }
+            $removedAdditions = array_values(array_diff($existingIds, $keptIds));
+            $failedItems = [];
+            foreach ($input['items'] as $item) {
+                if ($item['result'] === 'FAIL') {
+                    $failedItems[] = $item['itemNo'];
+                }
+            }
+            $orphans = 'inspection_id = ? AND ((item_no IS NOT NULL' . ($failedItems === [] ? '' : ' AND item_no NOT IN (' . self::marks($failedItems) . ')') . ')' .
+                ($removedAdditions === [] ? '' : ' OR addition_id IN (' . self::marks($removedAdditions) . ')') . ')';
+            $orphanParams = array_merge([$input['id']], $failedItems, $removedAdditions);
+            $files = $this->db->prepare('SELECT filename FROM vi_inspection_images WHERE ' . $orphans);
+            $files->execute($orphanParams);
+            $removedImages = $files->fetchAll(PDO::FETCH_COLUMN);
+            $this->db->prepare('DELETE FROM vi_inspection_images WHERE ' . $orphans)->execute($orphanParams);
             $delete = $this->db->prepare('DELETE FROM vi_inspection_additions WHERE id = ?');
-            foreach (array_diff($existingIds, $keptIds) as $removedId) {
+            foreach ($removedAdditions as $removedId) {
                 $delete->execute([$removedId]);
             }
-            $this->writeAdditions($input['id'], $new);
             $this->db->commit();
+            return ['additionIds' => $additionIds, 'removedImages' => $removedImages];
         } catch (Throwable $exception) {
             $this->db->rollBack();
             throw $exception;
@@ -253,6 +285,66 @@ final class VehicleInspectionStore
         }
     }
 
+    /** Links an already stored file to a FAIL item or an Addition of the entry; at most 10 images per item/Addition. */
+    public function addImage(int $inspectionId, ?int $itemNo, ?int $additionId, string $filename, int $size): int
+    {
+        $this->db->beginTransaction();
+        try {
+            if ($this->inspectionRow($inspectionId, true) === null) {
+                throw new VehicleInspectionNotFound('Inspection not found.');
+            }
+            if ($itemNo !== null) {
+                $target = $this->db->prepare('SELECT result FROM vi_inspection_items WHERE inspection_id = ? AND item_no = ?');
+                $target->execute([$inspectionId, $itemNo]);
+                if ($target->fetchColumn() !== 'FAIL') {
+                    throw new InvalidArgumentException('Images can only be attached to a failed item.');
+                }
+                $count = $this->db->prepare('SELECT COUNT(*) FROM vi_inspection_images WHERE inspection_id = ? AND item_no = ?');
+                $count->execute([$inspectionId, $itemNo]);
+            } else {
+                $target = $this->db->prepare('SELECT 1 FROM vi_inspection_additions WHERE id = ? AND inspection_id = ?');
+                $target->execute([$additionId, $inspectionId]);
+                if ($target->fetchColumn() === false) {
+                    throw new VehicleInspectionNotFound('Addition not found.');
+                }
+                $count = $this->db->prepare('SELECT COUNT(*) FROM vi_inspection_images WHERE addition_id = ?');
+                $count->execute([$additionId]);
+            }
+            if ((int) $count->fetchColumn() >= 10) {
+                throw new VehicleInspectionConflict('At most 10 images per item.');
+            }
+            $this->db->prepare(
+                'INSERT INTO vi_inspection_images (inspection_id, item_no, addition_id, filename, file_size, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+            )->execute([$inspectionId, $itemNo, $additionId, $filename, $size, self::now()]);
+            $id = (int) $this->db->lastInsertId();
+            $this->db->commit();
+            return $id;
+        } catch (Throwable $exception) {
+            $this->db->rollBack();
+            throw $exception;
+        }
+    }
+
+    /** @return string the file name; 404 outside the caller's factories */
+    public function imageFile(int $id, ?array $allowedCodes): string
+    {
+        $statement = $this->db->prepare('SELECT g.filename, i.customer_code FROM vi_inspection_images g JOIN vi_inspections i ON i.id = g.inspection_id WHERE g.id = ?');
+        $statement->execute([$id]);
+        $row = $statement->fetch(PDO::FETCH_ASSOC);
+        if ($row === false || ($allowedCodes !== null && !in_array($row['customer_code'], $allowedCodes, true))) {
+            throw new VehicleInspectionNotFound('Image not found.');
+        }
+        return (string) $row['filename'];
+    }
+
+    /** @return string the file name to delete after this call */
+    public function deleteImage(int $id): string
+    {
+        $filename = $this->imageFile($id, null);
+        $this->db->prepare('DELETE FROM vi_inspection_images WHERE id = ?')->execute([$id]);
+        return $filename;
+    }
+
     /** @return list<string>|null customer codes of the given customer_data IDs */
     public function customerCodes(?array $customerIds): ?array
     {
@@ -280,12 +372,16 @@ final class VehicleInspectionStore
         }
     }
 
-    private function writeAdditions(int $id, array $additions): void
+    /** @return list<int> new ids in input order */
+    private function writeAdditions(int $id, array $additions): array
     {
         $insert = $this->db->prepare('INSERT INTO vi_inspection_additions (inspection_id, name, description) VALUES (?, ?, ?)');
+        $ids = [];
         foreach ($additions as $addition) {
             $insert->execute([$id, $addition['name'], $addition['description']]);
+            $ids[] = (int) $this->db->lastInsertId();
         }
+        return $ids;
     }
 
     private function roundStatus(int $id, bool $lock = false): ?string

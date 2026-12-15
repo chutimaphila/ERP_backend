@@ -10,6 +10,6 @@ VehicleInspectionEndpoint::begin('POST', Permission::VEHICLE_INSPECTION_WRITE);
 VehicleInspectionEndpoint::run(static function (): void {
     $body = VehicleInspectionEndpoint::body();
     $files = VehicleInspectionEndpoint::store()->deleteInspection(VehicleInspectionInput::id(is_array($body) ? ($body['id'] ?? null) : null));
-    // shortcut: image files are removed from disk once image storage lands (step 2); until then there are none.
+    VehicleInspectionEndpoint::deleteImageFiles($files);
     sendResponse(200, 'success', 'Inspection deleted.', ['deletedImages' => count($files)]);
 });

@@ -8,6 +8,7 @@ require_once __DIR__ . '/../config/erp_database.php';
 require_once __DIR__ . '/VehicleInspectionInput.php';
 require_once __DIR__ . '/VehicleInspectionStore.php';
 require_once __DIR__ . '/OpAccessScope.php';
+require_once __DIR__ . '/VehicleInspectionImageStorage.php';
 
 /** Shared request plumbing for vehicle-inspection/*.php endpoints. */
 final class VehicleInspectionEndpoint
@@ -39,10 +40,10 @@ final class VehicleInspectionEndpoint
     }
 
     /** @return mixed decoded JSON body (validated by VehicleInspectionInput) */
-    public static function body()
+    public static function body(int $maxBytes = 262144)
     {
-        $raw = file_get_contents('php://input', false, null, 0, 262145);
-        if (!is_string($raw) || strlen($raw) > 262144) {
+        $raw = file_get_contents('php://input', false, null, 0, $maxBytes + 1);
+        if (!is_string($raw) || strlen($raw) > $maxBytes) {
             sendResponse(413, 'error', 'Request body is too large.', ['code' => 'INVALID_REQUEST']);
         }
         return json_decode($raw, true);
@@ -53,6 +54,14 @@ final class VehicleInspectionEndpoint
     {
         $ids = OpAccessScope::allowedCustomerIds(Database::connect('kpattgroup_user'), ['id' => $actor['id'], 'role' => $actor['role']], null);
         return $store->customerCodes($ids);
+    }
+
+    /** Deletes files left by a commit; storage is only needed (and must be configured) when there are files. */
+    public static function deleteImageFiles(array $names): void
+    {
+        if ($names !== []) {
+            VehicleInspectionImageStorage::fromEnv()->deleteAll($names);
+        }
     }
 
     /** Runs $action and maps domain errors to HTTP responses; never leaks SQL details. */

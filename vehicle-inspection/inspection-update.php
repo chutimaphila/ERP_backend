@@ -9,6 +9,7 @@ require_once __DIR__ . '/../objects/VehicleInspectionEndpoint.php';
 $actor = VehicleInspectionEndpoint::begin('POST', Permission::VEHICLE_INSPECTION_WRITE);
 VehicleInspectionEndpoint::run(static function () use ($actor): void {
     $input = VehicleInspectionInput::inspection(VehicleInspectionEndpoint::body(), false);
-    VehicleInspectionEndpoint::store()->updateInspection($input, $actor);
-    sendResponse(200, 'success', 'Inspection updated.', ['id' => $input['id'], 'status' => $input['status']]);
+    $saved = VehicleInspectionEndpoint::store()->updateInspection($input, $actor);
+    VehicleInspectionEndpoint::deleteImageFiles($saved['removedImages']);
+    sendResponse(200, 'success', 'Inspection updated.', ['id' => $input['id'], 'status' => $input['status'], 'additionIds' => $saved['additionIds']]);
 });
