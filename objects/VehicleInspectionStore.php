@@ -1,0 +1,374 @@
+<?php
+
+declare(strict_types=1);
+
+final class VehicleInspectionNotFound extends RuntimeException {}
+final class VehicleInspectionConflict extends RuntimeException {}
+
+/**
+ * Vehicle Inspection rounds and results in kpattgroup_vehicles (docs/vehicle-inspection-scope.md).
+ * Vehicles (kpattgroup_admin) and customers (kpattgroup_mk) are read-only here.
+ * $allowedCodes: null = every factory, list = only vehicles whose customer code is in the list (Operation users).
+ */
+final class VehicleInspectionStore
+{
+    /** @var PDO */
+    private $db;
+    /** @var PDO */
+    private $vehicleDb;
+    /** @var PDO */
+    private $customerDb;
+
+    public function __construct(PDO $db, PDO $vehicleDb, PDO $customerDb)
+    {
+        $this->db = $db;
+        $this->vehicleDb = $vehicleDb;
+        $this->customerDb = $customerDb;
+    }
+
+    /** @return list<array<string, mixed>> newest first; pendingCorrection counts vehicles whose latest entry is not PASSED */
+    public function listRounds(?array $allowedCodes): array
+    {
+        if ($allowedCodes === []) {
+            $allowedCodes = ['']; // matches nothing but still lists rounds
+        }
+        $scope = $allowedCodes === null ? '' : ' AND i.customer_code IN (' . self::marks($allowedCodes) . ')';
+        $statement = $this->db->prepare(
+            'SELECT r.id, r.year, r.round_no, r.month, r.remarks, r.status, r.created_by_name, r.created_at, r.closed_at, ' .
+            'COUNT(i.id) AS inspected, SUM(i.status = \'PENDING_CORRECTION\') AS pending ' .
+            'FROM vi_rounds r LEFT JOIN (' . self::latestEntrySql() . ') i ON i.round_id = r.id' . $scope . ' ' .
+            'GROUP BY r.id ORDER BY r.year DESC, r.round_no DESC'
+        );
+        $statement->execute($allowedCodes ?? []);
+        return array_map(static function (array $row): array {
+            return [
+                'id' => (int) $row['id'],
+                'year' => (int) $row['year'],
+                'roundNumber' => (int) $row['round_no'],
+                'month' => (int) $row['month'],
+                'remarks' => $row['remarks'],
+                'status' => $row['status'],
+                'inspectedVehicles' => (int) $row['inspected'],
+                'pendingCorrectionVehicles' => (int) $row['pending'],
+                'createdBy' => $row['created_by_name'],
+                'createdAt' => $row['created_at'],
+                'closedAt' => $row['closed_at'],
+            ];
+        }, $statement->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    public function createRound(array $round, array $actor): int
+    {
+        try {
+            $this->db->prepare(
+                'INSERT INTO vi_rounds (year, round_no, month, remarks, status, created_by_user_id, created_by_name, created_at) ' .
+                'VALUES (?, ?, ?, ?, \'open\', ?, ?, ?)'
+            )->execute([$round['year'], $round['roundNo'], $round['month'], $round['remarks'], $actor['id'], $actor['name'], self::now()]);
+        } catch (PDOException $exception) {
+            if (self::isDuplicate($exception)) {
+                throw new VehicleInspectionConflict('This round already exists.');
+            }
+            throw $exception;
+        }
+        return (int) $this->db->lastInsertId();
+    }
+
+    public function closeRound(int $id): void
+    {
+        $statement = $this->db->prepare('UPDATE vi_rounds SET status = \'closed\', closed_at = COALESCE(closed_at, ?) WHERE id = ?');
+        $statement->execute([self::now(), $id]);
+        if ($statement->rowCount() === 0 && !$this->roundStatus($id)) {
+            throw new VehicleInspectionNotFound('Round not found.');
+        }
+    }
+
+    /** @return list<array<string, mixed>> entries of a round without checklist details, oldest first */
+    public function listInspections(int $roundId, ?array $allowedCodes): array
+    {
+        if ($allowedCodes === []) {
+            return [];
+        }
+        $scope = $allowedCodes === null ? '' : ' AND customer_code IN (' . self::marks($allowedCodes) . ')';
+        $statement = $this->db->prepare(
+            'SELECT id, round_id, parent_id, vehicle_id, registration_plate, customer_code, form_type, inspection_date, status, ' .
+            'reinspection_date, recorded_by_name, created_at, updated_at, updated_by_name ' .
+            'FROM vi_inspections WHERE round_id = ?' . $scope . ' ORDER BY created_at, id'
+        );
+        $statement->execute(array_merge([$roundId], $allowedCodes ?? []));
+        $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+        $names = $this->customerNames(array_column($rows, 'customer_code'));
+        return array_map(function (array $row) use ($names): array {
+            return $this->summary($row, $names);
+        }, $rows);
+    }
+
+    /** @return array<string, mixed> */
+    public function getInspection(int $id, ?array $allowedCodes): array
+    {
+        $row = $this->inspectionRow($id);
+        if ($row === null || ($allowedCodes !== null && !in_array($row['customer_code'], $allowedCodes, true))) {
+            throw new VehicleInspectionNotFound('Inspection not found.');
+        }
+        $detail = $this->summary($row, $this->customerNames([$row['customer_code']]));
+        $detail['mileage'] = $row['mileage'] === null ? null : (int) $row['mileage'];
+        $detail['remarks'] = $row['remarks'];
+        $items = $this->db->prepare('SELECT item_no, result, problem_type, description FROM vi_inspection_items WHERE inspection_id = ? ORDER BY item_no');
+        $items->execute([$id]);
+        $detail['items'] = array_map(static function (array $item): array {
+            return ['itemNo' => (int) $item['item_no'], 'result' => $item['result'], 'problemType' => $item['problem_type'], 'description' => $item['description']];
+        }, $items->fetchAll(PDO::FETCH_ASSOC));
+        $additions = $this->db->prepare('SELECT id, name, description FROM vi_inspection_additions WHERE inspection_id = ? ORDER BY id');
+        $additions->execute([$id]);
+        $detail['additions'] = array_map(static function (array $addition): array {
+            return ['id' => (int) $addition['id'], 'name' => $addition['name'], 'description' => $addition['description']];
+        }, $additions->fetchAll(PDO::FETCH_ASSOC));
+        $corrections = $this->db->prepare('SELECT id FROM vi_inspections WHERE parent_id = ? ORDER BY created_at, id');
+        $corrections->execute([$row['parent_id'] === null ? $id : (int) $row['parent_id']]);
+        $detail['correctionIds'] = array_map('intval', $corrections->fetchAll(PDO::FETCH_COLUMN));
+        return $detail;
+    }
+
+    /** First inspection (parentId null, round must be open) or correction entry (any round state). */
+    public function createInspection(array $input, array $actor): int
+    {
+        $this->db->beginTransaction();
+        try {
+            $round = $this->roundStatus($input['roundId'], true);
+            if ($round === null) {
+                throw new VehicleInspectionNotFound('Round not found.');
+            }
+            if ($input['parentId'] === null) {
+                if ($round !== 'open') {
+                    throw new VehicleInspectionConflict('This round is closed.');
+                }
+                $vehicle = $this->vehicle($input['vehicleId']);
+                $plate = $vehicle['plate'];
+                $code = $vehicle['code'];
+            } else {
+                $parent = $this->inspectionRow($input['parentId']);
+                if ($parent === null || $parent['parent_id'] !== null || (int) $parent['round_id'] !== $input['roundId']
+                    || (int) $parent['vehicle_id'] !== $input['vehicleId']) {
+                    throw new VehicleInspectionNotFound('First inspection not found in this round.');
+                }
+                $plate = $parent['registration_plate']; // a correction re-checks the same vehicle as recorded
+                $code = $parent['customer_code'];
+            }
+            $this->db->prepare(
+                'INSERT INTO vi_inspections (round_id, parent_id, vehicle_id, registration_plate, customer_code, form_type, mileage, ' .
+                'inspection_date, status, reinspection_date, remarks, recorded_by_user_id, recorded_by_name, created_at) ' .
+                'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+            )->execute([
+                $input['roundId'], $input['parentId'], $input['vehicleId'], $plate, $code, $input['formType'], $input['mileage'],
+                $input['inspectionDate'], $input['status'], $input['reinspectionDate'], $input['remarks'], $actor['id'], $actor['name'], self::now(),
+            ]);
+            $id = (int) $this->db->lastInsertId();
+            $this->writeItems($id, $input['items']);
+            $this->writeAdditions($id, $input['additions']);
+            $this->db->commit();
+            return $id;
+        } catch (PDOException $exception) {
+            $this->db->rollBack();
+            if (self::isDuplicate($exception)) {
+                throw new VehicleInspectionConflict('This vehicle is already inspected in this round.');
+            }
+            throw $exception;
+        } catch (Throwable $exception) {
+            $this->db->rollBack();
+            throw $exception;
+        }
+    }
+
+    /**
+     * Replaces the editable fields. Additions sent with an "id" of this inspection are kept (so their images stay),
+     * those without an id are added and the rest are deleted.
+     */
+    public function updateInspection(array $input, array $actor): void
+    {
+        $this->db->beginTransaction();
+        try {
+            if ($this->inspectionRow($input['id'], true) === null) {
+                throw new VehicleInspectionNotFound('Inspection not found.');
+            }
+            $this->db->prepare(
+                'UPDATE vi_inspections SET form_type = ?, mileage = ?, inspection_date = ?, status = ?, reinspection_date = ?, remarks = ?, ' .
+                'updated_at = ?, updated_by_name = ? WHERE id = ?'
+            )->execute([
+                $input['formType'], $input['mileage'], $input['inspectionDate'], $input['status'], $input['reinspectionDate'],
+                $input['remarks'], self::now(), $actor['name'], $input['id'],
+            ]);
+            $this->db->prepare('DELETE FROM vi_inspection_items WHERE inspection_id = ?')->execute([$input['id']]);
+            $this->writeItems($input['id'], $input['items']);
+
+            $existing = $this->db->prepare('SELECT id FROM vi_inspection_additions WHERE inspection_id = ?');
+            $existing->execute([$input['id']]);
+            $existingIds = array_map('intval', $existing->fetchAll(PDO::FETCH_COLUMN));
+            $keptIds = [];
+            $update = $this->db->prepare('UPDATE vi_inspection_additions SET name = ?, description = ? WHERE id = ? AND inspection_id = ?');
+            $new = [];
+            foreach ($input['additions'] as $addition) {
+                if ($addition['id'] !== null && in_array($addition['id'], $existingIds, true)) {
+                    $update->execute([$addition['name'], $addition['description'], $addition['id'], $input['id']]);
+                    $keptIds[] = $addition['id'];
+                } else {
+                    $new[] = $addition;
+                }
+            }
+            $delete = $this->db->prepare('DELETE FROM vi_inspection_additions WHERE id = ?');
+            foreach (array_diff($existingIds, $keptIds) as $removedId) {
+                $delete->execute([$removedId]);
+            }
+            $this->writeAdditions($input['id'], $new);
+            $this->db->commit();
+        } catch (Throwable $exception) {
+            $this->db->rollBack();
+            throw $exception;
+        }
+    }
+
+    /**
+     * Hard delete. A first inspection takes its correction entries with it.
+     * @return list<string> image file names to remove from disk after the commit
+     */
+    public function deleteInspection(int $id): array
+    {
+        $this->db->beginTransaction();
+        try {
+            $row = $this->inspectionRow($id, true);
+            if ($row === null) {
+                throw new VehicleInspectionNotFound('Inspection not found.');
+            }
+            $files = $this->db->prepare(
+                'SELECT g.filename FROM vi_inspection_images g JOIN vi_inspections i ON i.id = g.inspection_id WHERE i.id = ? OR i.parent_id = ?'
+            );
+            $files->execute([$id, $id]);
+            $filenames = $files->fetchAll(PDO::FETCH_COLUMN);
+            // parent_id has no CASCADE (see migration), so corrections go first
+            $this->db->prepare('DELETE FROM vi_inspections WHERE parent_id = ?')->execute([$id]);
+            $this->db->prepare('DELETE FROM vi_inspections WHERE id = ?')->execute([$id]);
+            $this->db->commit();
+            return $filenames;
+        } catch (Throwable $exception) {
+            $this->db->rollBack();
+            throw $exception;
+        }
+    }
+
+    /** @return list<string>|null customer codes of the given customer_data IDs */
+    public function customerCodes(?array $customerIds): ?array
+    {
+        if ($customerIds === null || $customerIds === []) {
+            return $customerIds;
+        }
+        $statement = $this->customerDb->prepare('SELECT CODE FROM customer_data WHERE ID IN (' . self::marks($customerIds) . ')');
+        $statement->execute(array_values($customerIds));
+        return array_values(array_filter(array_map('strval', $statement->fetchAll(PDO::FETCH_COLUMN)), 'strlen'));
+    }
+
+    /** Latest entry (first inspection or its newest correction) per vehicle and round. */
+    private static function latestEntrySql(): string
+    {
+        return 'SELECT x.round_id, x.customer_code, x.status, x.id FROM vi_inspections x ' .
+            'WHERE NOT EXISTS (SELECT 1 FROM vi_inspections y WHERE y.round_id = x.round_id AND y.vehicle_id = x.vehicle_id ' .
+            'AND (y.created_at > x.created_at OR (y.created_at = x.created_at AND y.id > x.id)))';
+    }
+
+    private function writeItems(int $id, array $items): void
+    {
+        $insert = $this->db->prepare('INSERT INTO vi_inspection_items (inspection_id, item_no, result, problem_type, description) VALUES (?, ?, ?, ?, ?)');
+        foreach ($items as $item) {
+            $insert->execute([$id, $item['itemNo'], $item['result'], $item['problemType'], $item['description']]);
+        }
+    }
+
+    private function writeAdditions(int $id, array $additions): void
+    {
+        $insert = $this->db->prepare('INSERT INTO vi_inspection_additions (inspection_id, name, description) VALUES (?, ?, ?)');
+        foreach ($additions as $addition) {
+            $insert->execute([$id, $addition['name'], $addition['description']]);
+        }
+    }
+
+    private function roundStatus(int $id, bool $lock = false): ?string
+    {
+        $statement = $this->db->prepare('SELECT status FROM vi_rounds WHERE id = ?' . ($lock ? ' FOR UPDATE' : ''));
+        $statement->execute([$id]);
+        $status = $statement->fetchColumn();
+        return $status === false ? null : (string) $status;
+    }
+
+    private function inspectionRow(int $id, bool $lock = false): ?array
+    {
+        $statement = $this->db->prepare('SELECT * FROM vi_inspections WHERE id = ?' . ($lock ? ' FOR UPDATE' : ''));
+        $statement->execute([$id]);
+        $row = $statement->fetch(PDO::FETCH_ASSOC);
+        return $row === false ? null : $row;
+    }
+
+    /** @return array{plate:string, code:?string} */
+    private function vehicle(int $id): array
+    {
+        $statement = $this->vehicleDb->prepare('SELECT VH_REGIS_PLATE, M_CUSTOMER FROM vehicles_data WHERE ID = ?');
+        $statement->execute([$id]);
+        $row = $statement->fetch(PDO::FETCH_ASSOC);
+        if ($row === false || !is_string($row['VH_REGIS_PLATE']) || trim($row['VH_REGIS_PLATE']) === '') {
+            throw new VehicleInspectionNotFound('Vehicle not found.');
+        }
+        $code = is_string($row['M_CUSTOMER']) ? trim($row['M_CUSTOMER']) : '';
+        return ['plate' => $row['VH_REGIS_PLATE'], 'code' => $code === '' ? null : $code];
+    }
+
+    /** @return array<string, array{shortName:?string, fullName:?string}> */
+    private function customerNames(array $codes): array
+    {
+        $codes = array_values(array_unique(array_filter($codes, 'is_string')));
+        if ($codes === []) {
+            return [];
+        }
+        $statement = $this->customerDb->prepare('SELECT CODE, SHORT_NAME, FULL_NAME FROM customer_data WHERE CODE IN (' . self::marks($codes) . ')');
+        $statement->execute($codes);
+        $names = [];
+        foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $names[(string) $row['CODE']] = ['shortName' => $row['SHORT_NAME'], 'fullName' => $row['FULL_NAME']];
+        }
+        return $names;
+    }
+
+    private function summary(array $row, array $names): array
+    {
+        $code = $row['customer_code'];
+        return [
+            'id' => (int) $row['id'],
+            'roundId' => (int) $row['round_id'],
+            'parentId' => $row['parent_id'] === null ? null : (int) $row['parent_id'],
+            'isCorrection' => $row['parent_id'] !== null,
+            'vehicleId' => (int) $row['vehicle_id'],
+            'registrationPlate' => $row['registration_plate'],
+            'customerCode' => $code,
+            'customerShortName' => $names[$code]['shortName'] ?? null,
+            'customerFactory' => $names[$code]['fullName'] ?? null,
+            'formType' => $row['form_type'],
+            'inspectionDate' => $row['inspection_date'],
+            'status' => $row['status'],
+            'reinspectionDate' => $row['reinspection_date'],
+            'recordedBy' => $row['recorded_by_name'],
+            'createdAt' => $row['created_at'],
+            'updatedAt' => $row['updated_at'],
+            'updatedBy' => $row['updated_by_name'],
+        ];
+    }
+
+    private static function marks(array $values): string
+    {
+        return implode(',', array_fill(0, count($values), '?'));
+    }
+
+    private static function isDuplicate(PDOException $exception): bool
+    {
+        return (int) ($exception->errorInfo[1] ?? 0) === 1062;
+    }
+
+    private static function now(): string
+    {
+        return (new DateTimeImmutable('now', new DateTimeZone('Asia/Bangkok')))->format('Y-m-d H:i:s');
+    }
+}

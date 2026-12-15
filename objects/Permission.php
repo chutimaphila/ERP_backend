@@ -25,6 +25,8 @@ final class Permission
     public const VEHICLE_DELETE = 'vehicle.delete';
     public const VEHICLE_EXPORT = 'vehicle.export';
     public const OP_ACCESS_MANAGE = 'op_access.manage';
+    public const VEHICLE_INSPECTION_READ = 'vehicle_inspection.read';
+    public const VEHICLE_INSPECTION_WRITE = 'vehicle_inspection.write';
 
     /** @param mixed $permission */
     public static function isKnown($permission): bool
@@ -50,6 +52,8 @@ final class Permission
             self::VEHICLE_DELETE,
             self::VEHICLE_EXPORT,
             self::OP_ACCESS_MANAGE,
+            self::VEHICLE_INSPECTION_READ,
+            self::VEHICLE_INSPECTION_WRITE,
         ], true);
     }
 }

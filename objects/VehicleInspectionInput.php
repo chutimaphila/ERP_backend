@@ -1,0 +1,191 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Validates Vehicle Inspection request bodies and derives the inspection status
+ * (docs/vehicle-inspection-scope.md). Throws InvalidArgumentException with a client-safe message.
+ */
+final class VehicleInspectionInput
+{
+    public const CHECKLIST_SIZE = 32;
+    public const FORM_TYPES = ['BUS', 'VAN', 'MINIBUS'];
+    private const MAX_TEXT = 2000;
+    private const MAX_ADDITIONS = 50;
+
+    /** @param mixed $body @return array{year:int, roundNo:int, month:int, remarks:?string} */
+    public static function round($body): array
+    {
+        $body = self::object($body);
+        return [
+            'year' => self::intRange($body['year'] ?? null, 2000, 2100, 'year'),
+            'roundNo' => self::intRange($body['roundNo'] ?? null, 1, 4, 'roundNo'),
+            'month' => self::intRange($body['month'] ?? null, 1, 12, 'month'),
+            'remarks' => self::optionalText($body['remarks'] ?? null, 'remarks'),
+        ];
+    }
+
+    /** @param mixed $value */
+    public static function id($value, string $field = 'id'): int
+    {
+        return self::intRange($value, 1, 4294967295, $field);
+    }
+
+    /**
+     * Body for create (with roundId/vehicleId/parentId) or update (with id).
+     * @param mixed $body
+     * @return array<string, mixed>
+     */
+    public static function inspection($body, bool $create): array
+    {
+        $body = self::object($body);
+        $result = $create
+            ? [
+                'roundId' => self::id($body['roundId'] ?? null, 'roundId'),
+                'vehicleId' => self::id($body['vehicleId'] ?? null, 'vehicleId'),
+                'parentId' => ($body['parentId'] ?? null) === null ? null : self::id($body['parentId'], 'parentId'),
+            ]
+            : ['id' => self::id($body['id'] ?? null)];
+
+        $formType = $body['formType'] ?? null;
+        if (!is_string($formType) || !in_array($formType, self::FORM_TYPES, true)) {
+            throw new InvalidArgumentException('Invalid formType.');
+        }
+        $mileage = $body['mileage'] ?? null;
+        $result['formType'] = $formType;
+        $result['mileage'] = $mileage === null || $mileage === '' ? null : self::intRange($mileage, 0, 9999999, 'mileage');
+        $result['inspectionDate'] = self::date($body['inspectionDate'] ?? null, 'inspectionDate');
+        $result['items'] = self::items($body['items'] ?? null);
+        $result['additions'] = self::additions($body['additions'] ?? []);
+        $result['remarks'] = self::optionalText($body['remarks'] ?? null, 'remarks');
+        $result['status'] = self::status($result['items'], $result['additions']);
+
+        $reinspection = $body['reinspectionDate'] ?? null;
+        if ($result['status'] === 'PASSED') {
+            $result['reinspectionDate'] = null; // not needed and not kept when everything passed
+        } else {
+            $result['reinspectionDate'] = self::date($reinspection, 'reinspectionDate');
+            if ($result['reinspectionDate'] < $result['inspectionDate']) {
+                throw new InvalidArgumentException('reinspectionDate must be on or after inspectionDate.');
+            }
+        }
+        return $result;
+    }
+
+    /**
+     * PASSED only when all 32 items pass and there is no Addition; otherwise PENDING_CORRECTION.
+     * @param list<array{result:string}> $items
+     */
+    public static function status(array $items, array $additions): string
+    {
+        foreach ($items as $item) {
+            if ($item['result'] !== 'PASS') {
+                return 'PENDING_CORRECTION';
+            }
+        }
+        return $additions === [] ? 'PASSED' : 'PENDING_CORRECTION';
+    }
+
+    /** @param mixed $value @return list<array{itemNo:int, result:string, problemType:?string, description:?string}> */
+    private static function items($value): array
+    {
+        if (!is_array($value) || count($value) !== self::CHECKLIST_SIZE) {
+            throw new InvalidArgumentException('items must contain exactly 32 results.');
+        }
+        $items = [];
+        foreach ($value as $raw) {
+            $raw = self::object($raw);
+            $no = self::intRange($raw['itemNo'] ?? null, 1, self::CHECKLIST_SIZE, 'itemNo');
+            if (isset($items[$no])) {
+                throw new InvalidArgumentException('Duplicate itemNo.');
+            }
+            $result = $raw['result'] ?? null;
+            if ($result !== 'PASS' && $result !== 'FAIL') {
+                throw new InvalidArgumentException('Invalid item result.');
+            }
+            $problemType = null;
+            $description = null;
+            if ($result === 'FAIL') { // PASS keeps no stale failure details
+                $problemType = self::requiredText($raw['problemType'] ?? null, 'problemType', 100);
+                $description = self::requiredText($raw['description'] ?? null, 'description', self::MAX_TEXT);
+            }
+            $items[$no] = ['itemNo' => $no, 'result' => $result, 'problemType' => $problemType, 'description' => $description];
+        }
+        ksort($items);
+        return array_values($items);
+    }
+
+    /** @param mixed $value @return list<array{id:?int, name:string, description:string}> */
+    private static function additions($value): array
+    {
+        if (!is_array($value) || count($value) > self::MAX_ADDITIONS || ($value !== [] && array_keys($value) !== range(0, count($value) - 1))) {
+            throw new InvalidArgumentException('Invalid additions.');
+        }
+        return array_map(static function ($raw): array {
+            $raw = self::object($raw);
+            return [
+                // id only matters on update: it keeps an existing Addition (and its images)
+                'id' => ($raw['id'] ?? null) === null ? null : self::id($raw['id'], 'addition id'),
+                'name' => self::requiredText($raw['name'] ?? null, 'addition name', 255),
+                'description' => self::requiredText($raw['description'] ?? null, 'addition description', self::MAX_TEXT),
+            ];
+        }, $value);
+    }
+
+    /** @param mixed $value @return array<string, mixed> */
+    private static function object($value): array
+    {
+        if (!is_array($value) || ($value !== [] && array_keys($value) === range(0, count($value) - 1))) {
+            throw new InvalidArgumentException('Invalid request body.');
+        }
+        return $value;
+    }
+
+    /** @param mixed $value */
+    private static function intRange($value, int $min, int $max, string $field): int
+    {
+        if (is_string($value) && preg_match('/\A[0-9]{1,10}\z/', $value) === 1) {
+            $value = (int) $value;
+        }
+        if (!is_int($value) || $value < $min || $value > $max) {
+            throw new InvalidArgumentException("Invalid {$field}.");
+        }
+        return $value;
+    }
+
+    /** @param mixed $value */
+    private static function date($value, string $field): string
+    {
+        if (!is_string($value) || preg_match('/\A(\d{4})-(\d{2})-(\d{2})\z/', $value, $m) !== 1
+            || !checkdate((int) $m[2], (int) $m[3], (int) $m[1]) || (int) $m[1] < 2000 || (int) $m[1] > 2100) {
+            throw new InvalidArgumentException("Invalid {$field}."); // Gregorian YYYY-MM-DD only
+        }
+        return $value;
+    }
+
+    /** @param mixed $value */
+    private static function requiredText($value, string $field, int $max): string
+    {
+        $text = self::optionalText($value, $field, $max);
+        if ($text === null) {
+            throw new InvalidArgumentException("{$field} is required.");
+        }
+        return $text;
+    }
+
+    /** @param mixed $value */
+    private static function optionalText($value, string $field, int $max = self::MAX_TEXT): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+        if (!is_string($value) || !mb_check_encoding($value, 'UTF-8') || preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/', $value) === 1) {
+            throw new InvalidArgumentException("Invalid {$field}.");
+        }
+        $value = trim($value);
+        if (mb_strlen($value) > $max) {
+            throw new InvalidArgumentException("{$field} is too long.");
+        }
+        return $value === '' ? null : $value;
+    }
+}

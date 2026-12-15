@@ -365,6 +365,13 @@ foreach ($vehicleRoles as $role) {
     if ($role === 'Admin') {
         $expectedProductionPolicy[$role][] = Permission::VEHICLE_DELETE;
     }
+    // Vehicle Inspection (docs/vehicle-inspection-scope.md): read for five roles, write for Maintenance and AdminIT only
+    if (in_array($role, ['Operation', 'Maintenance', 'AdminHR', 'Managing Director', 'AdminIT'], true)) {
+        $expectedProductionPolicy[$role][] = Permission::VEHICLE_INSPECTION_READ;
+    }
+    if (in_array($role, ['Maintenance', 'AdminIT'], true)) {
+        $expectedProductionPolicy[$role][] = Permission::VEHICLE_INSPECTION_WRITE;
+    }
 }
 rolePolicyAssert($productionPolicy === $expectedProductionPolicy, 'Production role policy does not match the approved Driver privacy permissions.');
 $productionPolicyObject = RoleAuthorizationPolicy::fromArray($productionPolicy);

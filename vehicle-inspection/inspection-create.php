@@ -1,0 +1,15 @@
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/../config/use_local_profile_session.php';
+require_once __DIR__ . '/../objects/VehicleInspectionEndpoint.php';
+
+// POST /api/vehicle-inspection/inspections/create: first inspection (parentId null, open round) or correction entry.
+// The server derives status and records the logged-in user's full name.
+$actor = VehicleInspectionEndpoint::begin('POST', Permission::VEHICLE_INSPECTION_WRITE);
+VehicleInspectionEndpoint::run(static function () use ($actor): void {
+    $input = VehicleInspectionInput::inspection(VehicleInspectionEndpoint::body(), true);
+    $id = VehicleInspectionEndpoint::store()->createInspection($input, $actor);
+    sendResponse(201, 'success', 'Inspection saved.', ['id' => $id, 'status' => $input['status']]);
+});

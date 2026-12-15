@@ -71,3 +71,22 @@ GET /api/vehicle-inspection/search?keyword=TEST&page=1&limit=20
 Expected statuses for both endpoints: `400` invalid query parameters (after authorization), `401` authentication required/invalid, `403` forbidden or ineligible, `405` unsupported method (after authorization), `500` unexpected lookup failure and `503` authorization configuration/dependency unavailable. Exact lookup returns `404` when no plate matches. Search returns `200` with an empty list when no keyword matches. Internal database details are not returned. The shared core handles CORS preflight `OPTIONS` with `204` before endpoint authorization.
 
 Vehicle and employee master data are read through `kpattgroup_admin`; customer data is read through `kpattgroup_mk`. Both are ERP master databases and are SELECT-only within this module. Neither endpoint accesses `kpattgroup_vehicles`.
+
+## Rounds and inspection results (step 1)
+
+All endpoints need a logged-in user (no anonymous Local access): standalone session in Production, loopback plus Local Microsoft profile or standalone session in Local. POST also needs a trusted Origin, `Content-Type: application/json` and the session CSRF token. Operation users only see entries of factories in `user_customer_access` (404 for others). Errors: 400 invalid body, 401, 403, 404, 405, 409 conflict, 413, 415, 503.
+
+| Method and path | Permission | Body / query | Result |
+|---|---|---|---|
+| GET `/api/vehicle-inspection/rounds` | read | | rounds newest first with `inspectedVehicles`, `pendingCorrectionVehicles` (latest entry per vehicle) |
+| POST `/api/vehicle-inspection/rounds/create` | write | `{year (Gregorian), roundNo 1-4, month 1-12, remarks?}` | 201 `{id}`; 409 if (year, roundNo) exists |
+| POST `/api/vehicle-inspection/rounds/close` | write | `{id}` | closed rounds accept correction entries only |
+| GET `/api/vehicle-inspection/inspections?roundId=` | read | | entries without checklist details, oldest first |
+| GET `/api/vehicle-inspection/inspection?id=` | read | | entry with `items` (32), `additions`, `correctionIds` |
+| POST `/api/vehicle-inspection/inspections/create` | write | see below plus `roundId, vehicleId, parentId` (null = first inspection) | 201 `{id, status}`; 409 vehicle already inspected in round, or round closed |
+| POST `/api/vehicle-inspection/inspections/update` | write | see below plus `id` | stores last updated at/by only |
+| POST `/api/vehicle-inspection/inspections/delete` | write | `{id}` | hard delete; a first inspection takes its corrections |
+
+Inspection fields: `formType` BUS/VAN/MINIBUS, `mileage?`, `inspectionDate` YYYY-MM-DD (Gregorian), `items` exactly 32 `{itemNo, result PASS|FAIL, problemType, description}` (both required for FAIL, dropped for PASS), `additions` `[{id?, name, description}]` (`id` keeps an existing Addition on update), `reinspectionDate` (required and >= inspectionDate unless PASSED), `remarks?`. The server derives `status` (PASSED only when all 32 pass and there is no Addition) and records the logged-in user's `users.fullname`. A correction entry must name the round's first inspection of the same vehicle.
+
+Tests: `tests/VehicleInspectionInputTest.php` (default suite) and opt-in `tests/VehicleInspectionStoreLocalIntegration.php` (Local 127.0.0.1:3307, synthetic year-2099 rows, cleaned up).
