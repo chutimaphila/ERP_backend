@@ -2,8 +2,19 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/Permission.php';
+
 final class DriverFieldPolicy
 {
+    private const SENSITIVE_FIELDS = [
+        'ID', 'RFID', 'BDATE', 'IDENNO', 'IDCARD_EXP',
+        'ADDRESS', 'DISTRICTS', 'AMPHURES', 'PROVINCES', 'ZIPCODE',
+        'BANK_ACCOUNT', 'BANK_NAME', 'BANK_OWNER', 'HEALTHCHECKUP_NAME',
+        'CRIMINALRECORD_NAME', 'IDCARD_NAME', 'DRIVINGLICENSE_NAME',
+    ];
+
+    private const BANK_FIELDS = ['BANK_ACCOUNT', 'BANK_NAME', 'BANK_OWNER'];
+
     private const API_FIELDS = [
         'CODE',
         'EMPLOYEE_CODE',
@@ -19,6 +30,32 @@ final class DriverFieldPolicy
         'REGISTOR',
         'M_CUSTOMER',
         'UDATE',
+        'ID',
+        'RFID',
+        'EnglishTitlename',
+        'EnglishFirstname',
+        'EnglishLastname',
+        'DEPT',
+        'BDATE',
+        'RESIGN',
+        'IDENNO',
+        'IDCARD_EXP',
+        'TEL',
+        'ADDRESS',
+        'DISTRICTS',
+        'AMPHURES',
+        'PROVINCES',
+        'ZIPCODE',
+        'BANK_ACCOUNT',
+        'BANK_NAME',
+        'BANK_OWNER',
+        'DRIVER_LC_ISSUE',
+        'DRIVER_LC_ISSUE_LOCA',
+        'HEALTHCHECKUP_NAME',
+        'CRIMINALRECORD_NAME',
+        'PROFILEIMAGE_NAME',
+        'IDCARD_NAME',
+        'DRIVINGLICENSE_NAME',
         'CUSTOMER_FULL_NAME',
         'CUSTOMER_SHORT_NAME',
         'vehicles',
@@ -28,6 +65,12 @@ final class DriverFieldPolicy
         'CODE', 'EMPLOYEE_CODE', 'TITLE_NAME', 'FNAME', 'LNAME',
         'EMPLOYEE_TYPE', 'POSIT', 'DRIVER_LC_NO', 'DRIVER_LC_TYPE',
         'DRIVER_LC_EXP', 'HEALTHCHECKUP_DATE', 'REGISTOR', 'M_CUSTOMER', 'UDATE',
+        'ID', 'RFID', 'EnglishTitlename', 'EnglishFirstname', 'EnglishLastname',
+        'DEPT', 'BDATE', 'RESIGN', 'IDENNO', 'IDCARD_EXP', 'TEL', 'ADDRESS',
+        'DISTRICTS', 'AMPHURES', 'PROVINCES', 'ZIPCODE', 'BANK_ACCOUNT',
+        'BANK_NAME', 'BANK_OWNER', 'DRIVER_LC_ISSUE', 'DRIVER_LC_ISSUE_LOCA',
+        'HEALTHCHECKUP_NAME', 'CRIMINALRECORD_NAME', 'PROFILEIMAGE_NAME',
+        'IDCARD_NAME', 'DRIVINGLICENSE_NAME',
     ];
 
     private const CSV_COLUMNS = [
@@ -111,6 +154,20 @@ final class DriverFieldPolicy
         return self::EMPLOYEE_FIELDS;
     }
 
+    /** Return the API projection authorized by the Backend-calculated permission list. */
+    public static function fieldsForPermissions(array $permissions): array
+    {
+        if (in_array(Permission::DRIVER_SENSITIVE_READ, $permissions, true)) {
+            return self::API_FIELDS;
+        }
+
+        $canReadBank = in_array(Permission::DRIVER_BANK_READ, $permissions, true);
+        return array_values(array_filter(self::API_FIELDS, static function (string $field) use ($canReadBank): bool {
+            return !in_array($field, self::SENSITIVE_FIELDS, true)
+                || ($canReadBank && in_array($field, self::BANK_FIELDS, true));
+        }));
+    }
+
     public static function csvFields(): array
     {
         return array_values(array_column(self::CSV_COLUMNS, 'field'));
@@ -121,13 +178,16 @@ final class DriverFieldPolicy
         return self::CSV_COLUMNS;
     }
 
-    public static function toApiResponse(array $row): array
+    public static function toApiResponse(array $row, array $permissions = []): array
     {
         self::assertCode($row['CODE'] ?? null);
         self::assertEmployeeCode($row['EMPLOYEE_CODE'] ?? null);
 
         $response = [];
-        foreach (self::EMPLOYEE_FIELDS as $field) {
+        foreach (self::fieldsForPermissions($permissions) as $field) {
+            if ($field === 'CUSTOMER_FULL_NAME' || $field === 'CUSTOMER_SHORT_NAME' || $field === 'vehicles') {
+                continue;
+            }
             $response[$field] = array_key_exists($field, $row)
                 ? $row[$field]
                 : null;
@@ -140,21 +200,24 @@ final class DriverFieldPolicy
     }
 
     /** Add document availability flags to protected Driver Detail only. */
-    public static function toDetailApiResponse(array $row): array
+    public static function toDetailApiResponse(array $row, array $permissions = []): array
     {
-        $response = self::toApiResponse($row);
-        $response['documents'] = [
-            'criminalRecord' => [
-                'available' => self::hasDocumentReference($row['CRIMINALRECORD_NAME'] ?? null),
-            ],
-            'drivingLicense' => [
-                'available' => self::hasDocumentReference($row['DRIVINGLICENSE_NAME'] ?? null),
-            ],
-        ];
+        $response = self::toApiResponse($row, $permissions);
+        if (in_array(Permission::DRIVER_SENSITIVE_READ, $permissions, true)) {
+            $response['documents'] = [
+                'criminalRecord' => [
+                    'available' => self::hasDocumentReference($row['CRIMINALRECORD_NAME'] ?? null),
+                ],
+                'drivingLicense' => [
+                    'available' => self::hasDocumentReference($row['DRIVINGLICENSE_NAME'] ?? null),
+                ],
+            ];
+        }
         return $response;
     }
 
-    private static function hasDocumentReference(mixed $reference): bool
+    /** @param mixed $reference */
+    private static function hasDocumentReference($reference): bool
     {
         return is_string($reference) && trim($reference) !== '';
     }
@@ -182,7 +245,8 @@ final class DriverFieldPolicy
         return $csvRow;
     }
 
-    public static function csvValue(mixed $value): string
+    /** @param mixed $value */
+    public static function csvValue($value): string
     {
         $text = $value === null ? '' : (string) $value;
         if (preg_match('/^[\s\x00-\x1F]*[=+\-@]/u', $text) === 1) {
@@ -192,7 +256,8 @@ final class DriverFieldPolicy
         return $text;
     }
 
-    private static function assertCode(mixed $code): void
+    /** @param mixed $code */
+    private static function assertCode($code): void
     {
         if (!is_string($code)) {
             throw new InvalidArgumentException('Invalid driver identifier.');
@@ -208,7 +273,8 @@ final class DriverFieldPolicy
         }
     }
 
-    private static function assertEmployeeCode(mixed $employeeCode): void
+    /** @param mixed $employeeCode */
+    private static function assertEmployeeCode($employeeCode): void
     {
         if (
             !is_string($employeeCode) &&

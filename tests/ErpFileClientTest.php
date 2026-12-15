@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/fixtures/php74_test_polyfills.php';
 require_once __DIR__ . '/../objects/ErpFileClient.php';
 require_once __DIR__ . '/fixtures/synthetic_employee_files.php';
 
@@ -63,6 +64,7 @@ foreach ($images as [$mime, $bytes, $filename]) {
 $documentMappings = [
     ['criminalrecord', 'criminalRecordDocument', '/api/download/employee_criminalrecord', 'criminalrecord_file', 'employee-criminal-record.pdf'],
     ['drivinglicense', 'drivingLicenseDocument', '/api/download/employee_drivinglicense', 'drivinglicense', 'employee-driving-license.pdf'],
+    ['idcard', 'idCardDocument', '/api/download/employee_idcard', 'idcard', 'employee-id-card.pdf'],
 ];
 foreach ($documentMappings as [$type, $method, $path, $parameter, $filename]) {
     $documentRequest = [];
@@ -78,6 +80,26 @@ foreach ($documentMappings as [$type, $method, $path, $parameter, $filename]) {
     erpFileAssert($documentRequest['options']['verify_peer'] === true && $documentRequest['options']['verify_host'] === 2 && $documentRequest['options']['follow_redirects'] === false, 'Employee document TLS/redirect controls are unsafe.');
 }
 
+$vehicleDocumentMappings = [
+    ['vehicleRegistrationDocument', '/api/download/vehicle_registor', 'registor', 'vehicle-registration.pdf'],
+    ['vehicleInsuranceDocument', '/api/download/vehicle_insurace', 'insurace', 'vehicle-insurance.pdf'],
+    ['vehicleActDocument', '/api/download/vehicle_act', 'act', 'vehicle-act.pdf'],
+    ['vehicleTaxDocument', '/api/download/vehicle_tax', 'tax', 'vehicle-tax.pdf'],
+];
+foreach ($vehicleDocumentMappings as [$method, $path, $parameter, $filename]) {
+    $vehicleRequest = [];
+    $vehicleClient = new ErpFileClient(static function (string $url, array $options) use (&$vehicleRequest, $pdf): array {
+        $vehicleRequest = ['url' => $url, 'options' => $options];
+        return ['status' => 200, 'content_type' => 'application/pdf', 'body' => $pdf];
+    }, 'https://kpattgroup.com');
+    $vehicleFile = $vehicleClient->{$method}('registration ref/+ 01.pdf');
+    erpFileAssert($vehicleFile->contentType() === 'application/pdf' && $vehicleFile->disposition() === 'inline', 'Vehicle document was not returned inline with validated MIME.');
+    erpFileAssert($vehicleFile->filename() === $filename, 'Vehicle document filename was not generated safely.');
+    erpFileAssert($vehicleRequest['url'] === 'https://kpattgroup.com' . $path . '?' . $parameter . '=registration%20ref%2F%2B%2001.pdf', 'Vehicle upstream path, query name, or RFC 3986 encoding changed.');
+    erpFileAssert($vehicleRequest['options']['verify_peer'] === true && $vehicleRequest['options']['verify_host'] === 2 && $vehicleRequest['options']['follow_redirects'] === false, 'Vehicle document TLS/redirect controls are unsafe.');
+    erpFileAssert($vehicleRequest['options']['timeout'] === 30 && $vehicleRequest['options']['max_response_bytes'] === 20 * 1024 * 1024, 'Vehicle document transfer bounds changed.');
+}
+
 $configuredOriginRequest = null;
 $configuredOriginClient = new ErpFileClient(static function (string $url, array $options) use (&$configuredOriginRequest, $pdf): array {
     $configuredOriginRequest = $url;
@@ -89,11 +111,11 @@ foreach (['http://erp.example.test', 'https://erp.example.test/path', 'https://u
     try {
         new ErpFileClient(null, $invalidOrigin);
         throw new RuntimeException('Unsafe ERP file origin was accepted.');
-    } catch (InvalidArgumentException) {
+    } catch (InvalidArgumentException $exception) {
     }
 }
 
-foreach ([['criminalRecordDocument', 'application/pdf'], ['drivingLicenseDocument', 'image/png']] as [$method, $mime]) {
+foreach ([['criminalRecordDocument', 'application/pdf'], ['drivingLicenseDocument', 'image/png'], ['idCardDocument', 'image/png']] as [$method, $mime]) {
     $body = $mime === 'application/pdf' ? $pdf : safeopSyntheticImage('image/png');
     $imageOrPdf = (new ErpFileClient(static fn() => ['status' => 200, 'content_type' => $mime, 'body' => $body]))->{$method}('synthetic-ref');
     erpFileAssert($imageOrPdf->contentType() === $mime && $imageOrPdf->disposition() === 'attachment', 'Employee document did not support a verified PDF/image format.');
@@ -115,6 +137,14 @@ foreach ([401, 403, 500] as $status) {
 erpFileFails('unsupported_content_type', static function (): void {
     (new ErpFileClient(static fn() => ['status' => 200, 'content_type' => 'text/html', 'body' => '<html>login</html>']))->drivingLicenseDocument('safe-ref');
 }, ['<html>']);
+try {
+    (new ErpFileClient(static fn() => ['status' => 200, 'content_type' => 'text/html; charset=UTF-8', 'body' => '<html>synthetic login</html>']))->criminalRecordDocument('safe-ref');
+    throw new RuntimeException('Unsupported upstream MIME type was accepted.');
+} catch (ErpFileException $exception) {
+    erpFileAssert($exception->reason() === 'unsupported_content_type', 'Unsupported MIME type used an unexpected reason.');
+    erpFileAssert($exception->upstreamContentType() === 'text/html', 'Safe upstream MIME diagnostic was not normalized.');
+    erpFileAssert(!str_contains($exception->getMessage(), 'synthetic login'), 'Upstream body leaked through the MIME diagnostic.');
+}
 erpFileFails('file_too_large', static function (): void {
     (new ErpFileClient(static fn() => ['status' => 200, 'content_type' => 'application/pdf', 'body' => "%PDF-1.7\n" . str_repeat('x', 20 * 1024 * 1024)]))->criminalRecordDocument('safe-ref');
 });
@@ -161,6 +191,9 @@ foreach ([302, 403, 500] as $status) {
 erpFileFails('upstream_unavailable', static function (): void {
     (new ErpFileClient(static function (): array { throw new RuntimeException('secret reference and response'); }))->healthCheckDocument('safe-ref');
 }, ['secret reference and response']);
+$transportDiagnostic = new ErpFileException('upstream_unavailable', null, null, 28);
+erpFileAssert($transportDiagnostic->transportErrorCode() === 28, 'Safe cURL transport error code was not retained.');
+erpFileAssert((new ErpFileException('upstream_unavailable', null, null, -1))->transportErrorCode() === null, 'Invalid cURL error code was retained.');
 erpFileFails('invalid_reference', static function (): void {
     (new ErpFileClient(static fn() => []))->profileImage("bad\nreference");
 });

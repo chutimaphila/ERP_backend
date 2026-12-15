@@ -1,0 +1,25 @@
+{
+  "application": "NEWERP Backend",
+  "host": "kpattgroup.com",
+  "protocol": "ExplicitTls",
+  "port": 21,
+  "username": "dev-kpatt-backend@kpattgroup.com",
+  "remoteRoot": "/",
+  "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/",
+  "credentialPath": "%LOCALAPPDATA%\\KPATT-Deploy\\backend.credential",
+  "winscpAssemblyCandidates": [
+    "%ProgramFiles(x86)%\\WinSCP\\WinSCPnet.dll",
+    "%ProgramFiles%\\WinSCP\\WinSCPnet.dll"
+  ],
+  "backupDirectory": "deployment-backups/backend",
+  "logDirectory": "deployment-logs/backend",
+  "rootMarkers": [
+    "production_api.php",
+    "composer.json",
+    "config/api_routes.php",
+    "objects/ApiRouteDispatcher.php",
+    "objects/AccountProfileLookup.php",
+    "objects/UserSignatureEndpoint.php"
+  ],
+  "forbiddenRootMarkers": ["index.html", "static"]
+}

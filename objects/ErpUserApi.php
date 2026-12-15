@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/PhpCompatibility.php';
+
 require_once __DIR__ . '/ErpApiClient.php';
 require_once __DIR__ . '/VerifiedMicrosoftIdentity.php';
 require_once __DIR__ . '/ErpAuthenticationResult.php';
@@ -48,7 +50,7 @@ final class ErpUserApi
     {
         $user = $response['user'] ?? null;
         $token = $response['accessToken'] ?? null;
-        if (!is_array($user) || array_is_list($user)) {
+        if (!is_array($user) || PhpCompatibility::isList($user)) {
             throw new UnexpectedValueException('ERP authentication response is invalid.');
         }
         $userId = $user['id'] ?? null;

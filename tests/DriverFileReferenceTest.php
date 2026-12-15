@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/fixtures/php74_test_polyfills.php';
 require_once __DIR__ . '/../objects/Driver.php';
 
 function driverFileRefAssert(bool $condition, string $message): void
@@ -14,24 +15,31 @@ function driverFileRefAssert(bool $condition, string $message): void
 final class DriverFileRefStatement extends PDOStatement
 {
     private array $bindings = [];
+    private $connection;
+    private $query;
 
-    public function __construct(private DriverFileRefPdo $connection, private string $query)
+    public function __construct(DriverFileRefPdo $connection, string $query)
     {
+        $this->connection = $connection;
+        $this->query = $query;
     }
 
-    public function bindValue(string|int $param, mixed $value, int $type = PDO::PARAM_STR): bool
+    #[\ReturnTypeWillChange]
+    public function bindValue($param, $value, $type = PDO::PARAM_STR)
     {
         $this->bindings[$param] = [$value, $type];
         return true;
     }
 
-    public function execute(?array $params = null): bool
+    #[\ReturnTypeWillChange]
+    public function execute($params = null)
     {
         $this->connection->executed[] = ['query' => $this->query, 'bindings' => $this->bindings];
         return true;
     }
 
-    public function fetchAll(int $mode = PDO::FETCH_DEFAULT, mixed ...$args): array
+    #[\ReturnTypeWillChange]
+    public function fetchAll($mode = null, $className = null, $constructorArguments = null, ...$args)
     {
         return $this->connection->rows;
     }
@@ -40,12 +48,15 @@ final class DriverFileRefStatement extends PDOStatement
 final class DriverFileRefPdo extends PDO
 {
     public array $executed = [];
+    public array $rows;
 
-    public function __construct(public array $rows = [])
+    public function __construct(array $rows = [])
     {
+        $this->rows = $rows;
     }
 
-    public function prepare(string $query, array $options = []): PDOStatement|false
+    #[\ReturnTypeWillChange]
+    public function prepare($query, $options = [])
     {
         return new DriverFileRefStatement($this, $query);
     }
@@ -81,20 +92,46 @@ driverFileRefAssert($documentQuery['bindings'][':employee_code'] === ['001234', 
 $licensePdo = new DriverFileRefPdo([['EMPLOYEE_CODE' => '001234', 'DRIVINGLICENSE_NAME' => 'synthetic-license-file']]);
 driverFileRefAssert((new Driver($licensePdo))->getDocumentReferenceByEmployeeCode('001234', 'drivinglicense') === 'synthetic-license-file', 'Driving license reference lookup failed.');
 driverFileRefAssert(str_contains($licensePdo->executed[0]['query'], 'SELECT EMPLOYEE_CODE, DRIVINGLICENSE_NAME'), 'License lookup selected an incorrect source column.');
+$idCardPdo = new DriverFileRefPdo([['EMPLOYEE_CODE' => '000123', 'IDCARD_NAME' => 'synthetic-id-card-reference']]);
+driverFileRefAssert((new Driver($idCardPdo))->getDocumentReferenceByEmployeeCode('000123', 'idcard') === 'synthetic-id-card-reference', 'ID-card reference lookup failed.');
+driverFileRefAssert(str_contains($idCardPdo->executed[0]['query'], 'SELECT EMPLOYEE_CODE, IDCARD_NAME'), 'ID-card lookup selected an incorrect source column.');
+$storedReferenceMappings = [
+    'healthcheck' => ['HEALTHCHECKUP_NAME', 'synthetic-health-reference'],
+    'profile' => ['PROFILEIMAGE_NAME', 'synthetic-profile-reference'],
+    'criminalrecord' => ['CRIMINALRECORD_NAME', 'synthetic-criminal-reference'],
+    'drivinglicense' => ['DRIVINGLICENSE_NAME', 'synthetic-license-reference'],
+    'idcard' => ['IDCARD_NAME', 'synthetic-idcard-reference'],
+];
+foreach ($storedReferenceMappings as $type => [$column, $reference]) {
+    $storedReferencePdo = new DriverFileRefPdo([[$column => $reference]]);
+    driverFileRefAssert(
+        (new Driver($storedReferencePdo))->getDocumentReferenceByStoredValue($type, $reference) === $reference,
+        'Stored database reference was not verified for ' . $type . '.'
+    );
+    $query = $storedReferencePdo->executed[0];
+    driverFileRefAssert(str_contains($query['query'], 'SELECT ' . $column), 'Stored reference lookup used the wrong source column.');
+    driverFileRefAssert(str_contains($query['query'], 'BINARY ' . $column . ' = BINARY :reference'), 'Stored reference lookup did not perform an exact match.');
+    driverFileRefAssert(str_contains($query['query'], 'RESIGN IS NULL'), 'Stored reference lookup did not limit access to active drivers.');
+    driverFileRefAssert($query['bindings'][':reference'] === [$reference, PDO::PARAM_STR], 'Stored reference was not bound as a string.');
+}
+driverFileRefAssert(
+    (new Driver(new DriverFileRefPdo()))->getDocumentReferenceByStoredValue('idcard', 'missing-reference') === null,
+    'Unknown stored document reference was not rejected.'
+);
 foreach ([[], [['CRIMINALRECORD_NAME' => null]], [['CRIMINALRECORD_NAME' => '']], [['CRIMINALRECORD_NAME' => '   ']]] as $rows) {
     driverFileRefAssert((new Driver(new DriverFileRefPdo($rows)))->getDocumentReferenceByEmployeeCode('001234', 'criminalrecord') === null, 'Missing criminal record reference was not handled as absent.');
 }
 try {
     (new Driver(new DriverFileRefPdo()))->getDocumentReferenceByEmployeeCode('001234', 'PROFILEIMAGE_NAME');
     throw new RuntimeException('Unapproved document type was accepted.');
-} catch (InvalidArgumentException) {
+} catch (InvalidArgumentException $exception) {
 }
 foreach (['', '1234567', "bad\ncode"] as $invalidEmployeeCode) {
     $invalidDocumentPdo = new DriverFileRefPdo();
     try {
         (new Driver($invalidDocumentPdo))->getDocumentReferenceByEmployeeCode($invalidEmployeeCode, 'drivinglicense');
         throw new RuntimeException('Invalid employee code was accepted.');
-    } catch (InvalidArgumentException) {
+    } catch (InvalidArgumentException $exception) {
         driverFileRefAssert($invalidDocumentPdo->executed === [], 'Invalid employee code reached the database.');
     }
 }
@@ -130,7 +167,7 @@ $invalidPdo = new DriverFileRefPdo([]);
 try {
     (new Driver($invalidPdo))->getProfileImageFileReferenceByCode('../invalid');
     throw new RuntimeException('Invalid CODE was accepted.');
-} catch (InvalidArgumentException) {
+    } catch (InvalidArgumentException $exception) {
     driverFileRefAssert($invalidPdo->executed === [], 'Invalid CODE reached the database.');
 }
 

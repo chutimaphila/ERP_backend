@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/fixtures/php74_test_polyfills.php';
 require_once __DIR__ . '/../objects/AccountProfileLookup.php';
 
 function accountProfileAssert(bool $condition, string $message): void
@@ -13,20 +14,24 @@ final class AccountProfileFixtureStatement extends PDOStatement
 {
     public array $bindings = [];
     public bool $executed = false;
-    public function __construct(private AccountProfileFixturePdo $connection) {}
-    public function bindValue(string|int $param, mixed $value, int $type = PDO::PARAM_STR): bool
+    private $connection;
+    public function __construct(AccountProfileFixturePdo $connection) { $this->connection = $connection; }
+    #[\ReturnTypeWillChange]
+    public function bindValue($param, $value, $type = PDO::PARAM_STR)
     {
         $this->bindings[$param] = [$value, $type];
         return true;
     }
-    public function execute(?array $params = null): bool
+    #[\ReturnTypeWillChange]
+    public function execute($params = null)
     {
         $this->executed = true;
         $this->connection->lastStatement = $this;
         if ($this->connection->failure) throw new PDOException('synthetic database secret');
         return true;
     }
-    public function fetchAll(int $mode = PDO::FETCH_DEFAULT, mixed ...$args): array
+    #[\ReturnTypeWillChange]
+    public function fetchAll($mode = null, $className = null, $constructorArguments = null, ...$args)
     {
         return $this->connection->rows;
     }
@@ -35,8 +40,11 @@ final class AccountProfileFixtureStatement extends PDOStatement
 final class AccountProfileFixturePdo extends PDO
 {
     public ?AccountProfileFixtureStatement $lastStatement = null;
-    public function __construct(public array $rows = [], public bool $failure = false) {}
-    public function prepare(string $query, array $options = []): PDOStatement|false
+    public array $rows;
+    public bool $failure;
+    public function __construct(array $rows = [], bool $failure = false) { $this->rows = $rows; $this->failure = $failure; }
+    #[\ReturnTypeWillChange]
+    public function prepare($query, $options = [])
     {
         $this->query = $query;
         return new AccountProfileFixtureStatement($this);
@@ -76,8 +84,8 @@ $db = new AccountProfileFixturePdo([[
 $profile = (new AccountProfileLookup($db))->findForVerifiedIdentity(identityForProfile());
 accountProfileAssert($profile === ['fullname' => 'Example User', 'role' => 'AdminHR', 'posit' => 'Staff'], 'Profile values or allowlist mismatch.');
 accountProfileAssert($db->query === 'SELECT fullname, role, posit, m365_oid FROM users WHERE LOWER(TRIM(email)) = :email LIMIT 2', 'Profile query must use explicit columns, normalization and ambiguity limit.');
-accountProfileAssert($db->lastStatement?->bindings === [':email' => ['user@example.test', PDO::PARAM_STR]], 'Normalized email was not bound as a string.');
-accountProfileAssert($db->lastStatement?->executed === true, 'Prepared profile statement was not executed.');
+accountProfileAssert($db->lastStatement !== null && $db->lastStatement->bindings === [':email' => ['user@example.test', PDO::PARAM_STR]], 'Normalized email was not bound as a string.');
+accountProfileAssert($db->lastStatement !== null && $db->lastStatement->executed === true, 'Prepared profile statement was not executed.');
 accountProfileAssert(!array_key_exists('password', $profile) && count($profile) === 3, 'Unapproved profile fields were exposed.');
 
 $productionDb = new AccountProfileFixturePdo([[
@@ -89,12 +97,13 @@ $principal = (new AccountProfileLookup($productionDb))->findForVerifiedProductio
 );
 accountProfileAssert($principal->userId() === '42' && $principal->role() === 'Operation', 'A valid non-driver ERP user did not resolve.');
 accountProfileAssert($principal->objectId() === 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', 'Verified object ID was not retained in the principal.');
+accountProfileAssert($principal->verifiedEmail() === 'first@example.test', 'Verified Microsoft email was not retained in the Production principal.');
 accountProfileAssert(
     $productionDb->query === 'SELECT ID, fullname, role, posit FROM users WHERE LOWER(TRIM(m365_oid)) = :oid LIMIT 2',
     'Production lookup must use an explicit m365_oid-only query.'
 );
 accountProfileAssert(
-    $productionDb->lastStatement?->bindings === [':oid' => ['aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', PDO::PARAM_STR]],
+    $productionDb->lastStatement !== null && $productionDb->lastStatement->bindings === [':oid' => ['aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', PDO::PARAM_STR]],
     'Production lookup did not bind the normalized object ID.'
 );
 accountProfileAssert(
@@ -107,7 +116,11 @@ $changedEmailDb = new AccountProfileFixturePdo([[
     'ID' => 42, 'fullname' => 'Synthetic User', 'role' => 'Safety', 'posit' => 'Staff',
 ]]);
 $changedEmailPrincipal = (new AccountProfileLookup($changedEmailDb))->findForVerifiedProductionIdentity(
-    productionIdentityForLookup(email: 'changed@example.test'),
+    productionIdentityForLookup(
+        '11111111-2222-4333-8444-555555555555',
+        'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+        'changed@example.test'
+    ),
     '11111111-2222-4333-8444-555555555555'
 );
 accountProfileAssert($changedEmailPrincipal->userId() === '42', 'Email change affected object-ID based mapping.');
@@ -117,21 +130,29 @@ $wrongTenantDb = new AccountProfileFixturePdo([[
 ]]);
 try {
     (new AccountProfileLookup($wrongTenantDb))->findForVerifiedProductionIdentity(
-        productionIdentityForLookup(tenant: '99999999-2222-4333-8444-555555555555'),
+        productionIdentityForLookup(
+            '99999999-2222-4333-8444-555555555555',
+            'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+            'first@example.test'
+        ),
         '11111111-2222-4333-8444-555555555555'
     );
     throw new RuntimeException('Incorrect tenant was accepted.');
-} catch (AccountProfileIdentityMismatchException) {
+} catch (AccountProfileIdentityMismatchException $exception) {
     accountProfileAssert($wrongTenantDb->lastStatement === null, 'Database was queried for an identity from the wrong tenant.');
 }
 
 try {
     (new AccountProfileLookup(new AccountProfileFixturePdo()))->findForVerifiedProductionIdentity(
-        productionIdentityForLookup(oid: ''),
+        productionIdentityForLookup(
+            '11111111-2222-4333-8444-555555555555',
+            '',
+            'first@example.test'
+        ),
         '11111111-2222-4333-8444-555555555555'
     );
     throw new RuntimeException('Missing object ID was accepted.');
-} catch (InvalidArgumentException) {
+} catch (InvalidArgumentException $exception) {
 }
 
 foreach ([
@@ -176,6 +197,37 @@ foreach ([
     }
 }
 
+$signatureEmailDb = new AccountProfileFixturePdo([['email' => ' erp@example.test ']]);
+$signatureEmail = (new AccountProfileLookup($signatureEmailDb))->findSignaturePersistenceEmailByObjectId(
+    'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+);
+accountProfileAssert($signatureEmail === 'erp@example.test', 'Mapped ERP email was not trimmed for signature persistence.');
+accountProfileAssert(
+    $signatureEmailDb->query === 'SELECT email FROM users WHERE LOWER(TRIM(m365_oid)) = :oid LIMIT 2',
+    'Signature fallback query must select only email by the trusted Object ID and cap ambiguity checks.'
+);
+accountProfileAssert(
+    $signatureEmailDb->lastStatement !== null &&
+    $signatureEmailDb->lastStatement->bindings === [':oid' => ['aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee', PDO::PARAM_STR]],
+    'Signature fallback did not bind the normalized trusted Object ID.'
+);
+
+foreach ([
+    [[], AccountProfileNotFoundException::class],
+    [[['email' => 'one@example.test'], ['email' => 'two@example.test']], AccountProfileAmbiguousException::class],
+    [[['email' => null]], AccountProfileDataInvalidException::class],
+    [[['email' => 'invalid']], AccountProfileDataInvalidException::class],
+    [[['email' => str_repeat('a', 64) . '@' . str_repeat('b', 63) . '.' . str_repeat('c', 63) . '.' . str_repeat('d', 10) . '.test']], AccountProfileDataInvalidException::class],
+] as [$rows, $expectedException]) {
+    try {
+        (new AccountProfileLookup(new AccountProfileFixturePdo($rows)))->findSignaturePersistenceEmailByObjectId(
+            'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
+        );
+        throw new RuntimeException('Invalid or ambiguous ERP email mapping was accepted.');
+    } catch (Throwable $exception) {
+        if (!$exception instanceof $expectedException) throw $exception;
+    }
+}
 $profileEndpoint = file_get_contents(__DIR__ . '/../account/profile.php');
 $profileConfig = file_get_contents(__DIR__ . '/../config/erp_api.php');
 accountProfileAssert(is_string($profileEndpoint) && str_contains($profileEndpoint, 'ErpApiConfig::isLocalMicrosoftProfileEnabled()'), 'Profile endpoint is not local-mode gated.');

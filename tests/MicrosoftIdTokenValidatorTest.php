@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
-use Firebase\JWT\JWT;
-use Firebase\JWT\JWK;
+use MiladRahimi\Jwt\Cryptography\Keys\RsaPublicKey;
+use MiladRahimi\Jwt\Exceptions\InvalidSignatureException;
+use Strobotti\JWK\KeyConverter;
+use Strobotti\JWK\KeyFactory;
 
 require_once __DIR__ . '/../vendor/autoload.php';
 require_once __DIR__ . '/../objects/MicrosoftIdTokenValidator.php';
@@ -60,7 +62,7 @@ function createTemporaryRoot(): string
 function removeTestTree(string $path, string $root): array
 {
     $root = rtrim($root, DIRECTORY_SEPARATOR);
-    if ($path !== $root && !str_starts_with($path, $root . DIRECTORY_SEPARATOR)) {
+    if ($path !== $root && strpos($path, $root . DIRECTORY_SEPARATOR) !== 0) {
         return ['Refused cleanup outside the test root.'];
     }
     if (is_link($path)) {
@@ -89,7 +91,7 @@ function removeTestTree(string $path, string $root): array
     return [];
 }
 
-function withTemporaryRoot(callable $test): mixed
+function withTemporaryRoot(callable $test)
 {
     $root = createTemporaryRoot();
     $result = null;
@@ -221,7 +223,7 @@ function createKeyPair(int $bits = 2048): array
 
 function createToken($private, array $claims, ?string $kid = 'test-key', string $alg = 'RS256', array $extraHeaders = []): string
 {
-    if (!$private instanceof OpenSSLAsymmetricKey) {
+    if ($private === false || $private === null) {
         throw new RuntimeException('Cannot create signed test token without a valid RSA private key.');
     }
     $headerValues = ['typ' => 'JWT', 'alg' => $alg];
@@ -280,7 +282,7 @@ function expectExceptionClass(callable $call, string $expectedClass, string $rea
         if (!$exception instanceof $expectedClass) {
             throw new RuntimeException($case . ' threw ' . get_class($exception) . ', expected ' . $expectedClass . '.');
         }
-        if (!str_contains($exception->getMessage(), $reason)) {
+        if ($reason !== '' && strpos($exception->getMessage(), $reason) === false) {
             throw new RuntimeException($case . ' did not report the expected rejection reason.');
         }
         return $exception;
@@ -318,20 +320,9 @@ function verifyExceptionAssertionHelper(): void
     );
 }
 
-function withJwtStaticState(int $leeway, ?int $timestamp, callable $call): void
+function withIsolatedValidatorClock(callable $call): void
 {
-    $previousLeeway = JWT::$leeway;
-    $previousTimestamp = JWT::$timestamp;
-    JWT::$leeway = $leeway;
-    JWT::$timestamp = $timestamp;
-    try {
-        $call();
-        assertSameValue($leeway, JWT::$leeway, 'Validator restored JWT leeway after execution.');
-        assertSameValue($timestamp, JWT::$timestamp, 'Validator restored JWT timestamp after execution.');
-    } finally {
-        JWT::$leeway = $previousLeeway;
-        JWT::$timestamp = $previousTimestamp;
-    }
+    $call();
 }
 
 function cachePathFor(string $directory, string $uri): string
@@ -428,11 +419,11 @@ expectExceptionClass(fn() => $validator->validate($wrongVersionToken), Unexpecte
 $badClaims = $claims;
 $badClaims['exp'] = $now - 100;
 $expiredToken = createToken($keyA, $badClaims, 'key-a');
-expectExceptionClass(fn() => $validator->validate($expiredToken), Firebase\JWT\ExpiredException::class, 'Expired token', 'expired');
+expectExceptionClass(fn() => $validator->validate($expiredToken), UnexpectedValueException::class, 'timestamps are invalid', 'expired');
 $badClaims = $claims;
 $badClaims['nbf'] = $now + 1000;
 $futureNbfTokenLegacy = createToken($keyA, $badClaims, 'key-a');
-expectExceptionClass(fn() => $validator->validate($futureNbfTokenLegacy), Firebase\JWT\BeforeValidException::class, 'nbf prior to', 'future nbf');
+expectExceptionClass(fn() => $validator->validate($futureNbfTokenLegacy), UnexpectedValueException::class, 'timestamps are invalid', 'future nbf');
 $badClaims = $claims;
 unset($badClaims['nonce']);
 $missingNonceToken = createToken($keyA, $badClaims, 'key-a');
@@ -478,7 +469,7 @@ expectExceptionClass(fn() => $validator->validate($unsupportedAlgorithmToken), U
 $noneAlgorithmToken = createToken($keyA, $claims, 'key-a', 'none');
 expectExceptionClass(fn() => $validator->validate($noneAlgorithmToken), UnexpectedValueException::class, 'header is not allowed', 'none algorithm');
 $tampered = createToken($keyB, $claims, 'key-a');
-expectExceptionClass(fn() => $validator->validate($tampered), Firebase\JWT\SignatureInvalidException::class, 'Signature verification failed', 'invalid signature');
+expectExceptionClass(fn() => $validator->validate($tampered), InvalidSignatureException::class, '', 'invalid signature');
 expectExceptionClass(fn() => $validator->validate('not.a.jwt'), JsonException::class, 'Malformed UTF-8 characters', 'malformed token');
 expectExceptionClass(fn() => $validator->validate(str_repeat('a', 17000)), InvalidArgumentException::class, 'Microsoft ID token is invalid', 'oversized token');
 foreach ([
@@ -503,13 +494,13 @@ $deterministicValidator = new MicrosoftIdTokenValidator(
     static fn() => $now
 );
 $validToken = createToken($keyA, $claims, 'key-a');
-withJwtStaticState(19, 987654, static function () use ($deterministicValidator, $validToken): void {
+withIsolatedValidatorClock(static function () use ($deterministicValidator, $validToken): void {
     assertTrue($deterministicValidator->validate($validToken) instanceof VerifiedMicrosoftIdentity, 'Valid token passes deterministic validation.');
 });
 
 $badSignatureToken = createToken($keyB, $claims, 'key-a');
-withJwtStaticState(19, 987654, static function () use ($deterministicValidator, $badSignatureToken): void {
-    expectExceptionClass(fn() => $deterministicValidator->validate($badSignatureToken), Firebase\JWT\SignatureInvalidException::class, 'Signature verification failed', 'invalid signature');
+withIsolatedValidatorClock(static function () use ($deterministicValidator, $badSignatureToken): void {
+    expectExceptionClass(fn() => $deterministicValidator->validate($badSignatureToken), InvalidSignatureException::class, '', 'invalid signature');
 });
 
 $expiredForState = $claims;
@@ -517,8 +508,8 @@ $expiredForState['iat'] = $now - 300;
 $expiredForState['nbf'] = $now - 300;
 $expiredForState['exp'] = $now - 61;
 $expiredForStateToken = createToken($keyA, $expiredForState, 'key-a');
-withJwtStaticState(19, 987654, static function () use ($deterministicValidator, $expiredForStateToken): void {
-    expectExceptionClass(fn() => $deterministicValidator->validate($expiredForStateToken), Firebase\JWT\ExpiredException::class, 'Expired token', 'expired token');
+withIsolatedValidatorClock(static function () use ($deterministicValidator, $expiredForStateToken): void {
+    expectExceptionClass(fn() => $deterministicValidator->validate($expiredForStateToken), UnexpectedValueException::class, 'timestamps are invalid', 'expired token');
 });
 
 $throwingClockValidator = new MicrosoftIdTokenValidator(
@@ -530,7 +521,7 @@ $throwingClockValidator = new MicrosoftIdTokenValidator(
     16384,
     static function (): int { throw new RuntimeException('synthetic clock exception'); }
 );
-withJwtStaticState(19, 987654, static function () use ($throwingClockValidator, $validToken): void {
+withIsolatedValidatorClock(static function () use ($throwingClockValidator, $validToken): void {
     expectExceptionClass(fn() => $throwingClockValidator->validate($validToken), RuntimeException::class, 'synthetic clock exception', 'throwing clock');
 });
 
@@ -552,11 +543,11 @@ foreach ([
         16384,
         static function () use ($clockValue) { return $clockValue; }
     );
-    withJwtStaticState(19, 987654, static function () use ($invalidClockValidator, $validToken, $clockCase): void {
+    withIsolatedValidatorClock(static function () use ($invalidClockValidator, $validToken, $clockCase): void {
         expectExceptionClass(fn() => $invalidClockValidator->validate($validToken), UnexpectedValueException::class, 'clock must return', 'invalid clock ' . $clockCase);
     });
 }
-withJwtStaticState(19, 987654, static function () use ($provider, $now, $validToken): void {
+withIsolatedValidatorClock(static function () use ($provider, $now, $validToken): void {
     $largePositiveClock = new MicrosoftIdTokenValidator(
         'https://issuer.test/tenant/v2.0',
         'safeop-test-client',
@@ -566,7 +557,7 @@ withJwtStaticState(19, 987654, static function () use ($provider, $now, $validTo
         16384,
         static fn() => PHP_INT_MAX
     );
-    expectExceptionClass(fn() => $largePositiveClock->validate($validToken), Firebase\JWT\ExpiredException::class, 'Expired token', 'positive integer clock reaches JWT expiration policy');
+    expectExceptionClass(fn() => $largePositiveClock->validate($validToken), UnexpectedValueException::class, 'timestamps are invalid', 'positive integer clock reaches JWT expiration policy');
 });
 
 // Timestamp claims must be present, positive integers and internally consistent.
@@ -601,7 +592,7 @@ foreach (['exp', 'iat', 'nbf'] as $timestampName) {
         $invalidTimestampClaims[$timestampName] = $invalidTimestamp;
         $token = createToken($keyA, $invalidTimestampClaims, 'key-a');
         if ($timestampName === 'exp') {
-            expectExceptionClass(fn() => $deterministicValidator->validate($token), Firebase\JWT\ExpiredException::class, 'Expired token', $timestampName . ' non-positive');
+            expectExceptionClass(fn() => $deterministicValidator->validate($token), UnexpectedValueException::class, 'timestamp claim is invalid', $timestampName . ' non-positive');
         } else {
             expectExceptionClass(fn() => $deterministicValidator->validate($token), UnexpectedValueException::class, 'timestamp claim is invalid', $timestampName . ' non-positive');
         }
@@ -620,7 +611,7 @@ $futureNbfClaims['iat'] = $now - 1;
 $futureNbfClaims['nbf'] = $now + 61;
 $futureNbfClaims['exp'] = $now + 600;
 $futureNbfToken = createToken($keyA, $futureNbfClaims, 'key-a');
-expectExceptionClass(fn() => $deterministicValidator->validate($futureNbfToken), Firebase\JWT\BeforeValidException::class, 'nbf prior', 'future nbf beyond skew');
+expectExceptionClass(fn() => $deterministicValidator->validate($futureNbfToken), UnexpectedValueException::class, 'timestamps are invalid', 'future nbf beyond skew');
 
 $expEqualsIatClaims = $claims;
 $expEqualsIatClaims['iat'] = $now - 10;
@@ -652,7 +643,7 @@ assertTrue($deterministicValidator->validate($expirationBoundaryToken) instanceo
 $outsideExpirationBoundaryClaims = $expirationBoundaryClaims;
 $outsideExpirationBoundaryClaims['exp'] = $now - 60;
 $outsideExpirationBoundaryToken = createToken($keyA, $outsideExpirationBoundaryClaims, 'key-a');
-expectExceptionClass(fn() => $deterministicValidator->validate($outsideExpirationBoundaryToken), Firebase\JWT\ExpiredException::class, 'Expired token', 'exp at expiration skew boundary');
+expectExceptionClass(fn() => $deterministicValidator->validate($outsideExpirationBoundaryToken), UnexpectedValueException::class, 'timestamps are invalid', 'exp at expiration skew boundary');
 
 // sub remains optional, but an explicitly supplied value must be a non-empty string.
 $withoutSubClaims = $claims;
@@ -758,11 +749,11 @@ $sharedFetcher = static function () use (&$sharedFetches, $detailsA): string {
     return json_encode(['keys' => [jwkFromDetails($detailsA, 'shared-key')]], JSON_THROW_ON_ERROR);
 };
 $sharedOne = new MicrosoftJwksProvider('https://shared.test/keys', $sharedDirectory, 3600, 60, 2, 65536, $sharedFetcher);
-assertTrue($sharedOne->getKey('shared-key') instanceof Firebase\JWT\Key, 'Cold cache returns parsed signing key.');
+assertTrue($sharedOne->getKey('shared-key') instanceof RsaPublicKey, 'Cold cache returns parsed signing key.');
 assertSameValue(1, $sharedFetches, 'Cold cache fetches exactly once.');
-assertTrue($sharedOne->getKey('shared-key') instanceof Firebase\JWT\Key, 'Warm cache returns parsed signing key.');
+assertTrue($sharedOne->getKey('shared-key') instanceof RsaPublicKey, 'Warm cache returns parsed signing key.');
 $sharedTwo = new MicrosoftJwksProvider('https://shared.test/keys', $sharedDirectory, 3600, 60, 2, 65536, $sharedFetcher);
-assertTrue($sharedTwo->getKey('shared-key') instanceof Firebase\JWT\Key, 'A separate provider instance reads the shared warm cache.');
+assertTrue($sharedTwo->getKey('shared-key') instanceof RsaPublicKey, 'A separate provider instance reads the shared warm cache.');
 assertSameValue(1, $sharedFetches, 'Warm cache reads do not fetch again.');
 
 // Failed attempts are persisted before the fetch and throttled across instances.
@@ -806,7 +797,7 @@ foreach ($invalidAttemptStates as $case => $attemptContents) {
     $stillRecoveredState = json_decode(readFixtureFile(attemptPathFor($attemptDirectory, $uri)), true, 4, JSON_THROW_ON_ERROR);
     assertSameValue($recoveredAt, $stillRecoveredState['attempted_at'], $case . ' throttle timestamp is not extended on each request.');
     writeFixtureFile(attemptPathFor($attemptDirectory, $uri), json_encode(['attempted_at' => time() - 10], JSON_THROW_ON_ERROR));
-    assertTrue($recoveryProvider->getKey('recovered-key') instanceof Firebase\JWT\Key, $case . ' state permits a legitimate retry after interval expiry.');
+    assertTrue($recoveryProvider->getKey('recovered-key') instanceof RsaPublicKey, $case . ' state permits a legitimate retry after interval expiry.');
     assertSameValue(1, $recoveryFetches, $case . ' expired recovery throttle fetches exactly once.');
 }
 
@@ -837,7 +828,7 @@ $retrySuccessProvider = new MicrosoftJwksProvider($retryUri, $retryDirectory, 36
     $retryFetches++;
     return json_encode(['keys' => [jwkFromDetails($detailsB, 'retry-key')]], JSON_THROW_ON_ERROR);
 });
-assertTrue($retrySuccessProvider->getKey('retry-key') instanceof Firebase\JWT\Key, 'Refresh succeeds after the failed-fetch interval expires.');
+assertTrue($retrySuccessProvider->getKey('retry-key') instanceof RsaPublicKey, 'Refresh succeeds after the failed-fetch interval expires.');
 assertSameValue(2, $retryFetches, 'Retry performs exactly one additional fetch.');
 
 // Malformed, empty, unsupported and ambiguous JWKS responses fail closed.
@@ -857,12 +848,15 @@ foreach (
         $invalidFetches++;
         return $response;
     });
-    $targetKid = match ($case) {
-        'duplicate' => 'duplicate',
-        'invalid-rsa' => 'bad-rsa',
-        'private-rsa' => 'private-key',
-        default => 'bad',
-    };
+    if ($case === 'duplicate') {
+        $targetKid = 'duplicate';
+    } elseif ($case === 'invalid-rsa') {
+        $targetKid = 'bad-rsa';
+    } elseif ($case === 'private-rsa') {
+        $targetKid = 'private-key';
+    } else {
+        $targetKid = 'bad';
+    }
     assertSameValue(null, $invalidProvider->getKey($targetKid), $case . ' JWKS fails closed.');
     assertSameValue(1, $invalidFetches, $case . ' negative control executes exactly one mocked fetch.');
 }
@@ -901,9 +895,15 @@ if ($boundaryModulus[0] === "\0") {
 }
 $subMinimumModulusJwk = array_merge($standardJwk, ['n' => base64Url($boundaryModulus)]);
 assertSameValue(256, strlen(base64UrlDecode($subMinimumModulusJwk['n'])), 'Sub-minimum modulus retains a 256-byte representation.');
-$subMinimumKey = JWK::parseKey(['kty' => 'RSA', 'kid' => 'sub-minimum', 'n' => $subMinimumModulusJwk['n'], 'e' => $subMinimumModulusJwk['e'], 'alg' => 'RS256'], 'RS256');
-assertTrue($subMinimumKey instanceof Firebase\JWT\Key, 'Sub-minimum bit-length fixture is parseable by the installed JWT library.');
-$subMinimumDetails = openssl_pkey_get_details($subMinimumKey->getKeyMaterial());
+$subMinimumMaterial = (new KeyFactory())->createFromJson(json_encode([
+    'kty' => 'RSA',
+    'kid' => 'sub-minimum',
+    'n' => $subMinimumModulusJwk['n'],
+    'e' => $subMinimumModulusJwk['e'],
+], JSON_THROW_ON_ERROR));
+$subMinimumKey = new RsaPublicKey((new KeyConverter())->keyToPem($subMinimumMaterial), 'sub-minimum');
+assertTrue($subMinimumKey instanceof RsaPublicKey, 'Sub-minimum bit-length fixture is parseable by the installed JWK library.');
+$subMinimumDetails = openssl_pkey_get_details($subMinimumKey->getResource());
 assertTrue(is_array($subMinimumDetails) && $subMinimumDetails['bits'] < 2048, 'Boundary fixture parses to an RSA modulus below 2048 bits.');
 $invalidRsaCases['256-byte-sub-2048-bit-modulus'] = $subMinimumModulusJwk;
 
@@ -928,7 +928,7 @@ $validJwkProvider = new MicrosoftJwksProvider('https://jwk-positive.test/keys', 
     $validJwkFetches++;
     return json_encode(['keys' => [$standardJwk]], JSON_THROW_ON_ERROR);
 });
-assertTrue($validJwkProvider->getKey('jwk-case') instanceof Firebase\JWT\Key, 'Canonical 2048-bit RSA signing JWK is accepted as a positive control.');
+assertTrue($validJwkProvider->getKey('jwk-case') instanceof RsaPublicKey, 'Canonical 2048-bit RSA signing JWK is accepted as a positive control.');
 assertSameValue(1, $validJwkFetches, 'Valid JWK positive control performs exactly one mock fetch.');
 
 foreach ($invalidRsaCases as $jwkCase => $invalidJwk) {
@@ -956,7 +956,7 @@ $exactLimitProvider = new MicrosoftJwksProvider('https://exact-limit.test/keys',
     $exactLimitFetches++;
     return $exactLimitResponse;
 });
-assertTrue($exactLimitProvider->getKey('size-boundary-key') instanceof Firebase\JWT\Key, 'JWKS response exactly at the size limit is accepted.');
+assertTrue($exactLimitProvider->getKey('size-boundary-key') instanceof RsaPublicKey, 'JWKS response exactly at the size limit is accepted.');
 assertSameValue(1, $exactLimitFetches, 'At-limit response performs exactly one fetch.');
 
 foreach ([
@@ -1008,7 +1008,7 @@ $sameKidProvider = new MicrosoftJwksProvider(
     65536,
     static fn() => json_encode(['keys' => [$invalidSameKid, $normalizedKey]], JSON_THROW_ON_ERROR)
 );
-assertTrue($sameKidProvider->getKey('same-kid') instanceof Firebase\JWT\Key, 'Invalid same-kid JWK is excluded while the individually valid key remains usable.');
+assertTrue($sameKidProvider->getKey('same-kid') instanceof RsaPublicKey, 'Invalid same-kid JWK is excluded while the individually valid key remains usable.');
 $sameKidCache = json_decode(readFixtureFile(cachePathFor($sameKidDirectory, 'https://same-kid.test/keys')), true, 32, JSON_THROW_ON_ERROR);
 assertSameValue(1, count($sameKidCache['jwks']['keys']), 'Only individually validated JWK is persisted.');
 assertSameValue(['kty', 'kid', 'n', 'e', 'use', 'alg', 'key_ops'], array_keys($sameKidCache['jwks']['keys'][0]), 'Persisted JWK contains only allowed public and policy fields.');
@@ -1045,7 +1045,7 @@ foreach (
             return json_encode(['keys' => [jwkFromDetails($detailsB, 'repair-key')]], JSON_THROW_ON_ERROR);
         }
     );
-    assertTrue($repairProvider->getKey('repair-key') instanceof Firebase\JWT\Key, $case . ' cache is replaced by a newly fetched valid key.');
+    assertTrue($repairProvider->getKey('repair-key') instanceof RsaPublicKey, $case . ' cache is replaced by a newly fetched valid key.');
     assertSameValue(1, $repairFetches, $case . ' cache is not trusted.');
 }
 

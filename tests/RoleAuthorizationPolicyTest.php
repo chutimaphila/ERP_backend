@@ -17,6 +17,13 @@ rolePolicyAssert(is_array($repositoryEntriesBefore), 'Unable to snapshot reposit
 require_once __DIR__ . '/../objects/Permission.php';
 require_once __DIR__ . '/../objects/RoleAuthorizationPolicy.php';
 
+if (!interface_exists('Stringable')) {
+    interface Stringable
+    {
+        public function __toString(): string;
+    }
+}
+
 function rolePolicyAssert(bool $condition, string $message): void
 {
     if (!$condition) {
@@ -36,7 +43,7 @@ function rolePolicyExpectInvalid(array $policy, array $forbiddenValues = []): vo
         foreach ($forbiddenValues as $forbiddenValue) {
             if ($forbiddenValue !== '') {
                 rolePolicyAssert(
-                    !str_contains($exception->getMessage(), $forbiddenValue),
+                    strpos($exception->getMessage(), $forbiddenValue) === false,
                     'Policy exception exposed an invalid value.'
                 );
             }
@@ -52,7 +59,10 @@ $knownPermissions = [
     Permission::DRIVER_SEARCH,
     Permission::DRIVER_READ,
     Permission::DRIVER_EXPORT,
+    Permission::DRIVER_SENSITIVE_READ,
     Permission::VEHICLE_READ,
+    Permission::VEHICLE_EXPORT,
+    Permission::VEHICLE_UPDATE,
 ];
 foreach ($knownPermissions as $permission) {
     rolePolicyAssert(Permission::isKnown($permission), 'Known permission was rejected.');
@@ -62,7 +72,7 @@ $resource = fopen('php://memory', 'r');
 rolePolicyAssert(is_resource($resource), 'Synthetic resource fixture could not be created.');
 try {
     $unknownPermissions = [
-        'driver.delete',
+        'driver.unknown',
         '*',
         '',
         ' ',
@@ -126,13 +136,13 @@ $invalidPolicyConfigurations = [
     ['Role' => [null]],
     ['Role' => [[]]],
     ['Role' => [new stdClass()]],
-    ['Role' => [Permission::DRIVER_SEARCH, 'driver.delete']],
+    ['Role' => [Permission::DRIVER_SEARCH, 'driver.unknown']],
     ['Role' => [Permission::DRIVER_SEARCH, Permission::DRIVER_SEARCH]],
     ['Role' => ['*']],
     [123 => [Permission::DRIVER_SEARCH]],
 ];
 foreach ($invalidPolicyConfigurations as $invalidPolicy) {
-    rolePolicyExpectInvalid($invalidPolicy, ['driver.delete', '*']);
+    rolePolicyExpectInvalid($invalidPolicy, ['driver.unknown', '*']);
 }
 
 $mixedValidAndInvalidPolicy = [
@@ -147,7 +157,10 @@ $syntheticSafetyPolicy = RoleAuthorizationPolicy::fromArray([
         Permission::DRIVER_SEARCH,
         Permission::DRIVER_READ,
         Permission::DRIVER_EXPORT,
+        Permission::DRIVER_SENSITIVE_READ,
         Permission::VEHICLE_READ,
+        Permission::VEHICLE_EXPORT,
+        Permission::VEHICLE_UPDATE,
     ],
 ]);
 foreach ($knownPermissions as $permission) {
@@ -321,37 +334,59 @@ rolePolicyAssert(!$syntheticSafetyPolicy->allows(123, Permission::DRIVER_SEARCH)
 
 $repositoryEntriesBeforeConfig = scandir(dirname(__DIR__));
 $productionPolicy = require __DIR__ . '/../config/authorization.php';
-rolePolicyAssert($productionPolicy === [
-    'AdminIT' => [Permission::DRIVER_READ, Permission::VEHICLE_READ],
-    'Safety' => [Permission::DRIVER_READ],
-    'Admin' => [Permission::DRIVER_READ, Permission::VEHICLE_READ],
-    'Maintenance' => [Permission::VEHICLE_READ],
-], 'Production Driver Information policy does not match the confirmed exact roles.');
+$vehicleRoles = ['Account', 'Operation', 'Marketing', 'Maintenance', 'Admin', 'AdminHR', 'Managing Director', 'Safety', 'AdminIT'];
+$expectedProductionPolicy = [];
+foreach ($vehicleRoles as $role) {
+    $expectedProductionPolicy[$role] = in_array($role, ['AdminIT', 'Operation', 'Managing Director'], true) ? [Permission::TRIP_READ, Permission::TRIP_UNLOCK, Permission::DRIVER_READ, Permission::DRIVER_EXPORT] : [Permission::DRIVER_READ, Permission::DRIVER_EXPORT];
+    if (in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true)) {
+        $expectedProductionPolicy[$role][] = Permission::DRIVER_SENSITIVE_READ;
+    }
+    if (in_array($role, ['Account', 'Admin', 'AdminHR', 'AdminIT'], true)) {
+        $expectedProductionPolicy[$role][] = Permission::DRIVER_BANK_READ;
+    }
+    $expectedProductionPolicy[$role][] = Permission::VEHICLE_READ;
+    if (in_array($role, ['Account', 'Admin', 'AdminHR', 'AdminIT'], true)) {
+        $expectedProductionPolicy[$role][] = Permission::VEHICLE_DOCUMENT_READ;
+    }
+    $expectedProductionPolicy[$role][] = Permission::VEHICLE_EXPORT;
+    if ($role === 'AdminIT') {
+        $expectedProductionPolicy[$role][] = Permission::VEHICLE_CREATE;
+        $expectedProductionPolicy[$role][] = Permission::DRIVER_CREATE;
+    }
+    if (in_array($role, ['Admin', 'AdminHR'], true)) {
+        $expectedProductionPolicy[$role][] = Permission::VEHICLE_UPDATE;
+    }
+    if ($role === 'AdminHR') {
+        $expectedProductionPolicy[$role][] = Permission::DRIVER_UPDATE;
+    }
+    if ($role === 'Admin') {
+        $expectedProductionPolicy[$role][] = Permission::VEHICLE_DELETE;
+    }
+}
+rolePolicyAssert($productionPolicy === $expectedProductionPolicy, 'Production role policy does not match the approved Driver privacy permissions.');
 $productionPolicyObject = RoleAuthorizationPolicy::fromArray($productionPolicy);
-foreach (['AdminIT', 'Safety', 'Admin'] as $role) {
-    rolePolicyAssert($productionPolicyObject->allows($role, Permission::DRIVER_READ), 'Confirmed role did not receive driver.read.');
+foreach ($vehicleRoles as $role) {
+    rolePolicyAssert($productionPolicyObject->allows($role, Permission::DRIVER_READ), 'Confirmed system role did not receive driver.read.');
+    rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_READ), 'Approved system role did not receive vehicle.read.');
+    rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_EXPORT), 'Approved system role did not receive vehicle.export.');
+    rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_UPDATE) === in_array($role, ['Admin', 'AdminHR'], true), 'vehicle.update is not exclusive to Admin.');
+    rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_CREATE) === ($role === 'AdminIT'), 'vehicle.create is not exclusive to Admin.');
+    rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_DELETE) === ($role === 'Admin'), 'vehicle.delete is not exclusive to Admin.');
+    rolePolicyAssert($productionPolicyObject->allows($role, Permission::DRIVER_EXPORT), 'Approved system role did not receive driver.export.');
+    rolePolicyAssert($productionPolicyObject->allows($role, Permission::DRIVER_SENSITIVE_READ) === in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true), 'Sensitive permission assignment differs from the approved role allowlist.');
+    rolePolicyAssert($productionPolicyObject->permissionsForRole($role) === $expectedProductionPolicy[$role], 'Unexpected effective permission was exposed.');
 }
-foreach (['Admin', 'AdminIT'] as $role) {
-    rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_READ), 'Confirmed role did not receive vehicle.read.');
-    rolePolicyAssert(
-        $productionPolicyObject->permissionsForRole($role) === [Permission::DRIVER_READ, Permission::VEHICLE_READ],
-        'Unexpected effective permissions were exposed.'
-    );
-}
-rolePolicyAssert($productionPolicyObject->allows('Maintenance', Permission::VEHICLE_READ), 'Maintenance did not receive vehicle.read.');
-rolePolicyAssert(!$productionPolicyObject->allows('Maintenance', Permission::DRIVER_READ), 'Maintenance gained driver.read.');
-rolePolicyAssert($productionPolicyObject->permissionsForRole('Maintenance') === [Permission::VEHICLE_READ], 'Maintenance received unexpected permissions.');
-rolePolicyAssert($productionPolicyObject->allows('Safety', Permission::DRIVER_READ), 'Safety lost driver.read.');
-rolePolicyAssert(!$productionPolicyObject->allows('Safety', Permission::VEHICLE_READ), 'Safety received vehicle.read.');
-foreach (['AdminHR', 'Operation', 'Account', 'Marketing', 'Managing Director', 'Safety ', 'safety', 'Unknown Role', ''] as $role) {
+foreach (['Safety ', 'safety', 'Unknown Role', ''] as $role) {
     rolePolicyAssert(!$productionPolicyObject->allows($role, Permission::DRIVER_READ), 'Noncanonical or unapproved role obtained driver.read.');
-    rolePolicyAssert(!$productionPolicyObject->allows($role, Permission::VEHICLE_READ), 'Noncanonical or unapproved role obtained vehicle.read.');
     rolePolicyAssert($productionPolicyObject->permissionsForRole($role) === [], 'Unauthorized role received effective permissions.');
 }
-foreach (['AdminIT', 'Safety'] as $role) {
-    foreach ([Permission::SAFEOP_LOGIN, Permission::DRIVER_SEARCH, Permission::DRIVER_EXPORT] as $permission) {
-        rolePolicyAssert(!$productionPolicyObject->allows($role, $permission), 'driver.read implicitly granted an unrelated permission.');
+foreach (['Account', 'Operation', 'Marketing', 'Maintenance', 'Admin', 'AdminHR', 'Managing Director', 'Safety', 'AdminIT'] as $role) {
+    foreach ([Permission::SAFEOP_LOGIN, Permission::DRIVER_SEARCH] as $permission) {
+        rolePolicyAssert(!$productionPolicyObject->allows($role, $permission), 'Read permissions implicitly granted an unrelated permission.');
     }
+}
+foreach (['Unknown Role', 'AdminIT-preview', 'Safety ', 'safety'] as $role) {
+    rolePolicyAssert(!$productionPolicyObject->allows($role, Permission::VEHICLE_READ), 'Unapproved/client-preview role obtained vehicle.read.');
 }
 rolePolicyAssert($repositoryEntriesBeforeConfig === scandir(dirname(__DIR__)), 'Production configuration created a runtime file.');
 rolePolicyAssert($initialComposerAutoloadLoaded === false, 'Test process began with Composer autoload already loaded.');

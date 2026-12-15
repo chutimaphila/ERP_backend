@@ -1,0 +1,9 @@
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/../config/use_local_profile_session.php';
+require_once __DIR__ . '/../config/core.php';
+require_once __DIR__ . '/../objects/UserSignatureEndpoint.php';
+
+UserSignatureEndpoint::dispatch();

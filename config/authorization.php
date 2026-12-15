@@ -2,10 +2,15 @@
 
 declare(strict_types=1);
 
-// Exact role names confirmed for each backend capability.
+// Exact system role names confirmed in kpattgroup_user.user_role.
 return [
-    'AdminIT' => [Permission::DRIVER_READ, Permission::VEHICLE_READ],
-    'Safety' => [Permission::DRIVER_READ],
-    'Admin' => [Permission::DRIVER_READ, Permission::VEHICLE_READ],
-    'Maintenance' => [Permission::VEHICLE_READ],
+    'Account' => [Permission::DRIVER_READ, Permission::DRIVER_EXPORT, Permission::DRIVER_BANK_READ, Permission::VEHICLE_READ, Permission::VEHICLE_DOCUMENT_READ, Permission::VEHICLE_EXPORT],
+    'Operation' => [Permission::TRIP_READ, Permission::TRIP_UNLOCK, Permission::DRIVER_READ, Permission::DRIVER_EXPORT, Permission::VEHICLE_READ, Permission::VEHICLE_EXPORT],
+    'Marketing' => [Permission::DRIVER_READ, Permission::DRIVER_EXPORT, Permission::VEHICLE_READ, Permission::VEHICLE_EXPORT],
+    'Maintenance' => [Permission::DRIVER_READ, Permission::DRIVER_EXPORT, Permission::VEHICLE_READ, Permission::VEHICLE_EXPORT],
+    'Admin' => [Permission::DRIVER_READ, Permission::DRIVER_EXPORT, Permission::DRIVER_SENSITIVE_READ, Permission::DRIVER_BANK_READ, Permission::VEHICLE_READ, Permission::VEHICLE_DOCUMENT_READ, Permission::VEHICLE_EXPORT, Permission::VEHICLE_UPDATE, Permission::VEHICLE_DELETE],
+    'AdminHR' => [Permission::DRIVER_READ, Permission::DRIVER_EXPORT, Permission::DRIVER_SENSITIVE_READ, Permission::DRIVER_BANK_READ, Permission::VEHICLE_READ, Permission::VEHICLE_DOCUMENT_READ, Permission::VEHICLE_EXPORT, Permission::VEHICLE_UPDATE, Permission::DRIVER_UPDATE],
+    'Managing Director' => [Permission::TRIP_READ, Permission::TRIP_UNLOCK, Permission::DRIVER_READ, Permission::DRIVER_EXPORT, Permission::VEHICLE_READ, Permission::VEHICLE_EXPORT],
+    'Safety' => [Permission::DRIVER_READ, Permission::DRIVER_EXPORT, Permission::VEHICLE_READ, Permission::VEHICLE_EXPORT],
+    'AdminIT' => [Permission::TRIP_READ, Permission::TRIP_UNLOCK, Permission::DRIVER_READ, Permission::DRIVER_EXPORT, Permission::DRIVER_SENSITIVE_READ, Permission::DRIVER_BANK_READ, Permission::VEHICLE_READ, Permission::VEHICLE_DOCUMENT_READ, Permission::VEHICLE_EXPORT, Permission::VEHICLE_CREATE, Permission::DRIVER_CREATE],
 ];

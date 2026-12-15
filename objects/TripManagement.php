@@ -1,0 +1,233 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * "จัดการเที่ยววิ่ง" (OPERATION CONTROL): the rounds of a factory's day with the drivers' scan confirmation, and
+ * OP unlocking a round the driver forgot to scan. KPN DRIVER keeps the data; this Backend only checks the request,
+ * forwards it with the server-side token and passes on the fields the page needs (no phone, no LINE id, no GPS points).
+ *
+ * The rules live in KPN DRIVER (docs/trip-management-api.md): only a missed round, any day back, the driver scans
+ * their own card within 24 hours: the person who held the vehicle at the round's time, or, when nobody did, whoever
+ * is bound to the vehicle now (2026-12-14).
+ */
+final class TripManagement
+{
+    /** KPN DRIVER message → [HTTP status, error code] for the page */
+    private const UNLOCK_ERRORS = [
+        'not_found' => [404, 'TRIP_NOT_FOUND'],
+        'too_old' => [422, 'TRIP_TOO_OLD'],
+        'already_confirmed' => [409, 'TRIP_ALREADY_CONFIRMED'],
+        'still_open' => [409, 'TRIP_STILL_OPEN'],
+        'removed_from_plan' => [409, 'TRIP_REMOVED_FROM_PLAN'],
+        'no_driver' => [409, 'TRIP_NO_DRIVER'],
+    ];
+
+    /** @param mixed $value */
+    public static function company($value): string
+    {
+        if (!is_string($value) || preg_match('/\A[A-Za-z0-9][A-Za-z0-9 ._&()-]{0,99}\z/', $value) !== 1) {
+            throw new InvalidArgumentException('Invalid factory.');
+        }
+
+        return $value;
+    }
+
+    /** @param mixed $value */
+    public static function date($value): string
+    {
+        if (!is_string($value) || preg_match('/\A(\d{4})-(\d{2})-(\d{2})\z/', $value, $m) !== 1 || !checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+            throw new InvalidArgumentException('Invalid date.');
+        }
+
+        return $value;
+    }
+
+    /**
+     * The body of POST /api/trip/unlock.
+     *
+     * @param mixed $body decoded JSON
+     * @return array{company: string, date: string, busNo: string, roundTime: string, direction: string, reason: string|null}
+     */
+    public static function unlockRequest($body): array
+    {
+        if (!is_array($body) || array_diff(array_keys($body), ['company', 'date', 'busNo', 'roundTime', 'direction', 'reason'])) {
+            throw new InvalidArgumentException('Invalid request body.');
+        }
+        $busNo = $body['busNo'] ?? null;
+        $roundTime = $body['roundTime'] ?? null;
+        $direction = $body['direction'] ?? null;
+        $reason = $body['reason'] ?? null;
+        if (!is_string($busNo) || preg_match('/\A[A-Za-z0-9-]{1,20}\z/', $busNo) !== 1) {
+            throw new InvalidArgumentException('Invalid bus number.');
+        }
+        if (!is_string($roundTime) || preg_match('/\A(?:[01]?[0-9]|2[0-3]):[0-5][0-9]\z/', $roundTime) !== 1) {
+            throw new InvalidArgumentException('Invalid round time.');
+        }
+        if ($direction !== 'in' && $direction !== 'out') {
+            throw new InvalidArgumentException('Invalid direction.');
+        }
+        if ($reason !== null) {
+            if (!is_string($reason) || preg_match('//u', $reason) !== 1) {
+                throw new InvalidArgumentException('Invalid reason.');
+            }
+            $reason = trim((string) preg_replace('/[\p{Cc}\p{Cf}]+/u', ' ', $reason));
+            if (mb_strlen($reason) > 255) {
+                throw new InvalidArgumentException('Reason is too long.');
+            }
+            $reason = $reason === '' ? null : $reason;
+        }
+
+        return [
+            'company' => self::company($body['company'] ?? null),
+            'date' => self::date($body['date'] ?? null),
+            'busNo' => $busNo,
+            'roundTime' => $roundTime,
+            'direction' => $direction,
+            'reason' => $reason,
+        ];
+    }
+
+    /**
+     * Who pressed "ปลดล็อก": the signed-in user's display name (else their id), at most 100 characters.
+     *
+     * @param array<string, mixed> $sessionUser
+     */
+    public static function unlockedBy(array $sessionUser): string
+    {
+        $name = $sessionUser['displayName'] ?? null;
+        if (!is_string($name) || trim($name) === '') {
+            $name = isset($sessionUser['id']) && is_scalar($sessionUser['id']) ? 'ERP user ' . $sessionUser['id'] : 'ERP user';
+        }
+        $name = trim((string) preg_replace('/[\p{Cc}\p{Cf}]+/u', ' ', $name));
+
+        return mb_substr($name, 0, 100);
+    }
+
+    /**
+     * KPN DRIVER's /trips rows → the page's rows (only the fields shown) + canUnlock.
+     *
+     * @param mixed $trips
+     * @return list<array<string, mixed>>
+     */
+    public static function rows($trips, string $today): array
+    {
+        if (!is_array($trips)) {
+            throw new UnexpectedValueException('Invalid trips answer.');
+        }
+        $rows = [];
+        foreach ($trips as $trip) {
+            if (!is_array($trip)) {
+                continue;
+            }
+            $status = self::text($trip, 'status');
+            $date = self::text($trip, 'date');
+            $driver = self::person($trip['driver'] ?? null);
+            $removed = ($trip['removedFromPlan'] ?? false) === true;
+            $unlock = is_array($trip['unlock'] ?? null) ? $trip['unlock'] : null;
+            $route = is_array($trip['route'] ?? null) ? $trip['route'] : [];
+            $rows[] = [
+                'date' => $date,
+                'busNo' => self::text($trip, 'busNo'),
+                'roundTime' => self::text($trip, 'roundTime'),
+                'direction' => self::text($trip, 'direction'),
+                'route' => self::nullableText($route, 'name') ?? self::nullableText($route, 'code'),
+                'passengerCount' => is_int($trip['passengerCount'] ?? null) ? $trip['passengerCount'] : null,
+                'out' => self::nullableText($trip, 'out'),
+                'arrive' => self::nullableText($trip, 'arrive'),
+                'from' => self::nullableText($trip, 'from'),
+                'to' => self::nullableText($trip, 'to'),
+                'removedFromPlan' => $removed,
+                'driver' => $driver,
+                'status' => $status,
+                'scanUntil' => self::nullableText($trip, 'scanUntil'),
+                'confirmedAt' => self::nullableText($trip, 'confirmedAt'),
+                'confirmedAtThai' => self::nullableText($trip, 'confirmedAtThai'),
+                'confirmedBy' => self::person($trip['confirmedBy'] ?? null),
+                'location' => self::location($trip['location'] ?? null),
+                'unlock' => $unlock === null ? null : [
+                    'at' => self::nullableText($unlock, 'at'),
+                    'by' => self::nullableText($unlock, 'by'),
+                    'until' => self::nullableText($unlock, 'until'),
+                    'reason' => self::nullableText($unlock, 'reason'),
+                    'active' => ($unlock['active'] ?? false) === true,
+                ],
+                // any missed round of today or before (2026-12-14: no day limit, a round with no driver too)
+                'canUnlock' => $status === 'missed' && !$removed && $date !== '' && $date <= $today,
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * KPN DRIVER's answer to POST /trips/unlock → [HTTP status, code, data] for the page.
+     *
+     * @param array{status: int, data: array} $answer
+     * @return array{0: int, 1: string, 2: array|null}
+     */
+    public static function unlockResult(array $answer): array
+    {
+        if ($answer['status'] === 200 || $answer['status'] === 201) {
+            $unlock = is_array($answer['data']['unlock'] ?? null) ? $answer['data']['unlock'] : [];
+
+            return [200, 'TRIP_UNLOCKED', [
+                'duplicate' => ($answer['data']['duplicate'] ?? false) === true,
+                'until' => self::nullableText($unlock, 'until'),
+                'driver' => self::person($answer['data']['driver'] ?? null),
+            ]];
+        }
+        $message = $answer['data']['message'] ?? null;
+        if (is_string($message) && isset(self::UNLOCK_ERRORS[$message])) {
+            return [self::UNLOCK_ERRORS[$message][0], self::UNLOCK_ERRORS[$message][1], null];
+        }
+
+        return [422, 'INVALID_REQUEST', null];
+    }
+
+    /**
+     * @param mixed $value
+     * @return array{name: string|null, employeeCode: string|null}|null
+     */
+    private static function location($value): ?array
+    {
+        if (!is_array($value)) {
+            return null;
+        }
+        $phone = $value['phone'] ?? null;
+        $lat = is_array($phone) ? ($phone['lat'] ?? null) : null;
+        $lng = is_array($phone) ? ($phone['lng'] ?? null) : null;
+        $valid = (is_int($lat) || is_float($lat)) && (is_int($lng) || is_float($lng))
+            && is_finite((float) $lat) && is_finite((float) $lng)
+            && abs($lat) <= 90 && abs($lng) <= 180;
+        return [
+            'status' => self::nullableText($value, 'status'),
+            'distanceM' => is_int($value['distanceM'] ?? null) ? $value['distanceM'] : null,
+            'phone' => $valid ? ['lat' => $lat, 'lng' => $lng] : null,
+        ];
+    }
+    private static function person($value): ?array
+    {
+        if (!is_array($value)) {
+            return null;
+        }
+
+        return ['name' => self::nullableText($value, 'name'), 'employeeCode' => self::nullableText($value, 'employeeCode')];
+    }
+
+    /** @param array<mixed> $row */
+    private static function text(array $row, string $key): string
+    {
+        $value = $row[$key] ?? null;
+
+        return is_string($value) ? $value : '';
+    }
+
+    /** @param array<mixed> $row */
+    private static function nullableText(array $row, string $key): ?string
+    {
+        $value = $row[$key] ?? null;
+
+        return is_string($value) && $value !== '' ? $value : null;
+    }
+}

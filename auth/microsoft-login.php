@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../config/bootstrap.php';
+require_once __DIR__ . '/../config/erp_api.php';
 require_once __DIR__ . '/../config/erp_database.php';
 require_once __DIR__ . '/../config/microsoft_auth.php';
 require_once __DIR__ . '/../config/standalone_auth.php';
@@ -12,16 +13,25 @@ require_once __DIR__ . '/../objects/AccountProfileLookup.php';
 require_once __DIR__ . '/../objects/ErpUserPrincipal.php';
 require_once __DIR__ . '/../objects/AuthRequestSecurity.php';
 require_once __DIR__ . '/../objects/StandaloneAuthenticationService.php';
+require_once __DIR__ . '/../objects/LocalRequestPolicy.php';
 
 header('Cache-Control: no-store, no-cache, must-revalidate');
 header('Pragma: no-cache');
 header('Expires: 0');
 
 try {
-    StandaloneAuthConfig::assertAvailable();
-} catch (LogicException) {
+    $localStandaloneAuth = ErpApiConfig::getAppEnvironment() === 'local';
+    if ($localStandaloneAuth) {
+        if (!LocalRequestPolicy::allowsLoopbackRequest(true)) {
+            sendResponse(403, 'error', 'Request is not allowed.');
+        }
+        StandaloneAuthConfig::assertLocalAvailable();
+    } else {
+        StandaloneAuthConfig::assertAvailable();
+    }
+} catch (LogicException $exception) {
     sendResponse(404, 'error', 'Endpoint not available.');
-} catch (Throwable) {
+} catch (Throwable $exception) {
     error_log('[Standalone Authentication API] Configuration validation failed.');
     sendResponse(503, 'error', 'Authentication service is unavailable.');
 }
@@ -34,7 +44,7 @@ try {
     if (!AuthRequestSecurity::hasTrustedOrigin()) {
         sendResponse(403, 'error', 'Origin not allowed.');
     }
-} catch (Throwable) {
+} catch (Throwable $exception) {
     sendResponse(503, 'error', 'Authentication service is unavailable.');
 }
 if (!AuthRequestSecurity::hasJsonContentType()) {
@@ -50,10 +60,10 @@ if (!is_string($body) || $body === '' || strlen($body) > 65536) {
 }
 try {
     $payload = json_decode($body, true, 8, JSON_THROW_ON_ERROR);
-} catch (JsonException) {
+} catch (JsonException $exception) {
     sendResponse(400, 'error', 'Invalid request body.');
 }
-if (!is_array($payload) || array_is_list($payload) || !is_string($payload['id_token'] ?? null) || trim($payload['id_token']) === '') {
+if (!is_array($payload) || PhpCompatibility::isList($payload) || !is_string($payload['id_token'] ?? null) || trim($payload['id_token']) === '') {
     sendResponse(400, 'error', 'id_token is required.');
 }
 
@@ -71,12 +81,12 @@ try {
     );
     $result = $service->authenticate($payload['id_token']);
     sendResponse(200, 'success', 'Authentication successful.', $result);
-} catch (StandaloneAuthenticationFailure) {
+} catch (StandaloneAuthenticationFailure $exception) {
     sendResponse(401, 'error', 'Authentication failed.');
-} catch (AccountProfileLookupException) {
+} catch (AccountProfileLookupException $exception) {
     error_log('[Standalone Authentication API] ERP identity lookup failed.');
     sendResponse(503, 'error', 'Authentication service is unavailable.');
-} catch (Throwable) {
+} catch (Throwable $exception) {
     error_log('[Standalone Authentication API] Request failed.');
     sendResponse(503, 'error', 'Authentication service is unavailable.');
 }

@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/PhpCompatibility.php';
+
 require_once __DIR__ . '/Permission.php';
 
 /**
@@ -33,7 +35,7 @@ final class RoleAuthorizationPolicy
                 throw new InvalidArgumentException('Invalid role authorization policy configuration.');
             }
 
-            if (!is_array($permissions) || !array_is_list($permissions)) {
+            if (!is_array($permissions) || !PhpCompatibility::isList($permissions)) {
                 throw new InvalidArgumentException('Invalid role authorization policy configuration.');
             }
 
@@ -52,7 +54,8 @@ final class RoleAuthorizationPolicy
         return new self($validatedPolicy);
     }
 
-    public function allows(mixed $role, mixed $permission): bool
+    /** @param mixed $role @param mixed $permission */
+    public function allows($role, $permission): bool
     {
         if (!self::isValidRole($role) || !Permission::isKnown($permission)) {
             return false;
@@ -62,7 +65,8 @@ final class RoleAuthorizationPolicy
     }
 
     /** @return list<string> Effective permissions for a role, or an empty list when unknown. */
-    public function permissionsForRole(mixed $role): array
+    /** @param mixed $role */
+    public function permissionsForRole($role): array
     {
         if (!self::isValidRole($role)) {
             return [];
@@ -71,7 +75,8 @@ final class RoleAuthorizationPolicy
         return array_values($this->permissionsByRole[$role] ?? []);
     }
 
-    private static function isValidRole(mixed $role): bool
+    /** @param mixed $role */
+    private static function isValidRole($role): bool
     {
         if (!is_string($role) || $role === '' || preg_match('//u', $role) !== 1) {
             return false;

@@ -1,0 +1,30 @@
+# Backend (PHP)
+
+## Stack
+- Production: PHP 7.4.33 (fpm-fcgi). Local CLI: 8.4.27 and 7.4.33 (E:\tools\php74\php.exe). Code must run on both.
+- Do not claim production readiness: PHP-FPM, Linux rewrite, gd and fileinfo are unverified.
+
+## Data and database
+- ERP employee data is read-only, using the SELECT-only retrieval account.
+- Approved exception: driver.create (AdminIT) and driver.update (AdminHR), via the isolated write connection only.
+- Driver resign is disabled: no route, no driver.delete grant.
+- Use prepared statements. Inspect the real schema before writing queries.
+
+## Auth
+- Validate the Microsoft ID token server-side. Never trust identity or roles from the frontend.
+- Enforce authentication, authorization, Origin and CSRF on the server.
+- ERP tokens stay server-side. POST /api/user/365login is an unverified contract: do not rely on it.
+- Production auth stays disabled by default (STANDALONE_ERP_AUTH_ENABLED=false, deny_all). mapped_user needs IT approval.
+- Roles: config/authorization.php is the source to check.
+- trip.read / trip.unlock: AdminIT, Operation, Managing Director only.
+
+## Feature flags: keep off
+- Signature storage stays in blob mode; dual-write and file-only disabled. No application migration.
+  Read docs/user-signature-api.md before touching signatures.
+- Driver file integration and KPN DRIVER stay disabled.
+- Do not change Driver Support contracts. Accident Report is out of backend scope.
+
+## Test
+- `powershell -File scripts/run-tests.ps1` รัน `tests/*Test.php` ทุกไฟล์บน PHP 7.4 และ 8.4 (exit 0 = ผ่าน) ใช้ `-Filter 'Driver*'` เพื่อรันบางส่วน
+- สคริปต์ `*Acceptance.php`/`*Integration.php` ที่ไม่ลงท้าย `Test.php` เป็น opt-in ห้ามรันโดยไม่ได้รับอนุมัติ
+- สคริปต์ตั้ง gd/fileinfo และ OPENSSL_CONF ให้เฉพาะ process (ไม่แก้ php.ini) ข้าม `UserSignatureProductionEndpointTest` เพราะต้องมี MariaDB ชั่วคราวที่ 127.0.0.1:3307 ตั้งเอง ใช้ `-IncludeDatabase` เมื่อเตรียมแล้ว (ดู docs/user-signature-local-acceptance-runbook.md)

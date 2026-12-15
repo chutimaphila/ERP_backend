@@ -1,0 +1,63 @@
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/../objects/DriverWriteRepository.php';
+
+function assertDriverWrite(bool $passed): void
+{
+    if (!$passed) throw new RuntimeException('Synthetic driver write assertion failed.');
+}
+
+assertDriverWrite(DriverWriteRepository::nextEmployeeCode(['SUB625', 'SUB626']) === 'SUB627');
+assertDriverWrite(DriverWriteRepository::nextEmployeeCode(['000999']) === '001000');
+foreach ([[], ['SUB999'], ['ABC12', 'DEF14'], ['XX']] as $invalid) {
+    try {
+        DriverWriteRepository::nextEmployeeCode($invalid);
+        throw new RuntimeException('Invalid series accepted.');
+    } catch (DomainException $expected) {}
+}
+$port = getenv('NEWERP_SYNTHETIC_MARIADB_PORT');
+if (!$port) {
+    echo "Driver allocator checks passed. Set NEWERP_SYNTHETIC_MARIADB_PORT for transaction fixtures.\n";
+    exit;
+}
+if (!ctype_digit($port) || (int) $port < 10000 || (int) $port > 65535) throw new RuntimeException('Invalid fixture port.');
+$db = new PDO("mysql:host=127.0.0.1;port={$port};dbname=newerp_synthetic_test;charset=utf8mb4", 'root', '', [
+    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false
+]);
+$db->exec("CREATE TEMPORARY TABLE employee_mt (
+    ID INT AUTO_INCREMENT PRIMARY KEY, CODE VARCHAR(100), EMPLOYEE_TYPE VARCHAR(5), EMPLOYEE_CODE VARCHAR(6),
+    TITLE_NAME VARCHAR(6), FNAME VARCHAR(50), LNAME VARCHAR(50), DEPT VARCHAR(50), POSIT VARCHAR(50),
+    BDATE DATE, REGISTOR DATE, RESIGN DATE, IDENNO VARCHAR(13), TEL VARCHAR(11), ADDRESS VARCHAR(100),
+    DISTRICTS VARCHAR(20), AMPHURES VARCHAR(20), PROVINCES VARCHAR(20), ZIPCODE VARCHAR(20),
+    UDATE DATETIME, CDATE DATETIME, EMAIL VARCHAR(200), VACCINE_COVID19 CHAR(1) DEFAULT 'N'
+) ENGINE=InnoDB");
+$db->exec('CREATE TEMPORARY TABLE employee_mt_resign LIKE employee_mt');
+$db->exec("INSERT INTO employee_mt_resign (ID, EMPLOYEE_TYPE, EMPLOYEE_CODE) VALUES (10, 'SUB', 'SUB626')");
+$fields = [
+    'EMPLOYEE_TYPE'=>'SUB', 'TITLE_NAME'=>'T', 'FNAME'=>'Test', 'LNAME'=>'Fixture', 'DEPT'=>'Test',
+    'POSIT'=>'Driver', 'BDATE'=>'2000-01-01', 'REGISTOR'=>'2026-01-01', 'IDENNO'=>'0000000000000',
+    'TEL'=>'000', 'ADDRESS'=>'Test', 'DISTRICTS'=>'Test', 'AMPHURES'=>'Test', 'PROVINCES'=>'Test', 'ZIPCODE'=>'00000'
+];
+$repository = new DriverWriteRepository($db);
+$code = $repository->save('create', null, $fields);
+assertDriverWrite((bool) preg_match('/^[a-f0-9]{32}$/D', $code));
+assertDriverWrite($db->query('SELECT EMPLOYEE_CODE FROM employee_mt')->fetchColumn() === 'SUB627');
+$repository->save('update', $code, ['FNAME'=>'Updated']);
+$db->exec("UPDATE employee_mt SET EMAIL='fixture@example.invalid'");
+$db->exec("INSERT INTO employee_mt_resign (ID) SELECT ID FROM employee_mt");
+try {
+    $repository->save('resign', $code, []);
+    throw new RuntimeException('Archive collision accepted.');
+} catch (PDOException $expected) {}
+assertDriverWrite((int) $db->query('SELECT COUNT(*) FROM employee_mt')->fetchColumn() === 1);
+$db->exec('DELETE FROM employee_mt_resign WHERE EMPLOYEE_TYPE IS NULL');
+$repository->save('resign', $code, []);
+assertDriverWrite((int) $db->query('SELECT COUNT(*) FROM employee_mt')->fetchColumn() === 0);
+assertDriverWrite((int) $db->query("SELECT COUNT(*) FROM employee_mt_resign WHERE RESIGN IS NOT NULL AND FNAME='Updated' AND EMAIL='fixture@example.invalid'")->fetchColumn() === 1);
+try {
+    $repository->save('resign', $code, []);
+    throw new RuntimeException('Repeat archive succeeded.');
+} catch (OutOfBoundsException $expected) {}
+echo "Driver create, update, archive rollback, full-row copy and repeat archive checks passed.\n";

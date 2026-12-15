@@ -6,7 +6,7 @@ require_once __DIR__ . '/ErpFileClient.php';
 
 final class DriverFileResponseSender
 {
-    public static function send(ErpFileResponse $file): never
+    public static function send(ErpFileResponse $file): void
     {
         $allowedTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
         if (
@@ -31,7 +31,7 @@ final class DriverFileResponseSender
 /** Minimal safe JSON error helper for download endpoints. */
 final class DriverFileHttpError
 {
-    public static function send(int $statusCode, string $code, string $message): never
+    public static function send(int $statusCode, string $code, string $message): void
     {
         header('Cache-Control: private, no-store');
         if (function_exists('sendResponse')) {

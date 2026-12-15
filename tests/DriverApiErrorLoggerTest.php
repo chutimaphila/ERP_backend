@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/fixtures/php74_test_polyfills.php';
 require_once __DIR__ . '/../objects/DriverApiErrorLogger.php';
 
 function driverApiLoggerAssert(bool $condition, string $message): void

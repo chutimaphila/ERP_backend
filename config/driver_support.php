@@ -8,11 +8,15 @@ require_once __DIR__ . '/bootstrap.php';
 final class DriverSupportConfig
 {
     private const API_KEY_PATTERN = '/\A[a-f0-9]{64}\z/';
+    private string $status;
+    private ?string $apiKey;
 
     private function __construct(
-        private string $status,
-        private ?string $apiKey
+        string $status,
+        ?string $apiKey
     ) {
+        $this->status = $status;
+        $this->apiKey = $apiKey;
     }
 
     public static function fromEnvironment(

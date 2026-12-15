@@ -2,8 +2,9 @@
 
 declare(strict_types=1);
 
-use Firebase\JWT\JWK;
-use Firebase\JWT\Key;
+use MiladRahimi\Jwt\Cryptography\Keys\RsaPublicKey;
+use Strobotti\JWK\KeyConverter;
+use Strobotti\JWK\KeyFactory;
 
 /** Retrieves and persistently caches RSA signing keys from one trusted JWKS URI. */
 final class MicrosoftJwksProvider
@@ -44,7 +45,7 @@ final class MicrosoftJwksProvider
         $this->cacheNamespace = hash('sha256', $jwksUri . '|' . $cacheDirectory);
     }
 
-    public function getKey(string $kid): ?Key
+    public function getKey(string $kid): ?RsaPublicKey
     {
         if (!$this->isValidKid($kid)) {
             self::diagnostic('key_rejected');
@@ -201,14 +202,14 @@ final class MicrosoftJwksProvider
                 }
             }
             try {
-                $key = JWK::parseKey($normalized, 'RS256');
-                $details = $key instanceof Key ? openssl_pkey_get_details($key->getKeyMaterial()) : false;
-                if ($key instanceof Key && $key->getAlgorithm() === 'RS256' && is_array($details) && ($details['type'] ?? null) === OPENSSL_KEYTYPE_RSA && ($details['bits'] ?? 0) >= 2048) {
+                $key = $this->publicKeyFromJwk($normalized);
+                $details = $key instanceof RsaPublicKey ? openssl_pkey_get_details($key->getResource()) : false;
+                if ($key instanceof RsaPublicKey && is_array($details) && ($details['type'] ?? null) === OPENSSL_KEYTYPE_RSA && ($details['bits'] ?? 0) >= 2048) {
                     $valid[$jwk['kid']][] = $normalized;
                 } else {
                     self::diagnostic('rsa_key_too_weak_or_invalid');
                 }
-            } catch (DomainException | InvalidArgumentException | UnexpectedValueException $exception) {
+            } catch (Throwable $exception) {
                 self::diagnostic('jwk_parse_failure', get_class($exception));
                 continue;
             }
@@ -272,12 +273,29 @@ final class MicrosoftJwksProvider
         if ($validated === null) {
             return null;
         }
-        try {
-            return JWK::parseKeySet($validated, 'RS256');
-        } catch (DomainException | InvalidArgumentException | UnexpectedValueException $exception) {
-            self::diagnostic('jwk_parse_failure', get_class($exception));
-            return null;
+        $keys = [];
+        foreach ($validated['keys'] as $jwk) {
+            try {
+                $key = $this->publicKeyFromJwk($jwk);
+            } catch (Throwable $exception) {
+                self::diagnostic('jwk_parse_failure', get_class($exception));
+                return null;
+            }
+            if (!$key instanceof RsaPublicKey) {
+                self::diagnostic('jwk_parse_failure');
+                return null;
+            }
+            $keys[$jwk['kid']] = $key;
         }
+        return $keys;
+    }
+
+    private function publicKeyFromJwk(array $jwk): RsaPublicKey
+    {
+        $json = json_encode($jwk, JSON_THROW_ON_ERROR);
+        $key = (new KeyFactory())->createFromJson($json);
+        $pem = (new KeyConverter())->keyToPem($key);
+        return new RsaPublicKey($pem, $jwk['kid']);
     }
 
     private function base64Url(string $value): string

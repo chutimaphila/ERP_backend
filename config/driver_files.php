@@ -7,8 +7,11 @@ require_once __DIR__ . '/bootstrap.php';
 /** Feature gate for Local and Production employee document proxy endpoints. */
 final class DriverFileConfig
 {
-    private function __construct(private string $status)
+    private string $status;
+
+    private function __construct(string $status)
     {
+        $this->status = $status;
     }
 
     public static function fromEnvironment(

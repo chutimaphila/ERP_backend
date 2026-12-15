@@ -1,0 +1,331 @@
+Set-StrictMode -Version Latest
+
+$script:Expected = [ordered]@{
+    host = 'kpattgroup.com'; protocol = 'ExplicitTls'; port = 21
+    username = 'dev-kpatt-backend@kpattgroup.com'; remoteRoot = '/'
+    physicalRoot = '/home/kpattgroup/domains/kpattgroup.com/newerp_backend/'
+    credentialPath = '%LOCALAPPDATA%\KPATT-Deploy\backend.credential'
+}
+$script:Release = 'safeop-step07-20261210'
+$script:Allowed = @(
+    'objects/PhpCompatibility.php',
+    'objects/Permission.php',
+    'objects/VerifiedMicrosoftIdentity.php',
+    'objects/ErpUserPrincipal.php',
+    'objects/RoleAuthorizationPolicy.php',
+    'objects/AccountProfileLookup.php',
+    'objects/StandaloneAuthConfig.php',
+    'objects/StandaloneAuthenticationService.php',
+    'objects/StandalonePrincipalResolver.php',
+    'config/bootstrap.php',
+    'config/auth.php',
+    'config/erp_api.php',
+    'config/microsoft_auth.php',
+    'config/standalone_auth.php',
+    'config/core.php',
+    'config/use_local_profile_session.php',
+    'config/database_config.php',
+    'config/erp_database.php',
+    'config/authorization.php',
+    'config/driver_files.php',
+    'config/signature_storage.php',
+    'objects/AuthSession.php',
+    'objects/AuthRequestSecurity.php',
+    'objects/LocalMicrosoftProfileSession.php',
+    'objects/MicrosoftJwksProvider.php',
+    'objects/MicrosoftIdTokenValidator.php',
+    'objects/MicrosoftProfileExchange.php',
+    'objects/DriverApiErrorLogger.php',
+    'objects/DriverRelatedData.php',
+    'objects/DriverFieldPolicy.php',
+    'objects/Driver.php',
+    'objects/DriverFileAccessPolicy.php',
+    'objects/DriverFileLocalIdentityPolicy.php',
+    'objects/DriverFileRequest.php',
+    'objects/ErpFileClient.php',
+    'objects/DriverFileResponseSender.php',
+    'objects/DriverFileEndpoint.php',
+    'objects/VehicleExpiryPolicy.php',
+    'objects/VehicleCustomerLookup.php',
+    'objects/VehicleInformationRepository.php',
+    'objects/VehicleSearchCriteria.php',
+    'objects/UserSignatureFileStorage.php',
+    'objects/UserSignatureRepository.php',
+    'objects/UserSignatureRequest.php',
+    'objects/UserSignatureEndpoint.php',
+    'middleware/require_driver_read_permission.php',
+    'middleware/require_driver_file_access.php',
+    'middleware/require_vehicle_read_permission.php',
+    'auth/challenge.php',
+    'auth/microsoft-login.php',
+    'auth/microsoft-profile-exchange.php',
+    'account/profile.php',
+    'account/logout.php',
+    'user/signature.php',
+    'driver/read.php',
+    'driver/get.php',
+    'driver/export.php',
+    'vehicle/read.php',
+    'vehicle/filters.php',
+    'config/api_routes.php'
+)
+$script:AllowedParentDirectories = @('account', 'auth', 'config', 'driver', 'middleware', 'objects', 'user', 'vehicle', 'trip')
+$script:ExpectedRootMarkers = @('production_api.php', 'composer.json', 'config/api_routes.php', 'objects/ApiRouteDispatcher.php', 'objects/AccountProfileLookup.php', 'objects/UserSignatureEndpoint.php')
+$script:ExpectedForbiddenRootMarkers = @('index.html', 'static')
+
+function Assert-BackendDeployConfig {
+    param([Parameter(Mandatory = $true)]$Config)
+    foreach ($name in $script:Expected.Keys) {
+        if ([string]$Config.$name -cne [string]$script:Expected[$name]) { throw 'Backend deployment target configuration is not the fixed approved target.' }
+    }
+    if (@($Config.rootMarkers) -join '|' -cne ($script:ExpectedRootMarkers -join '|') -or
+        @($Config.forbiddenRootMarkers) -join '|' -cne ($script:ExpectedForbiddenRootMarkers -join '|') -or
+        $Config.backupDirectory -cne 'deployment-backups/backend' -or $Config.logDirectory -cne 'deployment-logs/backend') {
+        throw 'Backend deployment safety configuration was changed.'
+    }
+}
+
+function Test-BackendRootMarkerPolicy {
+    param([Parameter(Mandatory = $true)][string[]]$PresentEntries)
+    foreach ($marker in $script:ExpectedRootMarkers) {
+        if ($marker -notin $PresentEntries) { return $false }
+    }
+    foreach ($marker in $script:ExpectedForbiddenRootMarkers) {
+        if ($marker -in $PresentEntries) { return $false }
+    }
+    return $true
+}
+
+function Test-BackendArtifactPath {
+    param([AllowEmptyString()][string]$Path)
+    if ($Path -cnotin $script:Allowed -or $Path.Contains('\') -or $Path -match '[\x00-\x1f]' -or $Path -match '(^|/)\.{1,2}(/|$)' -or $Path.Contains('//')) { return $false }
+    if ($Path -match '(?i)(^|/)(?:\.env(?:\..*)?|\.htaccess|vendor|jwks-cache|database|tests|credentials?|api-bridge|legacy-erp|driver-support|frontend)(/|$|\.)') { return $false }
+    return $true
+}
+
+function Get-BackendReadFailureCategory {
+    param([AllowEmptyString()][string]$ErrorText)
+    if ($ErrorText -match '(?i)certificate|TLS.*(?:fail|error)|SSL.*(?:fail|error)|trust') { return 'certificate_or_tls_failed' }
+    if ($ErrorText -match '(?i)permission|access denied|forbidden') { return 'remote_access_denied' }
+    if ($ErrorText -match '(?i)(?<!\d)530(?!\d)|authentication failed|login incorrect') { return 'authentication_rejected' }
+    if ($ErrorText -match '(?i)(?<!\d)550(?!\d)') { return 'remote_file_unavailable' }
+    if ($ErrorText -match '(?i)(?<!\d)425(?!\d)') { return 'data_connection_unavailable' }
+    if ($ErrorText -match '(?i)(?<!\d)(421|426)(?!\d)|connection.*(?:closed|reset|lost|aborted)|disconnected|not connected|server.*closed') { return 'connection_interrupted' }
+    if ($ErrorText -match '(?i)timeout|timed out') { return 'connection_timeout' }
+    return 'remote_file_query_failed'
+}
+
+function Assert-BackendManifest {
+    param([Parameter(Mandatory = $true)]$Manifest)
+    if ($Manifest.release -ceq 'newerp-trip-gps-20261214') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-trip-gps-20261214.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '6C382BF7E476E0173D49B7C8BB8E3EE9C43F331FDDD96855BAD46F6516EF213C') { throw 'Pinned trip manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Trip manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
+    if ($Manifest.release -ceq 'newerp-trip-20261214') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-trip-20261214.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '0ce7b0177ef92513af942d431e30774dc66ff6813775d1f8353d754cdb6ac19b') { throw 'Pinned trip manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Trip manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
+    if ($Manifest.release -ceq 'newerp-20261213') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-20261213.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -cne '219D3DD34045E87CC4C084E72C4F0B4D42D733E568CC79F060A55EC0B8BDDDEB') {
+            throw 'Pinned backend release manifest integrity check failed.'
+        }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) {
+            throw 'Backend release differs from the pinned candidate.'
+        }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
+    if ($Manifest.application -cne 'NEWERP Backend' -or $Manifest.release -cne $script:Release -or
+        $Manifest.target.host -cne $script:Expected.host -or $Manifest.target.protocol -cne $script:Expected.protocol -or
+        [int]$Manifest.target.port -ne 21 -or $Manifest.target.username -cne $script:Expected.username -or
+        $Manifest.target.remoteRoot -cne '/' -or $Manifest.target.physicalRoot -cne $script:Expected.physicalRoot) {
+        throw 'Release manifest target or release identity is not approved.'
+    }
+    $files = @($Manifest.files)
+    if ($Manifest.version -cne $script:Release -or $files.Count -ne $script:Allowed.Count) { throw 'Release manifest identity or exact file count is not approved.' }
+    for ($index = 0; $index -lt $script:Allowed.Count; $index++) {
+        $entry = $files[$index]
+        if ($entry.path -cne $script:Allowed[$index] -or [int]$entry.uploadOrder -ne ($index + 1) -or
+            [int]$entry.rollbackOrder -ne ($script:Allowed.Count - $index) -or
+            $entry.destination -cne ('/' + $entry.path) -or $entry.classification -cne 'runtime') {
+            throw 'Release manifest file list, destination, classification, or dependency order differs from the approved exact allowlist.'
+        }
+        if (-not (Test-BackendArtifactPath $entry.path) -or [long]$entry.size -le 0 -or $entry.sha256 -cnotmatch '^[0-9a-f]{64}$') { throw 'Release manifest contains an invalid artifact record.' }
+    }
+}
+
+function Assert-BackendLocalArtifact {
+    param([Parameter(Mandatory = $true)][string]$RepositoryRoot, [Parameter(Mandatory = $true)]$Entry)
+    if (-not (Test-BackendArtifactPath $Entry.path)) { throw 'Artifact is outside the exact Backend release allowlist.' }
+    $root = [IO.Path]::GetFullPath($RepositoryRoot).TrimEnd('\')
+    $full = [IO.Path]::GetFullPath((Join-Path $root ($Entry.path.Replace('/', '\'))))
+    if (-not $full.StartsWith($root + '\', [StringComparison]::OrdinalIgnoreCase)) { throw 'Artifact resolves outside the repository.' }
+    $current = $root
+    foreach ($part in $Entry.path.Split('/')) {
+        $current = Join-Path $current $part
+        if (-not (Test-Path -LiteralPath $current)) { throw 'Release artifact is missing.' }
+        $item = Get-Item -LiteralPath $current -Force
+        if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Release artifact path contains a reparse point or symbolic link.' }
+    }
+    if ($item.PSIsContainer -or [long]$item.Length -ne [long]$Entry.size -or (Get-FileHash -LiteralPath $full -Algorithm SHA256).Hash.ToLowerInvariant() -cne $Entry.sha256) { throw 'Release artifact bytes differ from the approved manifest.' }
+    return $full
+}
+
+function Join-BackendRemotePath {
+    param([Parameter(Mandatory = $true)][string]$RemoteRoot, [Parameter(Mandatory = $true)][string]$RelativePath)
+    if ($RemoteRoot -cne '/' -or -not (Test-BackendArtifactPath $RelativePath)) { throw 'Remote path is outside the fixed Backend artifact allowlist.' }
+    return '/' + $RelativePath
+}
+
+function Join-BackendRemoteDirectory {
+    param([Parameter(Mandatory = $true)][string]$RemoteRoot, [Parameter(Mandatory = $true)][string]$RelativePath)
+    if ($RemoteRoot -cne '/' -or $RelativePath -cnotin $script:AllowedParentDirectories) { throw 'Remote directory is outside the fixed Backend inspection allowlist.' }
+    return '/' + $RelativePath
+}
+
+function Test-BackendPlannedRemoteParent {
+    param(
+        [Parameter(Mandatory = $true)][string]$RelativeParent,
+        [Parameter(Mandatory = $true)][int]$VehicleRootEntryCount,
+        [int]$TripRootEntryCount = -1,
+        [Parameter(Mandatory = $true)][bool]$VirtualRootVerified,
+        [Parameter(Mandatory = $true)][bool]$BackendMarkersVerified
+    )
+    return $VirtualRootVerified -and $BackendMarkersVerified -and
+        (($RelativeParent -ceq 'vehicle' -and $VehicleRootEntryCount -eq 0) -or ($RelativeParent -ceq 'trip' -and $TripRootEntryCount -eq 0))
+}
+
+function Test-BackendTempPath {
+    param([Parameter(Mandatory = $true)][string]$Path, [Parameter(Mandatory = $true)][string]$ExpectedTempRoot)
+    $fullPath = [IO.Path]::GetFullPath($Path).TrimEnd('\')
+    $tempRoot = [IO.Path]::GetFullPath($ExpectedTempRoot).TrimEnd('\') + '\'
+    return $fullPath.StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase) -and
+        [IO.Path]::GetFileName($fullPath) -match '^backend-deploy-[0-9a-f]{32}$'
+}
+
+function New-BackendPrivateTempDirectory {
+    $path = Join-Path ([IO.Path]::GetTempPath()) ('backend-deploy-' + [Guid]::NewGuid().ToString('N'))
+    try {
+        $acl = New-Object Security.AccessControl.DirectorySecurity
+        $acl.SetAccessRuleProtection($true, $false)
+        $inheritance = [Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit
+        $identities = @(
+            [Security.Principal.WindowsIdentity]::GetCurrent().User,
+            (New-Object Security.Principal.SecurityIdentifier('S-1-5-18')),
+            (New-Object Security.Principal.SecurityIdentifier('S-1-5-32-544'))
+        )
+        foreach ($identity in $identities) {
+            $rule = New-Object Security.AccessControl.FileSystemAccessRule($identity, 'FullControl', $inheritance, 'None', 'Allow')
+            $acl.AddAccessRule($rule)
+        }
+        [void][IO.Directory]::CreateDirectory($path, $acl)
+        if (-not (Test-BackendTempPath -Path $path -ExpectedTempRoot ([IO.Path]::GetTempPath())) -or -not (Get-Acl -LiteralPath $path).AreAccessRulesProtected) { throw 'Temporary directory security check failed.' }
+        return $path
+    } catch {
+        try { if (Test-BackendTempPath -Path $path -ExpectedTempRoot ([IO.Path]::GetTempPath())) { Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue } } catch {}
+        throw 'Secure temporary directory initialization failed.'
+    }
+}
+
+function Remove-BackendPrivateTempDirectory {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    if (-not (Test-BackendTempPath -Path $Path -ExpectedTempRoot ([IO.Path]::GetTempPath()))) { throw 'Temporary cleanup target rejected.' }
+    $root = Get-Item -LiteralPath $Path -Force
+    if (($root.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Temporary cleanup target is a reparse point.' }
+    $directories = [Collections.Generic.List[string]]::new()
+    $files = [Collections.Generic.List[string]]::new()
+    $pending = [Collections.Generic.Stack[string]]::new()
+    $pending.Push($Path)
+    while ($pending.Count -gt 0) {
+        $current = $pending.Pop()
+        foreach ($entry in Get-ChildItem -LiteralPath $current -Force) {
+            if (($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'Temporary directory contains a reparse point.' }
+            if ($entry.PSIsContainer) { $directories.Add($entry.FullName); $pending.Push($entry.FullName) }
+            else { $files.Add($entry.FullName) }
+        }
+    }
+    foreach ($file in $files) { Remove-Item -LiteralPath $file -Force }
+    foreach ($directory in @($directories | Sort-Object Length -Descending)) { Remove-Item -LiteralPath $directory -Force }
+    Remove-Item -LiteralPath $Path -Force
+}
+
+function Test-BackendDownloadedFileSize {
+    param([Parameter(Mandatory = $true)][long]$DownloadedLength, [Parameter(Mandatory = $true)][long]$RemoteListingLength)
+    return $RemoteListingLength -ge 0 -and $DownloadedLength -eq $RemoteListingLength
+}
+
+function Get-BackendRemoteEntryKind {
+    param([Parameter(Mandatory = $true)][string]$FileType)
+    switch -CaseSensitive ($FileType) {
+        '-' { return 'file' }
+        'D' { return 'directory' }
+        'L' { return 'symbolic_link' }
+        default { return 'other' }
+    }
+}
+
+function ConvertTo-BackendSafeError { return 'Backend deployment operation failed. Details were suppressed to protect credentials and server information.' }
+
+function Get-BackendStageDiagnostic {
+    param(
+        [Parameter(Mandatory = $true)][string]$Stage,
+        [Parameter(Mandatory = $true)][string]$ErrorText,
+        [string]$SubStage,
+        [string]$Artifact
+    )
+
+    $safeStage = $Stage
+    $category = 'operation_failed'
+    switch -Regex ($Stage) {
+        '^WinSCP initialization$' { $category = 'winscp_initialization_failed'; break }
+        '^DPAPI credential loading$' {
+            $category = if ($ErrorText -match '(?i)decrypt|dpapi|securestring') { 'dpapi_decryption_failed' } else { 'credential_unavailable' }
+            break
+        }
+        '^Artifact validation$' { $category = 'manifest_or_artifact_rejected'; break }
+        '^FTPS connection$' {
+            if ($ErrorText -match '(?i)certificate|TLS|SSL|trust|thumbprint') { $safeStage = 'TLS certificate verification'; $category = 'certificate_validation_failed' }
+            elseif ($ErrorText -match '(?i)login|auth|530|password|user name|username|credential|authentication') { $safeStage = 'FTP authentication'; $category = 'authentication_rejected' }
+            else { $category = if ($ErrorText -match '(?i)timeout|timed out') { 'connection_timeout' } else { 'connection_unavailable' } }
+            break
+        }
+        '^TLS certificate verification$' { $category = 'certificate_validation_failed'; break }
+        '^FTP authentication$' { $category = 'authentication_rejected'; break }
+        '^Remote root verification$' { $category = if ($ErrorText -match '(?i)jail|root|home path') { 'unexpected_virtual_root' } else { 'root_query_failed' }; break }
+        '^Backend marker verification$' {
+            if ($ErrorText -match '(?i)missing|not found') { $category = 'backend_marker_missing' }
+            elseif ($ErrorText -match '(?i)unexpected|protected') { $category = 'unexpected_root_marker' }
+            else { $category = 'marker_query_failed' }
+            break
+        }
+        '^Remote file access$' {
+            if ($SubStage -ceq 'TemporaryDirectoryInitialization') { $category = 'secure_temp_initialization_failed' }
+            elseif ($SubStage -ceq 'DownloadedSizeVerification') { $category = 'download_size_mismatch' }
+            elseif ($SubStage -ceq 'LocalSHA256') { $category = 'download_hash_failed' }
+            elseif ($SubStage -ceq 'RemotePathConstruction') { $category = 'remote_path_rejected' }
+            elseif ($SubStage -ceq 'RemoteParentVerification') { $category = 'remote_parent_directory_missing' }
+            elseif ($SubStage -ceq 'RemoteEntryTypeValidation') { $category = 'remote_entry_type_rejected' }
+            else { $category = Get-BackendReadFailureCategory $ErrorText }
+            break
+        }
+        default { $safeStage = 'Backend deployment preflight'; $category = 'operation_failed' }
+    }
+    $message = 'Deployment preflight failed. Stage: {0}.' -f $safeStage
+    $safeSubStages = @('ListDirectory(root)', 'ListDirectory(objects)', 'FileExists(root_marker)', 'FileExists(artifact)', 'GetFileInfo(artifact)', 'ListDirectory(artifact_parent)', 'RemoteParentVerification', 'RemoteEntryTypeValidation', 'GetFiles(download_for_hash)', 'DownloadedSizeVerification', 'LocalSHA256', 'RemotePathConstruction', 'TemporaryDirectoryInitialization')
+    if ($SubStage -cin $safeSubStages) { $message += ' Sub-stage: {0}.' -f $SubStage }
+    if ($Artifact -cin $script:Allowed) { $message += ' Artifact: {0}.' -f $Artifact }
+    return ($message + ' Category: {0}.' -f $category)
+}
+
+Export-ModuleMember -Function Assert-BackendDeployConfig, Test-BackendRootMarkerPolicy, Test-BackendArtifactPath, Assert-BackendManifest, Assert-BackendLocalArtifact, Join-BackendRemotePath, Join-BackendRemoteDirectory, Test-BackendPlannedRemoteParent, Test-BackendTempPath, New-BackendPrivateTempDirectory, Remove-BackendPrivateTempDirectory, Test-BackendDownloadedFileSize, Get-BackendRemoteEntryKind, ConvertTo-BackendSafeError, Get-BackendStageDiagnostic
+Export-ModuleMember -Function Get-BackendReadFailureCategory

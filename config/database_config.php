@@ -7,12 +7,21 @@ require_once __DIR__ . '/bootstrap.php';
 /** Validated environment-specific values for the existing PDO connection. */
 final class DatabaseConfig
 {
+    private string $host;
+    private int $port;
+    private string $username;
+    private string $password;
+
     private function __construct(
-        private string $host,
-        private int $port,
-        private string $username,
-        private string $password
+        string $host,
+        int $port,
+        string $username,
+        string $password
     ) {
+        $this->host = $host;
+        $this->port = $port;
+        $this->username = $username;
+        $this->password = $password;
     }
 
     public static function fromEnvironment(?array $environment = null): self
@@ -74,7 +83,7 @@ final class DatabaseConfig
 
     private static function isValidHost(string $host): bool
     {
-        if ($host === '' || preg_match('/[\x00-\x20\x7f;]/', $host) || str_contains($host, '\\')) {
+        if ($host === '' || preg_match('/[\x00-\x20\x7f;]/', $host) || strpos($host, '\\') !== false) {
             return false;
         }
         if (filter_var($host, FILTER_VALIDATE_IP) !== false) {

@@ -71,7 +71,7 @@ class ErpApiConfig
             if (self::getAppEnvironment() !== 'local') {
                 return false;
             }
-        } catch (InvalidArgumentException) {
+        } catch (InvalidArgumentException $compatException) {
             return false;
         }
 

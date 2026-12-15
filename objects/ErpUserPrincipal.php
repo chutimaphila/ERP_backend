@@ -5,13 +5,22 @@ declare(strict_types=1);
 /** Trusted ERP account resolved from a server-verified Microsoft identity. */
 final class ErpUserPrincipal
 {
+    private string $userId;
+    private string $role;
+    private string $tenantId;
+    private string $objectId;
+    private ?string $displayName;
+    private ?string $posit;
+    private ?string $verifiedEmail;
+
     public function __construct(
-        private string $userId,
-        private string $role,
-        private string $tenantId,
-        private string $objectId,
-        private ?string $displayName = null,
-        private ?string $posit = null
+        string $userId,
+        string $role,
+        string $tenantId,
+        string $objectId,
+        ?string $displayName = null,
+        ?string $posit = null,
+        ?string $verifiedEmail = null
     ) {
         if (
             trim($userId) === '' ||
@@ -19,10 +28,19 @@ final class ErpUserPrincipal
             !self::isGuid($tenantId) ||
             !self::isGuid($objectId) ||
             ($displayName !== null && !is_string($displayName)) ||
-            ($posit !== null && !is_string($posit))
+            ($posit !== null && !is_string($posit)) ||
+            ($verifiedEmail !== null && filter_var(trim($verifiedEmail), FILTER_VALIDATE_EMAIL) === false)
         ) {
             throw new InvalidArgumentException('ERP user principal is invalid.');
         }
+
+        $this->userId = $userId;
+        $this->role = $role;
+        $this->tenantId = $tenantId;
+        $this->objectId = $objectId;
+        $this->displayName = $displayName;
+        $this->posit = $posit;
+        $this->verifiedEmail = $verifiedEmail;
     }
 
     public function userId(): string { return trim($this->userId); }
@@ -31,6 +49,7 @@ final class ErpUserPrincipal
     public function objectId(): string { return strtolower(trim($this->objectId)); }
     public function displayName(): ?string { return $this->displayName; }
     public function posit(): ?string { return $this->posit; }
+    public function verifiedEmail(): ?string { return $this->verifiedEmail === null ? null : strtolower(trim($this->verifiedEmail)); }
 
     public function sessionUser(): array
     {

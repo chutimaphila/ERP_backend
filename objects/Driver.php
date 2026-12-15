@@ -10,7 +10,7 @@ class Driver
 
     private string $employeeTable = 'kpattgroup_admin.employee_mt';
 
-    private const DRIVER_TYPES = [
+    public const DRIVER_TYPES = [
         'Driver',
         'Driver Subcontract',
         'Driver Addon',
@@ -107,7 +107,7 @@ class Driver
     public function getByCode(string $code)
     {
         $query = "
-            SELECT " . $this->getSelectColumns() . ", CRIMINALRECORD_NAME, DRIVINGLICENSE_NAME
+            SELECT " . $this->getSelectColumns() . "
             FROM " . $this->employeeTable . "
         " . $this->getBaseWhereClause() . "
             AND TRIM(CODE) = :code
@@ -129,11 +129,15 @@ class Driver
             mb_strlen($employeeCode, 'UTF-8') > 6 || preg_match('/[\x00-\x1F\x7F]/', $employeeCode) === 1) {
             throw new InvalidArgumentException('Invalid employee code.');
         }
-        $column = match ($documentType) {
-            'criminalrecord' => 'CRIMINALRECORD_NAME',
-            'drivinglicense' => 'DRIVINGLICENSE_NAME',
-            default => throw new InvalidArgumentException('Unsupported employee document type.'),
-        };
+        if ($documentType === 'criminalrecord') {
+            $column = 'CRIMINALRECORD_NAME';
+        } elseif ($documentType === 'drivinglicense') {
+            $column = 'DRIVINGLICENSE_NAME';
+        } elseif ($documentType === 'idcard') {
+            $column = 'IDCARD_NAME';
+        } else {
+            throw new InvalidArgumentException('Unsupported employee document type.');
+        }
 
         $statement = $this->conn->prepare(
             "SELECT EMPLOYEE_CODE, {$column} FROM {$this->employeeTable} " .
@@ -158,6 +162,49 @@ class Driver
             throw new UnexpectedValueException('Employee document reference is invalid.');
         }
         return $reference;
+    }
+
+    /** Verify a submitted file reference against a current driver row before upstream retrieval. */
+    public function getDocumentReferenceByStoredValue(string $documentType, string $reference): ?string
+    {
+        if ($documentType === 'healthcheck') {
+            $column = 'HEALTHCHECKUP_NAME';
+        } elseif ($documentType === 'profile') {
+            $column = 'PROFILEIMAGE_NAME';
+        } elseif ($documentType === 'criminalrecord') {
+            $column = 'CRIMINALRECORD_NAME';
+        } elseif ($documentType === 'drivinglicense') {
+            $column = 'DRIVINGLICENSE_NAME';
+        } elseif ($documentType === 'idcard') {
+            $column = 'IDCARD_NAME';
+        } else {
+            throw new InvalidArgumentException('Unsupported employee document type.');
+        }
+
+        if ($reference === '' || trim($reference) === '' || !mb_check_encoding($reference, 'UTF-8') ||
+            mb_strlen($reference, 'UTF-8') > 100 || preg_match('/[\x00-\x1F\x7F]/', $reference) === 1) {
+            throw new InvalidArgumentException('Invalid employee document reference.');
+        }
+
+        $statement = $this->conn->prepare(
+            "SELECT {$column} FROM {$this->employeeTable} " .
+            $this->getBaseWhereClause() .
+            " AND BINARY {$column} = BINARY :reference LIMIT 1"
+        );
+        $statement->bindValue(':reference', $reference, PDO::PARAM_STR);
+        $statement->execute();
+        $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+        if ($rows === []) {
+            return null;
+        }
+
+        $row = $rows[0];
+        $storedReference = $row[$column] ?? null;
+        if (!is_string($storedReference) || $storedReference !== $reference || trim($storedReference) === '') {
+            return null;
+        }
+
+        return $storedReference;
     }
 
     /** Return a file reference only when its dedicated endpoint requests it. */

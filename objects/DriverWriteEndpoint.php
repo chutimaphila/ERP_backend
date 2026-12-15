@@ -1,0 +1,78 @@
+<?php
+
+declare(strict_types=1);
+
+function handleDriverWrite(string $action): void
+{
+    require_once __DIR__ . '/../config/standalone_auth.php';
+    $local = ErpApiConfig::isLocalMicrosoftProfileEnabled() && !StandaloneAuthConfig::isEnabled();
+    if ($local) require_once __DIR__ . '/../config/use_local_profile_session.php';
+    require_once __DIR__ . '/../config/core.php';
+    require_once __DIR__ . '/../middleware/require_driver_read_permission.php';
+    require_once __DIR__ . '/AuthRequestSecurity.php';
+    require_once __DIR__ . '/AuthSession.php';
+    require_once __DIR__ . '/DriverWriteRepository.php';
+    require_once __DIR__ . '/../config/erp_database.php';
+    $permissions = ['create' => Permission::DRIVER_CREATE, 'update' => Permission::DRIVER_UPDATE, 'resign' => Permission::DRIVER_DELETE];
+    $method = $action === 'update' ? 'PATCH' : 'POST';
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== $method) sendResponse(405, 'error', 'Method not allowed.');
+    requireDriverPermission($permissions[$action]);
+    if (!AuthRequestSecurity::hasTrustedOrigin()) sendResponse(403, 'error', 'Origin not allowed.');
+    $multipart = $action === 'create' && strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '')[0])) === 'multipart/form-data';
+    if (!$multipart && !AuthRequestSecurity::hasJsonContentType()) sendResponse(415, 'error', 'JSON required.');
+    $token = AuthRequestSecurity::submittedCsrfToken();
+    if (!($local ? LocalMicrosoftProfileSession::verifyCsrfToken($token) : AuthSession::verifyCsrfToken($token))) {
+        sendResponse(403, 'error', 'Invalid security token.');
+    }
+    if ($multipart) {
+        if (count($_POST) !== 2 || !is_string($_POST['fields'] ?? null) || !is_string($_POST['documents'] ?? null)
+            || !$_FILES || json_decode($_POST['documents'], true) !== array_keys($_FILES)) {
+            sendResponse(422, 'error', 'Incomplete document upload.');
+        }
+        $body = '{"fields":' . $_POST['fields'] . '}';
+    } else {
+        $body = file_get_contents('php://input', false, null, 0, 16385);
+    }
+    if (!is_string($body) || strlen($body) > 16384) sendResponse(400, 'error', 'Invalid request size.');
+    $request = json_decode($body);
+    $keys = $action === 'create' ? ['fields'] : ($action === 'resign' ? ['code'] : ['code', 'fields']);
+    if (!$request instanceof stdClass || count(get_object_vars($request)) !== count($keys)
+        || array_diff($keys, array_keys(get_object_vars($request)))
+        || ($action !== 'resign' && !$request->fields instanceof stdClass)) {
+        sendResponse(400, 'error', 'Invalid request.');
+    }
+    $code = $request->code ?? null;
+    if ($action !== 'create' && (!is_string($code) || !preg_match('/\A[a-zA-Z0-9_-]{1,64}\z/', $code))) {
+        sendResponse(400, 'error', 'Invalid employee locator.');
+    }
+    try {
+        $fields = $action === 'resign' ? [] : DriverWriteRepository::validate(get_object_vars($request->fields), $action === 'create');
+        try {
+            $db = Database::connectDriverWrite();
+        } catch (Throwable $error) {
+            sendResponse(503, 'error', 'Driver write database unavailable.');
+        }
+        $storage = $multipart ? new LegacyDocumentStorage('employee') : null;
+        $references = $storage ? $storage->store($_FILES) : [];
+        try {
+            $code = (new DriverWriteRepository($db))->save($action, $code, $fields, $references);
+        } catch (Throwable $error) {
+            if ($storage) $storage->discard();
+            throw $error;
+        }
+        sendResponse($action === 'create' ? 201 : 200, 'success', 'Driver record saved.', ['code' => $code]);
+    } catch (InvalidArgumentException $error) {
+        sendResponse(422, 'error', $error->getMessage());
+    } catch (OutOfBoundsException $error) {
+        sendResponse(404, 'error', 'Active driver not found.');
+    } catch (DomainException $error) {
+        sendResponse(409, 'error', 'Conflicting employee record.');
+    } catch (PDOException $error) {
+        if (strncmp((string) $error->getCode(), '23', 2) === 0) sendResponse(409, 'error', 'Conflicting employee record.');
+        error_log('[Driver write] Database operation failed.');
+        sendResponse(500, 'error', 'Unable to save driver.');
+    } catch (Throwable $error) {
+        error_log('[Driver write] Operation failed.');
+        sendResponse(500, 'error', 'Unable to save driver.');
+    }
+}

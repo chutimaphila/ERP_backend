@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/fixtures/php74_test_polyfills.php';
 require_once __DIR__ . '/../objects/DriverRelatedData.php';
 require_once __DIR__ . '/../objects/DriverFieldPolicy.php';
 
@@ -16,15 +17,19 @@ final class RelatedFixtureStatement extends PDOStatement
 {
     private array $bindings = [];
     private array $rows = [];
+    private $pdo;
+    private $sql;
 
-    public function __construct(private RelatedFixturePdo $pdo, private string $sql) {}
-    public function bindValue(string|int $param, mixed $value, int $type = PDO::PARAM_STR): bool
+    public function __construct(RelatedFixturePdo $pdo, string $sql) { $this->pdo = $pdo; $this->sql = $sql; }
+    #[\ReturnTypeWillChange]
+    public function bindValue($param, $value, $type = PDO::PARAM_STR)
     {
         $this->bindings[$param] = $value;
         relatedAssert($type === PDO::PARAM_STR, 'Relationship keys must bind as strings.');
         return true;
     }
-    public function execute(?array $params = null): bool
+    #[\ReturnTypeWillChange]
+    public function execute($params = null)
     {
         $this->pdo->queries[] = $this->sql;
         $keys = array_values($this->bindings);
@@ -46,14 +51,18 @@ final class RelatedFixtureStatement extends PDOStatement
         }
         return true;
     }
-    public function fetchAll(int $mode = PDO::FETCH_DEFAULT, mixed ...$args): array { return $this->rows; }
+    #[\ReturnTypeWillChange]
+    public function fetchAll($mode = null, $className = null, $constructorArguments = null, ...$args) { return $this->rows; }
 }
 
 final class RelatedFixturePdo extends PDO
 {
     public array $queries = [];
-    public function __construct(public array $customers = [], public array $vehicles = []) {}
-    public function prepare(string $query, array $options = []): PDOStatement|false
+    public array $customers;
+    public array $vehicles;
+    public function __construct(array $customers = [], array $vehicles = []) { $this->customers = $customers; $this->vehicles = $vehicles; }
+    #[\ReturnTypeWillChange]
+    public function prepare($query, $options = [])
     {
         return new RelatedFixtureStatement($this, $query);
     }

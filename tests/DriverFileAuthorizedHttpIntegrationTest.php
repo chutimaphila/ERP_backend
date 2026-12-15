@@ -7,6 +7,11 @@ function authorizedFileHttpAssert(bool $condition, string $message): void
     if (!$condition) throw new RuntimeException($message);
 }
 
+function authorizedFileHttpContains(string $haystack, string $needle): bool
+{
+    return strpos($haystack, $needle) !== false;
+}
+
 function authorizedFileHttpRequest(string $url, ?string $cookie = null, string $method = 'GET', array $headers = [], string $requestBody = ''): array
 {
     if ($cookie !== null) $headers[] = 'Cookie: ' . $cookie;
@@ -89,6 +94,7 @@ try {
         '/api/driver/health-check-document?code=EMP001',
         '/api/download/employee_criminalrecord?criminalrecord_file=KPN006',
         '/api/download/employee_drivinglicense?drivinglicense=000123',
+        '/api/download/employee_idcard?idcard=000123',
     ] as $protectedPath) {
         [$status] = authorizedFileHttpRequest($base . $protectedPath);
         authorizedFileHttpAssert($status === 401, 'Missing profile session was not rejected for ' . $protectedPath . '.');
@@ -96,23 +102,25 @@ try {
     authorizedFileHttpAssert(!file_exists($markerFiles[0]) && !file_exists($markerFiles[1]), 'Unauthenticated request reached reference lookup/upstream.');
 
     [$loginStatus, $loginBody, $loginHeaders] = authorizedFileHttpRequest($base . '/__test/session?variant=approved');
-    authorizedFileHttpAssert($loginStatus === 200 && str_contains($loginBody, '"profile_key_present":true'), 'Synthetic login did not establish profile state in its request (HTTP ' . $loginStatus . ', ' . $loginBody . ').');
+    authorizedFileHttpAssert($loginStatus === 200 && authorizedFileHttpContains($loginBody, '"profile_key_present":true'), 'Synthetic login did not establish profile state in its request (HTTP ' . $loginStatus . ', ' . $loginBody . ').');
     $cookie = authorizedFileCookie($loginHeaders);
     authorizedFileHttpAssert(is_string($cookie), 'Synthetic profile session cookie was not issued.');
     [$checkStatus, $checkBody] = authorizedFileHttpRequest($base . '/__test/session-check', $cookie);
-    authorizedFileHttpAssert($checkStatus === 200 && str_contains($checkBody, '"identity_present":true'), 'Synthetic profile session did not persist across HTTP requests (HTTP ' . $checkStatus . ', ' . $checkBody . ', cookie=' . substr($cookie, 0, strpos($cookie, '=') ?: 0) . ').');
+    authorizedFileHttpAssert($checkStatus === 200 && authorizedFileHttpContains($checkBody, '"identity_present":true'), 'Synthetic profile session did not persist across HTTP requests (HTTP ' . $checkStatus . ', ' . $checkBody . ', cookie=' . substr($cookie, 0, strpos($cookie, '=') ?: 0) . ').');
 
     foreach ([
         ['/api/driver/health-check-document?code=EMP001', 'application/pdf'],
-        ['/api/download/employee_healthcheckup?healthcheck_file=EMP001', 'application/pdf'],
+        ['/api/download/employee_healthcheckup?healthcheck_file=synthetic-health-reference', 'application/pdf'],
         ['/driver/health-check-document.php?code=EMP001', 'application/pdf'],
         ['/api/driver/document?employeeCode=000123&type=criminalrecord', 'application/pdf'],
         ['/api/driver/document?employeeCode=000123&type=drivinglicense', 'image/png'],
         ['/api/download/employee_criminalrecord?criminalrecord_file=KPN006', 'application/pdf'],
         ['/api/download/employee_drivinglicense?drivinglicense=000123', 'image/png'],
+        ['/api/download/employee_idcard?idcard=000123', 'image/png'],
         ['/api/download/employee_criminalrecord?criminalrecord_file=MISSNG', 'application/pdf', 404],
+        ['/api/download/employee_idcard?idcard=MISSNG', 'image/png', 404],
         ['/api/driver/profile-image?code=EMP001', 'image/png'],
-        ['/api/download/employee_profile?profile=EMP001', 'image/png'],
+        ['/api/download/employee_profile?profile=synthetic-profile-reference', 'image/png'],
         ['/driver/profile-image.php?code=EMP001', 'image/png'],
     ] as $fileCase) {
         [$path, $mime] = $fileCase;
@@ -120,17 +128,17 @@ try {
         [$status, $body, $headers] = authorizedFileHttpRequest($base . $path, $cookie);
         authorizedFileHttpAssert($status === $expectedStatus, 'Authorized local endpoint failed for ' . $path . ' (HTTP ' . $status . ', body=' . $body . ').');
         if ($status === 404) {
-            authorizedFileHttpAssert(str_contains($body, 'FILE_NOT_FOUND'), 'Missing document did not use the existing file-not-found contract.');
+            authorizedFileHttpAssert(authorizedFileHttpContains($body, 'FILE_NOT_FOUND'), 'Missing document did not use the existing file-not-found contract.');
             continue;
         }
         authorizedFileHttpAssert(in_array('Content-Type: ' . $mime, $headers, true), 'Synthetic file MIME type mismatch.');
         authorizedFileHttpAssert(in_array('Cache-Control: private, no-store', $headers, true), 'Authorized file response omitted no-store.');
         authorizedFileHttpAssert(in_array('X-Content-Type-Options: nosniff', $headers, true), 'Authorized file response omitted nosniff.');
-        authorizedFileHttpAssert($mime === 'application/pdf' ? str_starts_with($body, '%PDF-1.4') : str_starts_with($body, "\x89PNG"), 'Synthetic binary body was invalid.');
+        authorizedFileHttpAssert($mime === 'application/pdf' ? strpos($body, '%PDF-1.4') === 0 : strpos($body, "\x89PNG") === 0, 'Synthetic binary body was invalid.');
     }
     authorizedFileHttpAssert(file_exists($markerFiles[0]) && file_exists($markerFiles[1]), 'Authorized request did not use the synthetic repository/client.');
     $lookupCalls = file_get_contents($markerFiles[0]);
-    authorizedFileHttpAssert(str_contains($lookupCalls, "criminalrecord:KPN006\n") && str_contains($lookupCalls, "drivinglicense:000123\n"), 'Fixed document routes did not resolve their expected references using string employee codes.');
+    authorizedFileHttpAssert(authorizedFileHttpContains($lookupCalls, "criminalrecord:KPN006\n") && authorizedFileHttpContains($lookupCalls, "drivinglicense:000123\n") && authorizedFileHttpContains($lookupCalls, "idcard:000123\n"), 'Fixed document routes did not resolve their expected references using string employee codes.');
 
     unlink($markerFiles[0]);
     unlink($markerFiles[1]);
@@ -140,6 +148,8 @@ try {
     authorizedFileHttpAssert($status === 403, 'Non-allowlisted profile identity was accepted.');
     [$documentDeniedStatus] = authorizedFileHttpRequest($base . '/api/download/employee_drivinglicense?drivinglicense=000123', $otherCookie);
     authorizedFileHttpAssert($documentDeniedStatus === 403, 'Non-allowlisted identity was accepted by the driving-license route.');
+    [$idCardDeniedStatus] = authorizedFileHttpRequest($base . '/api/download/employee_idcard?idcard=000123', $otherCookie);
+    authorizedFileHttpAssert($idCardDeniedStatus === 403, 'Non-allowlisted identity was accepted by the ID-card route.');
     authorizedFileHttpAssert(!file_exists($markerFiles[0]) && !file_exists($markerFiles[1]), 'Denied identity reached reference lookup/upstream.');
 
     [, , $expiredHeaders] = authorizedFileHttpRequest($base . '/__test/session?variant=expired');

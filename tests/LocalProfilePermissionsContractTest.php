@@ -37,21 +37,16 @@ localProfilePermissionsAssert(
 );
 
 $policy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/authorization.php');
-foreach (['AdminIT', 'Admin'] as $role) {
+foreach (['Account', 'Operation', 'Marketing', 'Maintenance', 'Admin', 'AdminHR', 'Managing Director', 'Safety', 'AdminIT'] as $role) {
     localProfilePermissionsAssert(
-        $policy->permissionsForRole($role) === [Permission::DRIVER_READ, Permission::VEHICLE_READ],
-        'Confirmed role did not receive its Backend-calculated permissions.'
+        $policy->allows($role, Permission::DRIVER_READ) &&
+        $policy->allows($role, Permission::DRIVER_EXPORT) &&
+        $policy->allows($role, Permission::VEHICLE_READ) &&
+        $policy->allows($role, Permission::DRIVER_SENSITIVE_READ) === in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true),
+        'Confirmed role did not receive the Backend-calculated privacy-aware permission set.'
     );
 }
-localProfilePermissionsAssert(
-    $policy->permissionsForRole('Safety') === [Permission::DRIVER_READ],
-    'Safety profile permissions changed.'
-);
-localProfilePermissionsAssert(
-    $policy->permissionsForRole('Maintenance') === [Permission::VEHICLE_READ],
-    'Maintenance did not receive vehicle.read.'
-);
-foreach (['AdminHR', 'Operation', 'Account', 'Unknown Role'] as $role) {
+foreach (['Unknown Role'] as $role) {
     localProfilePermissionsAssert(
         $policy->permissionsForRole($role) === [],
         'Unauthorized role received a permission in the Local profile contract.'

@@ -23,11 +23,14 @@ final class StandaloneAuthConfig
             throw new InvalidArgumentException('Invalid ERP account eligibility policy.');
         }
 
-        return match ($value) {
-            'deny_all' => new DenyAllErpAccountEligibilityPolicy(),
-            'mapped_user' => new MappedUserErpAccountEligibilityPolicy(),
-            default => throw new InvalidArgumentException('Invalid ERP account eligibility policy.'),
-        };
+        if ($value === 'deny_all') {
+            return new DenyAllErpAccountEligibilityPolicy();
+        }
+        if ($value === 'mapped_user') {
+            return new MappedUserErpAccountEligibilityPolicy();
+        }
+
+        throw new InvalidArgumentException('Invalid ERP account eligibility policy.');
     }
 
     /** Validate everything required before serving any standalone auth endpoint. */
@@ -51,6 +54,24 @@ final class StandaloneAuthConfig
         if (AuthConfig::cookieOptions()['secure'] !== true) {
             throw new InvalidArgumentException('Secure Production session cookies are required.');
         }
+    }
+
+    /** Validate opt-in Local standalone auth without relaxing the Production checks. */
+    public static function assertLocalAvailable(): void
+    {
+        if (ErpApiConfig::getAppEnvironment() !== 'local') {
+            throw new LogicException('Local standalone authentication is only available in local development.');
+        }
+        if (!self::isEnabled()) {
+            throw new LogicException('Standalone ERP authentication is disabled.');
+        }
+        self::createEligibilityPolicy();
+        if (!array_key_exists('FRONTEND_URL', $_ENV) || trim((string) $_ENV['FRONTEND_URL']) === '') {
+            throw new InvalidArgumentException('Missing required configuration: FRONTEND_URL.');
+        }
+        ErpApiConfig::getFrontendUrl();
+        MicrosoftAuthConfig::fromEnvironment();
+        AuthConfig::cookieOptions();
     }
 }
 

@@ -6,11 +6,15 @@ declare(strict_types=1);
 final class DriverRelatedData
 {
     private const BATCH_SIZE = 500;
+    private PDO $customerConnection;
+    private PDO $vehicleConnection;
 
     public function __construct(
-        private PDO $customerConnection,
-        private PDO $vehicleConnection
+        PDO $customerConnection,
+        PDO $vehicleConnection
     ) {
+        $this->customerConnection = $customerConnection;
+        $this->vehicleConnection = $vehicleConnection;
     }
 
     public function enrich(array $drivers): array

@@ -1,0 +1,167 @@
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/../objects/TripManagement.php';
+
+function tripAssert(bool $ok, string $message): void
+{
+    if (!$ok) {
+        throw new RuntimeException($message);
+    }
+}
+
+function tripExpectInvalid(callable $call): void
+{
+    try {
+        $call();
+    } catch (InvalidArgumentException $e) {
+        return;
+    }
+    throw new RuntimeException('Expected InvalidArgumentException was not thrown.');
+}
+
+$assertions = 0;
+
+// factory + date
+tripAssert(TripManagement::company('SOLSTICE') === 'SOLSTICE' && TripManagement::company('Daikin (Rayong)') === 'Daikin (Rayong)', 'Valid factory rejected.');
+foreach ([null, '', ' SOLSTICE', 'A;DROP', str_repeat('A', 101), ['SOLSTICE'], 5] as $bad) {
+    tripExpectInvalid(static function () use ($bad): void {
+        TripManagement::company($bad);
+    });
+    $assertions++;
+}
+tripAssert(TripManagement::date('2026-12-10') === '2026-12-10', 'Valid date rejected.');
+foreach ([null, '', '2026-02-30', '10/12/2026', '2026-12-10 00:00', '2569-13-01'] as $bad) {
+    tripExpectInvalid(static function () use ($bad): void {
+        TripManagement::date($bad);
+    });
+    $assertions++;
+}
+$assertions += 2;
+
+// unlock body
+$ok = ['company' => 'SOLSTICE', 'date' => '2026-12-10', 'busNo' => 'S05', 'roundTime' => '17:00', 'direction' => 'out', 'reason' => "  ลืมสแกน\u{0007}โทรมาแจ้ง  "];
+$request = TripManagement::unlockRequest($ok);
+tripAssert($request === ['company' => 'SOLSTICE', 'date' => '2026-12-10', 'busNo' => 'S05', 'roundTime' => '17:00', 'direction' => 'out', 'reason' => 'ลืมสแกน โทรมาแจ้ง'], 'Unlock body is not cleaned.');
+tripAssert(TripManagement::unlockRequest(['reason' => '   '] + $ok)['reason'] === null, 'Blank reason must become null.');
+$noReason = $ok;
+unset($noReason['reason']);
+tripAssert(TripManagement::unlockRequest($noReason)['reason'] === null, 'Missing reason must be allowed.');
+$assertions += 3;
+$badBodies = [
+    null,
+    'text',
+    [],
+    ['busNo' => 'S 05'] + $ok,
+    ['busNo' => ''] + $ok,
+    ['busNo' => 5] + $ok,
+    ['roundTime' => '1700'] + $ok,
+    ['roundTime' => '17:00:00'] + $ok,
+    ['direction' => 'IN'] + $ok,
+    ['direction' => null] + $ok,
+    ['reason' => str_repeat('ก', 256)] + $ok,
+    ['reason' => ['x']] + $ok,
+    ['reason' => "\xff\xfe"] + $ok,
+    ['company' => ''] + $ok,
+    ['date' => '2026-12-32'] + $ok,
+];
+foreach ($badBodies as $body) {
+    tripExpectInvalid(static function () use ($body): void {
+        TripManagement::unlockRequest($body);
+    });
+    $assertions++;
+}
+tripAssert(TripManagement::unlockRequest(['reason' => str_repeat('ก', 255)] + $ok)['reason'] === str_repeat('ก', 255), '255 Thai characters must fit.');
+$assertions++;
+
+// who unlocked
+tripAssert(TripManagement::unlockedBy(['id' => 'abc', 'displayName' => 'OP Somchai']) === 'OP Somchai', 'Display name not used.');
+tripAssert(TripManagement::unlockedBy(['id' => 42]) === 'ERP user 42', 'Id fallback not used.');
+tripAssert(TripManagement::unlockedBy([]) === 'ERP user', 'Empty fallback not used.');
+tripAssert(mb_strlen(TripManagement::unlockedBy(['displayName' => str_repeat('ข', 150)])) === 100, 'Name not cut at 100.');
+$assertions += 4;
+
+// rows: whitelist + canUnlock
+$base = [
+    'date' => '2026-12-09',
+    'busNo' => 'S05',
+    'roundTime' => '17:00',
+    'direction' => 'out',
+    'route' => ['code' => 'R1', 'name' => 'Route 1'],
+    'passengerCount' => 12,
+    'out' => '17:00',
+    'arrive' => '18:10',
+    'from' => 'Factory',
+    'to' => 'Stop 9',
+    'removedFromPlan' => false,
+    'driver' => ['name' => 'Driver A', 'employeeCode' => 'SUB001', 'phone' => '0800000000'],
+    'status' => 'missed',
+    'scanUntil' => '2026-12-09T12:10:00Z',
+    'confirmedAt' => null,
+    'confirmedAtThai' => null,
+    'confirmedBy' => null,
+    'location' => null,
+    'unlock' => null,
+    'lineUserId' => 'Uxxxxxxxx',
+];
+$rows = TripManagement::rows([$base], '2026-12-11');
+tripAssert(count($rows) === 1 && $rows[0]['canUnlock'] === true, 'A missed round with a driver must be unlockable.');
+tripAssert(!array_key_exists('lineUserId', $rows[0]) && !array_key_exists('phone', $rows[0]['driver']), 'Unlisted fields leaked.');
+tripAssert($rows[0]['route'] === 'Route 1' && $rows[0]['passengerCount'] === 12 && $rows[0]['driver'] === ['name' => 'Driver A', 'employeeCode' => 'SUB001'], 'Row fields are wrong.');
+$assertions += 3;
+
+$location = ['status' => 'at_vehicle', 'distanceM' => 40, 'nearMeters' => 300, 'phone' => ['lat' => 13.1, 'lng' => 100.9, 'accuracyM' => 10], 'vehicle' => ['lat' => 13.1, 'lng' => 100.9, 'at' => 'x']];
+$confirmed = TripManagement::rows([['status' => 'confirmed', 'confirmedAt' => '2026-12-09T10:05:00Z', 'confirmedAtThai' => '17:05', 'confirmedBy' => ['name' => 'Driver A', 'employeeCode' => 'SUB001'], 'location' => $location] + $base], '2026-12-11')[0];
+tripAssert($confirmed['location']['phone'] === ['lat' => 13.1, 'lng' => 100.9], 'Scan coordinates must be preserved.');
+tripAssert(!isset($confirmed['location']['vehicle']), 'Vehicle location must be omitted.');
+tripAssert($confirmed['canUnlock'] === false && $confirmed['confirmedAtThai'] === '17:05', 'Confirmed row is wrong.');
+$assertions += 2;
+
+$unlock = ['at' => '2026-12-10T02:00:00Z', 'by' => 'OP', 'until' => '2026-12-11T02:00:00Z', 'reason' => null, 'active' => true];
+$unlocked = TripManagement::rows([['status' => 'unlocked', 'unlock' => $unlock] + $base], '2026-12-11')[0];
+tripAssert($unlocked['canUnlock'] === false && $unlocked['unlock'] === $unlock, 'Unlocked row is wrong.');
+$assertions++;
+
+$cases = [
+    'pending' => ['status' => 'pending'],
+    'removed' => ['removedFromPlan' => true],
+    'future' => ['date' => '2026-12-12'],
+];
+foreach ($cases as $name => $change) {
+    tripAssert(TripManagement::rows([$change + $base], '2026-12-11')[0]['canUnlock'] === false, "canUnlock must be false: {$name}.");
+    $assertions++;
+}
+tripAssert(TripManagement::rows([['date' => '2026-11-01'] + $base], '2026-12-11')[0]['canUnlock'] === true, 'Any day back must be unlockable.');
+tripAssert(TripManagement::rows([['driver' => null] + $base], '2026-12-11')[0]['canUnlock'] === true, 'A round with no driver must be unlockable.');
+$assertions++;
+tripAssert(TripManagement::rows(['junk', 5, null], '2026-12-11') === [], 'Non-array rows must be skipped.');
+$assertions += 2;
+try {
+    TripManagement::rows(null, '2026-12-11');
+    throw new RuntimeException('Invalid trips answer accepted.');
+} catch (UnexpectedValueException $e) {
+    $assertions++;
+}
+
+// unlock answers
+[$s, $code, $data] = TripManagement::unlockResult(['status' => 201, 'data' => ['duplicate' => false, 'unlock' => $unlock, 'driver' => ['name' => 'Driver A', 'employeeCode' => 'SUB001']]]);
+tripAssert($s === 200 && $code === 'TRIP_UNLOCKED' && $data === ['duplicate' => false, 'until' => '2026-12-11T02:00:00Z', 'driver' => ['name' => 'Driver A', 'employeeCode' => 'SUB001']], 'Unlock success is wrong.');
+tripAssert(TripManagement::unlockResult(['status' => 200, 'data' => ['duplicate' => true]])[2]['duplicate'] === true, 'Duplicate unlock is wrong.');
+$assertions += 2;
+$errors = [
+    'not_found' => [404, 'TRIP_NOT_FOUND'],
+    'too_old' => [422, 'TRIP_TOO_OLD'],
+    'already_confirmed' => [409, 'TRIP_ALREADY_CONFIRMED'],
+    'still_open' => [409, 'TRIP_STILL_OPEN'],
+    'removed_from_plan' => [409, 'TRIP_REMOVED_FROM_PLAN'],
+    'no_driver' => [409, 'TRIP_NO_DRIVER'],
+    'something else' => [422, 'INVALID_REQUEST'],
+];
+foreach ($errors as $message => [$status, $expected]) {
+    $result = TripManagement::unlockResult(['status' => $status === 422 && $message === 'something else' ? 422 : $status, 'data' => ['message' => $message]]);
+    tripAssert($result === [$status, $expected, null], "Unlock error mapping is wrong: {$message}.");
+    $assertions++;
+}
+
+echo "TripManagement tests passed ({$assertions} assertions).\n";

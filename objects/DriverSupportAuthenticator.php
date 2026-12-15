@@ -33,11 +33,18 @@ final class DriverSupportServiceIdentity
 
 final class DriverSupportAuthenticationResult
 {
+    private int $statusCode;
+    private string $message;
+    private ?DriverSupportServiceIdentity $identity;
+
     private function __construct(
-        private int $statusCode,
-        private string $message,
-        private ?DriverSupportServiceIdentity $identity
+        int $statusCode,
+        string $message,
+        ?DriverSupportServiceIdentity $identity
     ) {
+        $this->statusCode = $statusCode;
+        $this->message = $message;
+        $this->identity = $identity;
     }
 
     public static function success(DriverSupportServiceIdentity $identity): self
@@ -77,8 +84,11 @@ final class DriverSupportAuthenticator
     private const HEADER_NAME = 'x-api-key';
     private const API_KEY_PATTERN = '/\A[a-f0-9]{64}\z/';
 
-    public function __construct(private DriverSupportConfig $configuration)
+    private DriverSupportConfig $configuration;
+
+    public function __construct(DriverSupportConfig $configuration)
     {
+        $this->configuration = $configuration;
     }
 
     /** @param array<string, mixed> $headers Raw request header map. */

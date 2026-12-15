@@ -3,8 +3,14 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../config/bootstrap.php';
+require_once __DIR__ . '/../config/erp_api.php';
 require_once __DIR__ . '/../config/standalone_auth.php';
-require_once __DIR__ . '/../config/use_local_profile_session.php';
+// Local standalone authentication must use the ERP session namespace. The separate
+// profile-only namespace remains selected when standalone auth is not explicitly enabled.
+$localStandaloneAuth = ErpApiConfig::getAppEnvironment() === 'local' && StandaloneAuthConfig::isEnabled();
+if (!$localStandaloneAuth) {
+    require_once __DIR__ . '/../config/use_local_profile_session.php';
+}
 require_once __DIR__ . '/../config/core.php';
 
 // Set these after core.php starts the PHP session, which may set cache headers.
@@ -15,12 +21,25 @@ header('Expires: 0');
 require_once __DIR__ . '/../objects/AuthSession.php';
 require_once __DIR__ . '/../objects/LocalMicrosoftProfileSession.php';
 
-if (ErpApiConfig::getAppEnvironment() === 'production') {
+if ($localStandaloneAuth) {
+    require_once __DIR__ . '/../objects/LocalRequestPolicy.php';
+    if (!LocalRequestPolicy::allowsLoopbackRequest(true)) {
+        sendResponse(403, 'error', 'Request is not allowed.');
+    }
+    try {
+        StandaloneAuthConfig::assertLocalAvailable();
+    } catch (LogicException $exception) {
+        sendResponse(404, 'error', 'Endpoint not available.');
+    } catch (Throwable $exception) {
+        error_log('[Authentication Challenge API] Local configuration validation failed.');
+        sendResponse(503, 'error', 'Authentication service is unavailable.');
+    }
+} elseif (ErpApiConfig::getAppEnvironment() === 'production') {
     try {
         StandaloneAuthConfig::assertAvailable();
-    } catch (LogicException) {
+    } catch (LogicException $exception) {
         sendResponse(404, 'error', 'Endpoint not available.');
-    } catch (Throwable) {
+    } catch (Throwable $exception) {
         error_log('[Authentication Challenge API] Configuration validation failed.');
         sendResponse(503, 'error', 'Authentication service is unavailable.');
     }
@@ -56,7 +75,7 @@ $parseOrigin = static function ($value, bool $allowConfiguredPath): ?array {
         return null;
     }
 
-    if (str_starts_with($host, '[') && str_ends_with($host, ']')) {
+    if (PhpCompatibility::startsWith($host, '[') && PhpCompatibility::endsWith($host, ']')) {
         if (filter_var(substr($host, 1, -1), FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) === false) {
             return null;
         }
@@ -88,7 +107,7 @@ if ($requestOrigin === null || $frontendOrigin === null || $requestOrigin !== $f
 }
 
 try {
-    if (ErpApiConfig::isLocalMicrosoftProfileEnabled()) {
+    if (!$localStandaloneAuth && ErpApiConfig::isLocalMicrosoftProfileEnabled()) {
         LocalMicrosoftProfileSession::clearForNewSignIn();
     }
     $nonce = AuthSession::createPreAuthNonce();

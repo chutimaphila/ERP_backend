@@ -7,6 +7,7 @@ URL หลักขึ้นต้นด้วย `/api/` และไม่ม�
 | URL หลัก | Method | ไฟล์ PHP | URL เดิม |
 |---|---|---|---|
 | `/api/account/profile` | GET | `account/profile.php` | `/account/profile.php` |
+| `/api/user/signature` | GET, PUT, DELETE | `user/signature.php` | — |
 | `/api/account/logout` | POST | `account/logout.php` | `/account/logout.php` |
 | `/api/auth/challenge` | POST | `auth/challenge.php` | `/auth/challenge.php` |
 | `/api/auth/microsoft-profile-exchange` | POST | `auth/microsoft-profile-exchange.php` | `/auth/microsoft-profile-exchange.php` |
@@ -23,6 +24,7 @@ URL หลักขึ้นต้นด้วย `/api/` และไม่ม�
 | `/api/download/employee_healthcheckup` | GET | `driver/health-check-document.php` | — |
 | `/api/download/employee_drivinglicense` | GET | `driver/driving-license-document.php` | — |
 | `/api/download/employee_criminalrecord` | GET | `driver/criminal-record-document.php` | — |
+| `/api/download/employee_idcard` | GET | `driver/id-card-document.php` | — |
 | `/api/driver-support/driver` | GET | `driver-support/driver.php` | `/driver-support/driver.php` |
 | `/api/driver-support/vehicle` | GET | `driver-support/vehicle.php` | `/driver-support/vehicle.php` |
 | `/api/driver-support/vehicles` | GET | `driver-support/vehicles.php` | `/driver-support/vehicles.php` |
@@ -45,7 +47,7 @@ php -S 127.0.0.1:8000 -t . router.php
 
 ## การตั้งค่า Production (IT)
 
-ยังไม่กำหนดชนิด Web Server, domain หรือ deployment path ให้ IT ตั้ง mapping ตามตารางแบบเจาะจง รักษา method, query, body และ headers และส่งให้ PHP runtime ที่อนุมัติ ห้าม redirect POST
+ยืนยัน Production public path เป็น `https://kpattgroup.com/new-erp/api/` โดยคง internal route contract `/api/...` ไว้ ชนิด Web Server และวิธีตั้งค่า DirectAdmin ยังต้องให้ IT ตรวจสอบก่อนกำหนด mapping แบบเจาะจง รักษา method, query, body และ headers และส่งให้ PHP runtime ที่อนุมัติ ห้าม redirect POST ดู [Production entrypoint design](phase-3c-production-entrypoint.md) และ Git/release policy ใน [Deployment branch strategy](deployment-branch-strategy.md)
 
 เปิดเฉพาะ API ที่ได้รับอนุมัติ ปิดการเข้าถึง `.env`, `.git`, `config/`, `objects/`, `middleware/`, `tests/`, `docs/`, `vendor/`, Composer metadata, utility scripts และ runtime/cache/logs ผ่าน HTTP ไม่เปิด repository ทั้งหมดเป็น public webroot
 

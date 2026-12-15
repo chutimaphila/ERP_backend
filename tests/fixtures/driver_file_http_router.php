@@ -22,7 +22,7 @@ foreach ([
 
 $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
 $routes = require __DIR__ . '/../../config/api_routes.php';
-if (is_string($path) && str_contains($_SERVER['QUERY_STRING'] ?? '', '__synthetic=1') && isset($routes[$path]) && in_array($path, [
+if (is_string($path) && strpos($_SERVER['QUERY_STRING'] ?? '', '__synthetic=1') !== false && isset($routes[$path]) && in_array($path, [
     '/api/driver/health-check-document',
     '/driver/health-check-document.php',
 ], true)) {
@@ -52,11 +52,9 @@ if ($path === '/__synthetic/health') {
 if (is_string($path) && preg_match('#\A/__synthetic/profile/(jpeg|png|webp)\z#', $path, $matches) === 1) {
     require_once __DIR__ . '/../../objects/DriverFileResponseSender.php';
     require_once __DIR__ . '/synthetic_employee_files.php';
-    $mimeType = match ($matches[1]) {
-        'jpeg' => 'image/jpeg',
-        'png' => 'image/png',
-        'webp' => 'image/webp',
-    };
+    if ($matches[1] === 'jpeg') { $mimeType = 'image/jpeg'; }
+    elseif ($matches[1] === 'png') { $mimeType = 'image/png'; }
+    else { $mimeType = 'image/webp'; }
     $client = new ErpFileClient(static function (string $url, array $options) use ($mimeType): array {
         return ['status' => 200, 'content_type' => $mimeType, 'body' => safeopSyntheticImage($mimeType)];
     });

@@ -11,6 +11,11 @@ function driverSupportEndpointAssert(bool $condition, string $message): void
     }
 }
 
+function driverSupportEndpointIsList(array $value): bool
+{
+    return $value === [] || array_keys($value) === range(0, count($value) - 1);
+}
+
 final class DriverSupportEndpointFixtureRepository
 {
     public array $calls = [];
@@ -19,12 +24,15 @@ final class DriverSupportEndpointFixtureRepository
     public ?Throwable $vehicleException = null;
     public ?Throwable $vehiclesException = null;
     public ?array $customerData = null;
+    public ?array $driver;
+    public ?array $vehicle;
+    public array $vehicles;
 
-    public function __construct(
-        public ?array $driver = null,
-        public ?array $vehicle = null,
-        public array $vehicles = []
-    ) {
+    public function __construct(?array $driver = null, ?array $vehicle = null, array $vehicles = [])
+    {
+        $this->driver = $driver;
+        $this->vehicle = $vehicle;
+        $this->vehicles = $vehicles;
     }
 
     public function findEligibleDriverByEmployeeCode(string $code): ?array
@@ -285,7 +293,7 @@ foreach ([
     ['vehicles', ['EMPLOYEE_CODE' => '000123'], 'EMPLOYEE%5FCODE=000123', 'Encoded canonical employee code'],
 ] as [$operation, $query, $raw, $name]) {
     $fixture = $operation === 'vehicle'
-        ? new DriverSupportEndpointFixtureRepository(vehicle: endpointVehicleFixture('THก-1234'))
+        ? new DriverSupportEndpointFixtureRepository(null, endpointVehicleFixture('THก-1234'))
         : new DriverSupportEndpointFixtureRepository(endpointDriverFixture());
     $result = runDriverSupportEndpoint($operation, $query, $raw, $fixture, $apiKey, 'GET', $readyConfig);
     assertEndpointStatus($result, 200, $name);
@@ -293,11 +301,11 @@ foreach ([
 }
 
 $tooLongPlate = str_repeat('ก', 51);
-$fixture = new DriverSupportEndpointFixtureRepository(vehicle: endpointVehicleFixture());
+$fixture = new DriverSupportEndpointFixtureRepository(null, endpointVehicleFixture());
 $result = runDriverSupportEndpoint('vehicle', ['LICENSE_PLATE' => $tooLongPlate], 'LICENSE_PLATE=oversized', $fixture, $apiKey, 'GET', $readyConfig);
 assertEndpointStatus($result, 400, 'Oversized license plate');
 driverSupportEndpointAssert($result['factoryCalls'] === 0, 'Oversized plate reached repository factory.');
-$fixture = new DriverSupportEndpointFixtureRepository(vehicle: endpointVehicleFixture());
+$fixture = new DriverSupportEndpointFixtureRepository(null, endpointVehicleFixture());
 $result = runDriverSupportEndpoint('vehicle', ['LICENSE_PLATE' => ['PLATE']], 'LICENSE_PLATE%5B%5D=PLATE', $fixture, $apiKey, 'GET', $readyConfig);
 assertEndpointStatus($result, 400, 'Array license plate');
 
@@ -351,7 +359,7 @@ driverSupportEndpointAssert($missingDriverResults[0] === $missingDriverResults[1
 
 // API 2 supports Thai characters and returns the exact nine-field object.
 $thaiPlate = '70-กข ๑๒๓๔';
-$fixture = new DriverSupportEndpointFixtureRepository(vehicle: endpointVehicleFixture($thaiPlate));
+$fixture = new DriverSupportEndpointFixtureRepository(null, endpointVehicleFixture($thaiPlate));
 $result = runDriverSupportEndpoint('vehicle', ['LICENSE_PLATE' => $thaiPlate], 'LICENSE_PLATE=' . rawurlencode($thaiPlate), $fixture, $apiKey, 'GET', $readyConfig);
 assertEndpointStatus($result, 200, 'Thai license plate lookup');
 driverSupportEndpointAssert(array_keys($result['body']['data']) === $vehicleFields, 'Vehicle response field contract changed.');
@@ -359,16 +367,16 @@ driverSupportEndpointAssert($result['body']['data']['INRC_NAME'] === null && $re
 driverSupportEndpointAssert(!array_key_exists('LICENSE_PLATE', $result['body']['data']), 'Vehicle API response included a non-contract plate field.');
 driverSupportEndpointAssert($fixture->calls === [['vehicle', $thaiPlate]], 'Vehicle query changed the submitted Thai plate.');
 
-$fixture = new DriverSupportEndpointFixtureRepository(vehicle: null);
+$fixture = new DriverSupportEndpointFixtureRepository(null, null);
 $result = runDriverSupportEndpoint('vehicle', ['LICENSE_PLATE' => 'NOT-FOUND'], 'LICENSE_PLATE=NOT-FOUND', $fixture, $apiKey, 'GET', $readyConfig);
 assertEndpointStatus($result, 404, 'Missing vehicle');
 
 // API 3 verifies eligibility before loading the vehicle list and always returns a list.
 foreach ([[], [endpointVehicleFixture()], [endpointVehicleFixture('PLATE-ONE'), endpointVehicleFixture('PLATE-TWO')]] as $assignedVehicles) {
-    $fixture = new DriverSupportEndpointFixtureRepository(endpointDriverFixture(), vehicles: $assignedVehicles);
+    $fixture = new DriverSupportEndpointFixtureRepository(endpointDriverFixture(), null, $assignedVehicles);
     $result = runDriverSupportEndpoint('vehicles', ['EMPLOYEE_CODE' => '000123'], 'EMPLOYEE_CODE=000123', $fixture, $apiKey, 'GET', $readyConfig);
     assertEndpointStatus($result, 200, 'Assigned vehicles');
-    driverSupportEndpointAssert(array_is_list($result['body']['data']), 'Assigned vehicles response was not an array.');
+    driverSupportEndpointAssert(driverSupportEndpointIsList($result['body']['data']), 'Assigned vehicles response was not an array.');
     driverSupportEndpointAssert(count($result['body']['data']) === count($assignedVehicles), 'Assigned vehicle count changed.');
     foreach ($result['body']['data'] as $item) {
         driverSupportEndpointAssert(array_keys($item) === $assignedFields, 'Assigned vehicle field contract changed.');
@@ -380,7 +388,7 @@ foreach ([[], [endpointVehicleFixture()], [endpointVehicleFixture('PLATE-ONE'), 
     );
 }
 
-$fixture = new DriverSupportEndpointFixtureRepository(null, vehicles: [endpointVehicleFixture()]);
+$fixture = new DriverSupportEndpointFixtureRepository(null, null, [endpointVehicleFixture()]);
 $result = runDriverSupportEndpoint('vehicles', ['EMPLOYEE_CODE' => '000999'], 'EMPLOYEE_CODE=000999', $fixture, $apiKey, 'GET', $readyConfig);
 assertEndpointStatus($result, 404, 'Ineligible assigned-vehicle driver');
 driverSupportEndpointAssert(array_column($fixture->calls, 0) === ['driver'], 'Vehicle query ran for an ineligible driver.');

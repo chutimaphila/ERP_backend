@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/fixtures/php74_test_polyfills.php';
 require_once __DIR__ . '/../objects/MicrosoftProfileExchange.php';
 
 function profileExchangeAssert(bool $condition, string $message): void
@@ -44,15 +45,15 @@ profileExchangeAssert($calls === ['validate:synthetic-id-token', 'consume:synthe
 
 $dbCalls = 0;
 $invalid = new MicrosoftProfileExchange(
-    static function (): never { throw new RuntimeException('bad token'); },
-    static fn(): bool => throw new RuntimeException('nonce must not be checked'),
+    static function () { throw new RuntimeException('bad token'); },
+    static function () { throw new RuntimeException('nonce must not be checked'); },
     static function () use (&$dbCalls): array { $dbCalls++; return []; },
     static function (): void {}
 );
 try {
     $invalid->exchange('invalid-token');
     throw new RuntimeException('Invalid token was accepted.');
-} catch (MicrosoftProfileAuthenticationException) {
+} catch (MicrosoftProfileAuthenticationException $exception) {
     profileExchangeAssert($dbCalls === 0, 'Invalid authentication reached profile lookup.');
 }
 
@@ -65,7 +66,7 @@ $replayed = new MicrosoftProfileExchange(
 try {
     $replayed->exchange('replayed-token');
     throw new RuntimeException('Replayed nonce was accepted.');
-} catch (MicrosoftProfileAuthenticationException) {
+} catch (MicrosoftProfileAuthenticationException $exception) {
     profileExchangeAssert($dbCalls === 0, 'Nonce replay reached profile lookup.');
 }
 
@@ -73,12 +74,12 @@ $emailMissing = new MicrosoftProfileExchange(
     static fn(): VerifiedMicrosoftIdentity => profileExchangeIdentity(null),
     static fn(string $nonce): bool => true,
     static function () use (&$dbCalls): array { $dbCalls++; return []; },
-    static fn(): null => null
+    static function () { return null; }
 );
 try {
     $emailMissing->exchange('no-email-token');
     throw new RuntimeException('Identity without email claim was accepted.');
-} catch (AccountProfileMissingEmailException) {
+} catch (AccountProfileMissingEmailException $exception) {
     profileExchangeAssert($dbCalls === 0, 'Missing email claim reached database lookup.');
 }
 

@@ -2,7 +2,12 @@
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/../config/use_local_profile_session.php';
+require_once __DIR__ . '/../config/erp_api.php';
+require_once __DIR__ . '/../config/standalone_auth.php';
+$localStandaloneAuth = ErpApiConfig::getAppEnvironment() === 'local' && StandaloneAuthConfig::isEnabled();
+if (!$localStandaloneAuth) {
+    require_once __DIR__ . '/../config/use_local_profile_session.php';
+}
 require_once __DIR__ . '/../config/core.php';
 require_once __DIR__ . '/../config/erp_database.php';
 require_once __DIR__ . '/../config/microsoft_auth.php';
@@ -17,13 +22,21 @@ require_once __DIR__ . '/../objects/LocalMicrosoftProfileSession.php';
 header('Cache-Control: no-store, no-cache, must-revalidate');
 header('Pragma: no-cache');
 
-$localProfileMode = ErpApiConfig::isLocalMicrosoftProfileEnabled();
+$localProfileMode = ErpApiConfig::isLocalMicrosoftProfileEnabled() && !$localStandaloneAuth;
 if (!$localProfileMode) {
     try {
-        StandaloneAuthConfig::assertAvailable();
-    } catch (LogicException) {
+        if ($localStandaloneAuth) {
+            require_once __DIR__ . '/../objects/LocalRequestPolicy.php';
+            if (!LocalRequestPolicy::allowsLoopbackRequest()) {
+                sendResponse(403, 'error', 'Request is not allowed.');
+            }
+            StandaloneAuthConfig::assertLocalAvailable();
+        } else {
+            StandaloneAuthConfig::assertAvailable();
+        }
+    } catch (LogicException $compatException) {
         sendResponse(404, 'error', 'Endpoint not available.');
-    } catch (Throwable) {
+    } catch (Throwable $compatException) {
         error_log('[Account Profile API] Standalone configuration is unavailable.');
         sendResponse(503, 'error', 'Authentication service is unavailable.');
     }
@@ -65,30 +78,31 @@ try {
     }
     $profile = (new AccountProfileLookup(Database::connect('kpattgroup_user')))
         ->findForTrustedIdentity($identity['email'], $identity['oid']);
+    $profile['csrfToken'] = LocalMicrosoftProfileSession::csrfToken();
     $rolePolicy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/authorization.php');
     $profile['permissions'] = $rolePolicy->permissionsForRole($profile['role']);
     sendResponse(200, 'success', 'Account profile retrieved successfully.', $profile);
-} catch (AccountProfileNotFoundException) {
+} catch (AccountProfileNotFoundException $compatException) {
     if (!$localProfileMode) {
         AuthSession::destroy();
         sendResponse(401, 'error', 'Authentication required.');
     }
     sendResponse(404, 'error', 'Account profile not found.');
-} catch (StandaloneAuthenticationRequired | StandaloneIdentityRejected | StandaloneAccountIneligible) {
+} catch (StandaloneAuthenticationRequired | StandaloneIdentityRejected | StandaloneAccountIneligible $compatException) {
     sendResponse(401, 'error', 'Authentication required.');
-} catch (AccountProfileAmbiguousException) {
+} catch (AccountProfileAmbiguousException $compatException) {
     if (!$localProfileMode) {
         AuthSession::destroy();
         sendResponse(401, 'error', 'Authentication required.');
     }
     sendResponse(409, 'error', 'Account profile mapping is ambiguous.');
-} catch (AccountProfileIdentityMismatchException) {
+} catch (AccountProfileIdentityMismatchException $compatException) {
     if (!$localProfileMode) {
         AuthSession::destroy();
         sendResponse(401, 'error', 'Authentication required.');
     }
     sendResponse(403, 'error', 'Account profile identity does not match.');
-} catch (AccountProfileLookupException) {
+} catch (AccountProfileLookupException $compatException) {
     sendResponse(500, 'error', 'Unable to retrieve account profile.');
 } catch (Throwable $exception) {
     error_log('[Account Profile API] Request failed.');

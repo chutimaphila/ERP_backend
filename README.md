@@ -120,6 +120,7 @@ Driver Information ใช้ `GET /api/driver/read`, `GET /api/driver/get` แ�
 | รายการ | ผล |
 |---|---|
 | Backend regression (2 Dec 2026) | 41/41 `*Test.php` scripts ผ่าน, exit 0 |
+| Backend regression (15 Dec 2026, รันใหม่) | 74/74 `*Test.php` ผ่านทั้ง PHP 7.4.33 และ 8.4.27 ด้วย `scripts/run-tests.ps1` (มี 75 ไฟล์ ข้าม `UserSignatureProductionEndpointTest` ที่ต้องใช้ MariaDB ชั่วคราว) |
 | PHP lint | 109/109 ไฟล์ผ่านบน PHP 8.4.27, exit 0 |
 | Composer platform check | ผ่านบน PHP 8.4.27, exit 0 |
 | Composer audit | ไม่พบ security vulnerability advisories, exit 0 |

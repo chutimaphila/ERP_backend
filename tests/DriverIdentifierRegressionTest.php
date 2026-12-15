@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/fixtures/php74_test_polyfills.php';
 require_once __DIR__ . '/../objects/Driver.php';
 require_once __DIR__ . '/../objects/DriverFieldPolicy.php';
 
@@ -17,22 +18,26 @@ final class DriverIdentifierStatement extends PDOStatement
     private array $bindings = [];
     private array $rows;
     private int $count;
+    private $connection;
+    private $query;
 
-    public function __construct(
-        private DriverIdentifierPdo $connection,
-        private string $query
-    ) {
+    public function __construct(DriverIdentifierPdo $connection, string $query)
+    {
+        $this->connection = $connection;
+        $this->query = $query;
         $this->rows = $connection->rows;
         $this->count = $connection->count;
     }
 
-    public function bindValue(string|int $param, mixed $value, int $type = PDO::PARAM_STR): bool
+    #[\ReturnTypeWillChange]
+    public function bindValue($param, $value, $type = PDO::PARAM_STR)
     {
         $this->bindings[$param] = [$value, $type];
         return true;
     }
 
-    public function execute(?array $params = null): bool
+    #[\ReturnTypeWillChange]
+    public function execute($params = null)
     {
         $this->connection->executed[] = [
             'query' => $this->query,
@@ -41,17 +46,20 @@ final class DriverIdentifierStatement extends PDOStatement
         return true;
     }
 
-    public function fetchAll(int $mode = PDO::FETCH_DEFAULT, mixed ...$args): array
+    #[\ReturnTypeWillChange]
+    public function fetchAll($mode = null, $className = null, $constructorArguments = null, ...$args)
     {
         return $this->rows;
     }
 
-    public function fetch(int $mode = PDO::FETCH_DEFAULT, int $cursorOrientation = PDO::FETCH_ORI_NEXT, int $cursorOffset = 0): mixed
+    #[\ReturnTypeWillChange]
+    public function fetch($mode = null, $cursorOrientation = PDO::FETCH_ORI_NEXT, $cursorOffset = 0)
     {
         return $this->rows[0] ?? false;
     }
 
-    public function fetchColumn(int $column = 0): mixed
+    #[\ReturnTypeWillChange]
+    public function fetchColumn($column = 0)
     {
         return $this->count;
     }
@@ -60,14 +68,17 @@ final class DriverIdentifierStatement extends PDOStatement
 final class DriverIdentifierPdo extends PDO
 {
     public array $executed = [];
+    public array $rows;
+    public int $count;
 
-    public function __construct(
-        public array $rows = [],
-        public int $count = 0
-    ) {
+    public function __construct(array $rows = [], int $count = 0)
+    {
+        $this->rows = $rows;
+        $this->count = $count;
     }
 
-    public function prepare(string $query, array $options = []): PDOStatement|false
+    #[\ReturnTypeWillChange]
+    public function prepare($query, $options = [])
     {
         return new DriverIdentifierStatement($this, $query);
     }
@@ -102,9 +113,7 @@ $detail = $driver->getByCode($syntheticCode);
 $detailQuery = $pdo->executed[1];
 $detailSelectMatch = [];
 driverIdentifierAssert(preg_match('/SELECT\s+(.*?)\s+FROM/s', $detailQuery['query'], $detailSelectMatch) === 1, 'Detail SELECT list could not be inspected.');
-driverIdentifierAssert(array_map('trim', explode(',', $detailSelectMatch[1])) === array_merge(
-    DriverFieldPolicy::employeeFields(), ['CRIMINALRECORD_NAME', 'DRIVINGLICENSE_NAME']
-), 'Detail SELECT field set differs from the API policy plus approved metadata sources.');
+driverIdentifierAssert(array_map('trim', explode(',', $detailSelectMatch[1])) === DriverFieldPolicy::employeeFields(), 'Detail SELECT field set differs from the API policy.');
 driverIdentifierAssert($detail['CODE'] === $syntheticCode, 'Detail did not preserve synthetic CODE.');
 driverIdentifierAssert($detail['REGISTOR'] === '2567-01-15', 'Detail did not preserve REGISTOR in the stored calendar/value.');
 driverIdentifierAssert($detail['UDATE'] === '2031-02-03 04:05:06', 'Detail SELECT does not preserve UDATE.');

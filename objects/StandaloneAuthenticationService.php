@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/VerifiedMicrosoftIdentity.php';
 require_once __DIR__ . '/AccountProfileLookup.php';
 require_once __DIR__ . '/StandaloneAuthConfig.php';
+require_once __DIR__ . '/RoleAuthorizationPolicy.php';
 
 final class StandaloneAuthenticationFailure extends RuntimeException {}
 
@@ -15,6 +16,7 @@ final class StandaloneAuthenticationService
     private $consumeNonce;
     private $lookupPrincipal;
     private ErpAccountEligibilityPolicy $eligibilityPolicy;
+    private RoleAuthorizationPolicy $authorizationPolicy;
     private $createSession;
 
     /** Callbacks are injectable so automated tests use synthetic identities and fixtures. */
@@ -29,6 +31,9 @@ final class StandaloneAuthenticationService
         $this->consumeNonce = $consumeNonce;
         $this->lookupPrincipal = $lookupPrincipal;
         $this->eligibilityPolicy = $eligibilityPolicy;
+        $this->authorizationPolicy = RoleAuthorizationPolicy::fromArray(
+            require __DIR__ . '/../config/authorization.php'
+        );
         $this->createSession = $createSession;
     }
 
@@ -37,7 +42,7 @@ final class StandaloneAuthenticationService
     {
         try {
             $identity = ($this->validateToken)($idToken);
-        } catch (Throwable) {
+        } catch (Throwable $compatException) {
             throw new StandaloneAuthenticationFailure('Authentication failed.');
         }
         if (!$identity instanceof VerifiedMicrosoftIdentity) {
@@ -46,7 +51,7 @@ final class StandaloneAuthenticationService
 
         try {
             $nonceAccepted = ($this->consumeNonce)($identity->nonce());
-        } catch (Throwable) {
+        } catch (Throwable $compatException) {
             $nonceAccepted = false;
         }
         if ($nonceAccepted !== true) {
@@ -55,16 +60,19 @@ final class StandaloneAuthenticationService
 
         try {
             $principal = ($this->lookupPrincipal)($identity);
-        } catch (AccountProfileNotFoundException | AccountProfileAmbiguousException | AccountProfileIdentityMismatchException) {
+        } catch (AccountProfileNotFoundException | AccountProfileAmbiguousException | AccountProfileIdentityMismatchException $compatException) {
             throw new StandaloneAuthenticationFailure('Authentication failed.');
         }
         if (!$principal instanceof ErpUserPrincipal || !$this->eligibilityPolicy->isEligible($principal)) {
             throw new StandaloneAuthenticationFailure('Authentication failed.');
         }
+        if ($this->authorizationPolicy->permissionsForRole($principal->role()) === []) {
+            throw new StandaloneAuthenticationFailure('Authentication failed.');
+        }
 
         try {
             $csrfToken = ($this->createSession)($principal);
-        } catch (Throwable) {
+        } catch (Throwable $compatException) {
             throw new RuntimeException('Unable to establish application session.');
         }
         if (!is_string($csrfToken) || preg_match('/\A[a-f0-9]{64}\z/', $csrfToken) !== 1) {

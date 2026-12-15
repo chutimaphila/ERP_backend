@@ -103,8 +103,8 @@ function driverFileRunServer(string $environment, string $enabled, callable $ass
 driverFileRunServer('production', 'false', static function (string $base): void {
     [$status, $body, $headers] = driverFileHttpCall($base . '/driver/health-check-document.php?code=synthetic-code');
     driverFileHttpAssert($status === 503, 'Disabled production endpoint was not unavailable (HTTP ' . $status . ', body=' . $body . ').');
-    driverFileHttpAssert(str_contains($body, 'FILE_INTEGRATION_UNAVAILABLE'), 'Disabled response code changed.');
-    driverFileHttpAssert(!str_contains($body, 'synthetic-code') && !str_contains($body, 'healthcheck_file'), 'Endpoint response leaked driver/file reference details.');
+    driverFileHttpAssert(strpos($body, 'FILE_INTEGRATION_UNAVAILABLE') !== false, 'Disabled response code changed.');
+    driverFileHttpAssert(strpos($body, 'synthetic-code') === false && strpos($body, 'healthcheck_file') === false, 'Endpoint response leaked driver/file reference details.');
     driverFileHttpAssert(in_array('Cache-Control: private, no-store', $headers, true), 'Error response omitted no-store.');
 
     [$enabledStatus] = driverFileHttpCall($base . '/driver/profile-image.php?code=synthetic-code');
@@ -124,7 +124,7 @@ driverFileRunServer('production', 'false', static function (string $base): void 
         '/driver/health-check-document.php?code=synthetic-code&__synthetic=1',
     ] as $path) {
         [$status, $body, $headers] = driverFileHttpCall($base . $path);
-        driverFileHttpAssert($status === 200 && str_starts_with($body, '%PDF-1.4'), 'Synthetic binary route response failed for ' . $path . '.');
+        driverFileHttpAssert($status === 200 && strpos($body, '%PDF-1.4') === 0, 'Synthetic binary route response failed for ' . $path . '.');
         driverFileHttpAssert(in_array('Content-Type: application/pdf', $headers, true), 'Synthetic route omitted PDF content type.');
         driverFileHttpAssert(in_array('Cache-Control: private, no-store', $headers, true), 'Synthetic route omitted private no-store.');
     }
@@ -142,7 +142,7 @@ driverFileRunServer('production', 'true', static function (string $base): void {
     ] as $path) {
         [$status, $body] = driverFileHttpCall($base . $path);
         driverFileHttpAssert($status === 401, 'Enabled Production file route did not authenticate before lookup (' . $path . ', HTTP ' . $status . ', ' . $body . ').');
-        driverFileHttpAssert(!str_contains($body, 'synthetic-code') && !str_contains($body, 'healthcheck_file'), 'Unauthenticated Production route exposed a file reference.');
+        driverFileHttpAssert(strpos($body, 'synthetic-code') === false && strpos($body, 'healthcheck_file') === false, 'Unauthenticated Production route exposed a file reference.');
     }
 }, [
     'STANDALONE_ERP_AUTH_ENABLED' => 'true',
@@ -155,7 +155,7 @@ driverFileRunServer('production', 'true', static function (string $base): void {
 driverFileRunServer('local', 'true', static function (string $base): void {
     [$status, $body] = driverFileHttpCall($base . '/driver/health-check-document.php?code=synthetic-code');
     driverFileHttpAssert($status === 401, 'Local enabled endpoint did not require an ERP-authenticated session.');
-    driverFileHttpAssert(!str_contains($body, 'synthetic-code'), 'Unauthorized response leaked CODE.');
+    driverFileHttpAssert(strpos($body, 'synthetic-code') === false, 'Unauthorized response leaked CODE.');
 });
 
 driverFileRunServer('local', 'false', static function (string $base): void {
@@ -165,7 +165,7 @@ driverFileRunServer('local', 'false', static function (string $base): void {
 
 driverFileRunServer('production', 'false', static function (string $base): void {
     [$status, $body, $headers] = driverFileHttpCall($base . '/__synthetic/health');
-    driverFileHttpAssert($status === 200 && str_starts_with($body, '%PDF-1.4'), 'Synthetic HTTP PDF response failed (HTTP ' . $status . ', bytes=' . strlen($body) . ').');
+    driverFileHttpAssert($status === 200 && strpos($body, '%PDF-1.4') === 0, 'Synthetic HTTP PDF response failed (HTTP ' . $status . ', bytes=' . strlen($body) . ').');
     driverFileHttpAssert(in_array('Content-Type: application/pdf', $headers, true), 'Binary response MIME header was not set.');
     driverFileHttpAssert(in_array('Content-Disposition: attachment; filename="employee-health-check.pdf"', $headers, true), 'Safe generated filename was not set.');
     driverFileHttpAssert(in_array('Cache-Control: private, no-store', $headers, true), 'Binary response omitted private no-store.');
