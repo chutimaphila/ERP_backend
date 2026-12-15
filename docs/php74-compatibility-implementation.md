@@ -30,6 +30,7 @@
 - PHP 7.4 lint: 81/81 production PHP files passed.
 - PHP 7.4 regression suite: all 49/49 test files passed on actual PHP 7.4.33. Test-only PHP 8 syntax/helpers were replaced with PHP 7.4-compatible test fixtures/helpers without removing assertions. PDO fixture signatures were adjusted and no PDO compatibility warnings remained.
 - PHP 8.4.27 regression suite: 49/49 `tests/*Test.php` passed with a temporary process-scoped OpenSSL configuration.
+- Update 2026-12-15: the suite now has 75 files; `scripts/run-tests.ps1` passed 74/74 on both runtimes (the 75th, `UserSignatureProductionEndpointTest`, needs a disposable MariaDB and is skipped by default). The 49/49 figures above are the 2026-12-08 snapshot.
 - Clean isolated `composer install --no-dev --prefer-dist --no-interaction --no-plugins --no-scripts`: exit 0; all 11 packages installed from the lockfile with a separate Composer home/cache and vendor directory.
 - `composer audit --locked`: exit 0, no security vulnerability advisories found.
 - `composer check-platform-reqs --no-dev`: passed on actual PHP 7.4.33 and PHP 8.4.27 against the clean isolated vendor.

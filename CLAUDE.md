@@ -23,3 +23,8 @@
   Read docs/user-signature-api.md before touching signatures.
 - Driver file integration and KPN DRIVER stay disabled.
 - Do not change Driver Support contracts. Accident Report is out of backend scope.
+
+## Test
+- `powershell -File scripts/run-tests.ps1` รัน `tests/*Test.php` ทุกไฟล์บน PHP 7.4 และ 8.4 (exit 0 = ผ่าน) ใช้ `-Filter 'Driver*'` เพื่อรันบางส่วน
+- สคริปต์ `*Acceptance.php`/`*Integration.php` ที่ไม่ลงท้าย `Test.php` เป็น opt-in ห้ามรันโดยไม่ได้รับอนุมัติ
+- สคริปต์ตั้ง gd/fileinfo และ OPENSSL_CONF ให้เฉพาะ process (ไม่แก้ php.ini) ข้าม `UserSignatureProductionEndpointTest` เพราะต้องมี MariaDB ชั่วคราวที่ 127.0.0.1:3307 ตั้งเอง ใช้ `-IncludeDatabase` เมื่อเตรียมแล้ว (ดู docs/user-signature-local-acceptance-runbook.md)
