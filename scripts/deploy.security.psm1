@@ -117,6 +117,14 @@ function Get-BackendReadFailureCategory {
 
 function Assert-BackendManifest {
     param([Parameter(Mandatory = $true)]$Manifest)
+    if ($Manifest.release -ceq 'newerp-trip-ops-summary-20261215') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-trip-ops-summary-20261215.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '0482879EC4301EC35889704884EDFFF55F1508FFEECC4054B7B7974469FEDA73') { throw 'Pinned trip ops/summary manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Trip ops/summary manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-op-access-20261215') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-op-access-20261215.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '07ABDD769AEDEEECCA36D79F8E2341BEA5E107D2FB701326DE61651EB951DCCC') { throw 'Pinned OP access manifest rejected.' }
