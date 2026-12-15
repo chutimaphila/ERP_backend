@@ -9,6 +9,8 @@ final class Permission
     public const DRIVER_SEARCH = 'driver.search';
     public const TRIP_READ = 'trip.read';
     public const TRIP_UNLOCK = 'trip.unlock';
+    public const TRIP_CONFIRM = 'trip.confirm';
+    public const TRIP_CUT = 'trip.cut';
     public const DRIVER_READ = 'driver.read';
     public const DRIVER_CREATE = 'driver.create';
     public const DRIVER_UPDATE = 'driver.update';
@@ -22,6 +24,7 @@ final class Permission
     public const VEHICLE_UPDATE = 'vehicle.update';
     public const VEHICLE_DELETE = 'vehicle.delete';
     public const VEHICLE_EXPORT = 'vehicle.export';
+    public const OP_ACCESS_MANAGE = 'op_access.manage';
 
     /** @param mixed $permission */
     public static function isKnown($permission): bool
@@ -29,6 +32,8 @@ final class Permission
         return is_string($permission) && in_array($permission, [
             self::TRIP_READ,
             self::TRIP_UNLOCK,
+            self::TRIP_CONFIRM,
+            self::TRIP_CUT,
             self::SAFEOP_LOGIN,
             self::DRIVER_SEARCH,
             self::DRIVER_READ,
@@ -44,6 +49,7 @@ final class Permission
             self::VEHICLE_UPDATE,
             self::VEHICLE_DELETE,
             self::VEHICLE_EXPORT,
+            self::OP_ACCESS_MANAGE,
         ], true);
     }
 }

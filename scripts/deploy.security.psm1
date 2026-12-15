@@ -69,7 +69,7 @@ $script:Allowed = @(
     'vehicle/filters.php',
     'config/api_routes.php'
 )
-$script:AllowedParentDirectories = @('account', 'auth', 'config', 'driver', 'middleware', 'objects', 'user', 'vehicle', 'trip')
+$script:AllowedParentDirectories = @('account', 'auth', 'config', 'driver', 'middleware', 'objects', 'user', 'vehicle', 'trip', 'booking', 'op-access')
 $script:ExpectedRootMarkers = @('production_api.php', 'composer.json', 'config/api_routes.php', 'objects/ApiRouteDispatcher.php', 'objects/AccountProfileLookup.php', 'objects/UserSignatureEndpoint.php')
 $script:ExpectedForbiddenRootMarkers = @('index.html', 'static')
 
@@ -117,6 +117,22 @@ function Get-BackendReadFailureCategory {
 
 function Assert-BackendManifest {
     param([Parameter(Mandatory = $true)]$Manifest)
+    if ($Manifest.release -ceq 'newerp-trip-ops-summary-20261215') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-trip-ops-summary-20261215.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '0482879EC4301EC35889704884EDFFF55F1508FFEECC4054B7B7974469FEDA73') { throw 'Pinned trip ops/summary manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Trip ops/summary manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
+    if ($Manifest.release -ceq 'newerp-op-access-20261215') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-op-access-20261215.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '07ABDD769AEDEEECCA36D79F8E2341BEA5E107D2FB701326DE61651EB951DCCC') { throw 'Pinned OP access manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'OP access manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-trip-gps-20261214') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-trip-gps-20261214.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '6C382BF7E476E0173D49B7C8BB8E3EE9C43F331FDDD96855BAD46F6516EF213C') { throw 'Pinned trip manifest rejected.' }
@@ -198,11 +214,14 @@ function Test-BackendPlannedRemoteParent {
         [Parameter(Mandatory = $true)][string]$RelativeParent,
         [Parameter(Mandatory = $true)][int]$VehicleRootEntryCount,
         [int]$TripRootEntryCount = -1,
+        [int]$BookingRootEntryCount = -1,
+        [int]$OpAccessRootEntryCount = -1,
         [Parameter(Mandatory = $true)][bool]$VirtualRootVerified,
         [Parameter(Mandatory = $true)][bool]$BackendMarkersVerified
     )
     return $VirtualRootVerified -and $BackendMarkersVerified -and
-        (($RelativeParent -ceq 'vehicle' -and $VehicleRootEntryCount -eq 0) -or ($RelativeParent -ceq 'trip' -and $TripRootEntryCount -eq 0))
+        (($RelativeParent -ceq 'vehicle' -and $VehicleRootEntryCount -eq 0) -or ($RelativeParent -ceq 'trip' -and $TripRootEntryCount -eq 0) -or
+         ($RelativeParent -ceq 'booking' -and $BookingRootEntryCount -eq 0) -or ($RelativeParent -ceq 'op-access' -and $OpAccessRootEntryCount -eq 0))
 }
 
 function Test-BackendTempPath {

@@ -1,6 +1,6 @@
 # Trip Management API ("จัดการเที่ยววิ่ง")
 
-Internal API for the ERP page **OPERATION CONTROL → จัดการเที่ยววิ่ง** (`/app/operation-control/trips`). It shows, per factory and day, the rounds OP planned and whether each driver confirmed the round by scanning their own employee card in the KPN DRIVER LINE app. When a driver forgot to scan, OP can **unlock** the round so the driver can scan again. OP never confirms a round on the driver's behalf.
+Internal API for the ERP page **OPERATION CONTROL → จัดการเที่ยววิ่ง** (`/app/operation-control/trips`). It shows, per factory and day, the rounds OP planned and whether each driver confirmed the round by scanning their own employee card in the KPN DRIVER LINE app. When a driver forgot to scan, OP can **unlock** the round so the driver can scan again. Since 2026-12-14 OP can also **confirm a round for the driver** (e.g. the driver's phone broke) and **cut a round** (it ran, but is not counted).
 
 The data lives in KPN DRIVER. This Backend only checks the ERP session and permission, validates the request, forwards it server-to-server with a Bearer token kept in `.env`, and passes on the fields the page needs. The browser never receives the token, phone numbers, LINE ids or GPS coordinates.
 
@@ -11,12 +11,15 @@ The data lives in KPN DRIVER. This Backend only checks the ERP session and permi
 | GET | `/api/trip/companies` | `trip.read` | Factory list for the picker |
 | GET | `/api/trip/read?company=&date=` | `trip.read` | One factory's rounds of one day |
 | POST | `/api/trip/unlock` | `trip.unlock` | Let the driver scan a missed round again |
+| POST | `/api/trip/confirm` | `trip.confirm` | OP confirms a round for the driver (2026-12-14) |
+| POST | `/api/trip/cut` | `trip.cut` | OP cuts a round: not counted, can't be undone (2026-12-14) |
+| GET | `/api/trip/summary?company=&from=&to=` | `trip.read` | One factory's rounds over a period (at most 31 days) for "สรุปเที่ยววิ่ง" |
 
 Authorization follows Vehicle Information exactly (`middleware/require_trip_permission.php`): Production standalone ERP session only, the role is read from the refreshed server-side principal (`StandalonePrincipalResolver`), never from the client. Outside Production the routes answer 503 `TRIP_ACCESS_UNAVAILABLE` (fail closed).
 
-Permissions trip.read and trip.unlock are granted only to AdminIT, Operation and Managing Director. All other roles are denied; frontend consumes profile permissions.
+Permissions trip.read, trip.unlock, trip.confirm and trip.cut are granted only to AdminIT, Operation and Managing Director. All other roles are denied; frontend consumes profile permissions.
 
-`POST /api/trip/unlock` additionally requires a trusted Origin, `Content-Type: application/json` and the session CSRF token (`AuthRequestSecurity` + `AuthSession::verifyCsrfToken`), like the other state-changing APIs. The body is limited to 4 KB. "Who unlocked" is taken from the server session (`displayName`, else `ERP user {id}`), never from the request.
+`POST /api/trip/unlock`, `/api/trip/confirm` and `/api/trip/cut` additionally require a trusted Origin, `Content-Type: application/json` and the session CSRF token (`AuthRequestSecurity` + `AuthSession::verifyCsrfToken`), like the other state-changing APIs. The body is limited to 4 KB. "Who unlocked / confirmed / cut" is taken from the server session (`displayName`, else `ERP user {id}`), never from the request.
 
 Authorization runs **before** the KPN DRIVER connection is checked or used.
 
@@ -74,7 +77,11 @@ Successful response (synthetic values):
         "confirmedAtThai": null,
         "confirmedBy": null,
         "unlock": null,
-        "canUnlock": true
+        "opConfirm": null,
+        "cut": null,
+        "canUnlock": true,
+        "canConfirm": true,
+        "canCut": true
       }
     ]
   }
@@ -84,13 +91,72 @@ Successful response (synthetic values):
 | Field | Meaning |
 | --- | --- |
 | `driver` | The driver who held the vehicle at the round's time (their latest card scan before it); `null` = nobody had bound the vehicle then |
-| `status` | `confirmed` · `missed` (scan window closed, no scan) · `pending` (window not closed yet) · `unlocked` (OP unlocked it; waiting for the driver) |
+| `status` | `confirmed` · `missed` (scan window closed, no scan) · `pending` (window not closed yet) · `unlocked` (OP unlocked it; waiting for the driver) · `cut` (OP cut it; not counted, 2026-12-14) |
 | `scanUntil` | End of the normal scan window (UTC): 1 h 30 after the last stop's planned time (it opens 30 min before the departure) |
 | `confirmedAt` / `confirmedAtThai` | Scan time (UTC / `HH:MM` Bangkok) |
 | `confirmedBy` | Who scanned (name + employee code at that time) |
 | `unlock` | `{at, by, until, reason, active}` of the latest unlock, else `null` |
 | `canUnlock` | `missed`, still in the plan, today or before (any day back, with or without a driver; 2026-12-14). A hint for the button only; KPN DRIVER decides |
+| `opConfirm` | `{at, by, reason}` when OP confirmed it for the driver, else `null` (2026-12-14) |
+| `cut` | `{at, by, reason}` when OP cut it, else `null` (2026-12-14) |
+| `canConfirm` | `missed` / `pending` / `unlocked`, still in the plan, today or before. A hint only: KPN DRIVER also refuses a day outside the factory's current billing cycle or a round whose scan window hasn't opened |
+| `canCut` | Any status but `cut`, still in the plan, today or before. A hint only (billing cycle as above) |
 
+## GET /api/trip/summary
+
+For the page **OPERATION CONTROL → สรุปเที่ยววิ่ง** (`/app/operation-control/summary`): the drill-down tables of the paper trip sheets (factory: route × vehicle → one vehicle: route × day → one route: round × day). One call per period; the page does the counting.
+
+| Parameter | Accepted values |
+| --- | --- |
+| `company` | As `/api/trip/read` |
+| `from`, `to` | `YYYY-MM-DD`, `from` ≤ `to`, at most **31 days** (a calendar month or a 21–20 billing cycle; KPN DRIVER answers at most 31 days per call) |
+
+Successful response (synthetic values):
+
+```json
+{
+  "status": "success",
+  "message": "Trip summary retrieved successfully.",
+  "data": {
+    "company": "SOLSTICE",
+    "from": "2026-12-01",
+    "to": "2026-12-31",
+    "today": "2026-12-15",
+    "vehicles": [
+      { "busNo": "S01", "plate": "30-3201", "plateProvince": "ชบ", "driver": { "name": "Driver A", "employeeCode": "KPN001" } },
+      { "busNo": "S02", "plate": null, "plateProvince": null, "driver": null }
+    ],
+    "trips": [
+      {
+        "date": "2026-12-04",
+        "busNo": "S01",
+        "roundTime": "07:10",
+        "direction": "in",
+        "route": "Route 1",
+        "status": "confirmed",
+        "driver": { "name": "Driver A", "employeeCode": "KPN001" },
+        "confirmedBy": { "name": "Driver A", "employeeCode": "KPN001" },
+        "confirmedAtThai": "07:20",
+        "opConfirm": null,
+        "cut": null
+      }
+    ]
+  }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `vehicles` | Every vehicle of the factory (Bus Master), bus numbers in natural order, with its plate (`plate` + `plateProvince`, Bus Master's; `null` = none) and the driver bound **now**; a vehicle with no round still gets a column. `null` when the list could not be read (the rounds still come) |
+| `trips` | Every round of the period. A round taken out of the plan is left out unless it was confirmed before that |
+| `status` | `confirmed` (scanned by the driver, or confirmed by OP for the driver) · `missed` · `pending` · `unlocked` · `cut` (OP cut it; never counts) |
+| `driver` | Who drove it: the holder at the round's time, else the ERP's regular driver of the vehicle; `null` = neither |
+| `confirmedBy` / `confirmedAtThai` | Who scanned and when (`HH:MM` Bangkok); `null` when OP confirmed it |
+| `opConfirm` / `cut` | `{by, reason}` when OP confirmed it for the driver / cut it, else `null` |
+
+**Counting rule (decided 2026-12-15):** a round counts as run when `status` is `confirmed`, OP confirmations included. The driver of a counted round is `confirmedBy`, else `driver`. This is the same rule as the drivers' billing count in the KPN DRIVER app, so the numbers match what drivers see.
+
+No phone, LINE id, GPS point, passenger count or unlock detail is passed on. Errors as `/api/trip/read`.
 ## POST /api/trip/unlock
 
 Request:
@@ -125,9 +191,48 @@ Errors (`data.code`):
 | 503 | `TRIP_ACCESS_UNAVAILABLE` | Not Production / auth dependencies unavailable |
 | 503 | `TRIP_SERVICE_UNAVAILABLE` | KPN DRIVER off, misconfigured or not answering |
 
+## POST /api/trip/confirm (2026-12-14)
+
+OP confirms a round for the driver, e.g. when the driver's phone broke. Request: the same fields as unlock, but `reason` is **required** (1–255 characters after trimming):
+
+```json
+{ "company": "SOLSTICE", "date": "2026-12-10", "busNo": "S05", "roundTime": "17:00", "direction": "out", "reason": "มือถือคนขับพัง" }
+```
+
+What KPN DRIVER does: the round becomes `confirmed` with `opConfirm`, counted for the person who held the vehicle at the round's time (`driver`); nobody held it = counted for the vehicle only (`driver: null`). The driver sees "✓ OP ยืนยันแทน" on their trip sheet. Only for a day in the factory's **current billing cycle** (any day back within it) and once the round's scan window has opened.
+
+Success (200):
+
+```json
+{ "status": "success", "message": "Trip confirmed.", "data": { "opConfirm": { "at": "2026-12-10T11:00:00Z", "by": "OP Somchai", "reason": "มือถือคนขับพัง" }, "driver": { "name": "Driver A", "employeeCode": "SUB001" } } }
+```
+
+## POST /api/trip/cut (2026-12-14)
+
+The vehicle ran, but OP does not count the round. Same body as confirm, `reason` required. **It can't be undone** (the page asks again before sending). A cut round is not counted in the driver's billing, can't be scanned, unlocked or confirmed; the driver sees "✂️ OP ตัดเที่ยวนี้ ไม่นับเที่ยว" with the reason (not OP's name). Only for a day in the current billing cycle.
+
+Success (200):
+
+```json
+{ "status": "success", "message": "Trip cut.", "data": { "cut": { "at": "2026-12-10T11:00:00Z", "by": "OP Somchai", "reason": "วิ่งซ้ำกับคันอื่น" } } }
+```
+
+Errors of confirm / cut (`data.code`), besides 400 / 401 / 403 / 415 / 503 as for unlock:
+
+| HTTP | Code | When |
+| --- | --- | --- |
+| 404 | `TRIP_NOT_FOUND` | No such round in the plan (or a future date) |
+| 409 | `TRIP_ALREADY_CONFIRMED` | Confirm only: already confirmed (by the driver or OP) |
+| 409 | `TRIP_NOT_YET` | Confirm only: the round's scan window hasn't opened (30 min before departure) |
+| 409 | `TRIP_CUT` | The round was cut (also answered by unlock) |
+| 409 | `TRIP_REMOVED_FROM_PLAN` | The round left the plan |
+| 409 | `TRIP_OUTSIDE_BILLING_CYCLE` | The day is in a billing cycle that has ended |
+
 ## Files
 
 New: `config/kpn_driver.php`, `objects/KpnDriverClient.php`, `objects/TripManagement.php`, `middleware/require_trip_permission.php`, `trip/companies.php`, `trip/read.php`, `trip/unlock.php`, `docs/trip-management-api.md`, `tests/KpnDriverClientTest.php`, `tests/TripManagementTest.php`, `tests/TripAuthorizationContractTest.php`.
+
+Summary (2026-12-15): new `objects/TripSummary.php`, `trip/summary.php`, `tests/TripSummaryTest.php`; changed `config/api_routes.php` (`/api/trip/summary`) and `tests/TripAuthorizationContractTest.php`. The deploy file list and a new release manifest must add the new files, as below.
 
 Changed: `config/api_routes.php` (3 routes), `objects/Permission.php` (`TRIP_READ`, `TRIP_UNLOCK`), `config/authorization.php` (Operation), `tests/RoleAuthorizationPolicyTest.php`, `.env.example`.
 
@@ -135,7 +240,7 @@ Changed: `config/api_routes.php` (3 routes), `objects/Permission.php` (`TRIP_REA
 
 ## KPN DRIVER side
 
-The partner endpoints used are `GET /companies`, `GET /trips?company=&from=&to=` and `POST /trips/unlock` (KPN DRIVER `docs/partner-api.md` 3.5, 3.8, 3.9), all with `Authorization: Bearer <token>`, 120 requests/minute.
+The partner endpoints used are `GET /companies`, `GET /trips?company=&from=&to=`, `POST /trips/unlock`, `POST /trips/op-confirm` and `POST /trips/cut`, plus `GET /drivers?company=` for the summary (KPN DRIVER `docs/partner-api.md` 3.3, 3.5, 3.8–3.11), all with `Authorization: Bearer <token>`, 120 requests/minute.
 
 ## Runtime and verification
 Requires curl, JSON, mbstring, OpenSSL and a trusted CA store on PHP 7.4/8.4. The configured URL is Production despite its staging hostname. Defaults are disabled with an empty token; no live calls are authorized. Only the approved HTTPS host/path and port 443 are accepted. Deployment tooling, new release manifest and full regression are pending. Existing driver/vehicle policy conflicts and seven prior failures remain unresolved.

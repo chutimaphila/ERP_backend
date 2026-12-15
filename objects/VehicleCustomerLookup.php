@@ -72,17 +72,28 @@ final class VehicleCustomerLookup
         ];
     }
 
-    /** Return only unique, usable customer codes for lookup forms. */
-    public function uniqueCustomers(): array
+    /**
+     * Return only unique, usable customer codes for lookup forms.
+     * @param list<int>|null $onlyIds restrict to these customer_data.ID values (null = all)
+     */
+    public function uniqueCustomers(?array $onlyIds = null): array
     {
-        $statement = $this->connection->query(
-            'SELECT c.CODE, c.SHORT_NAME, c.FULL_NAME FROM customer_data c ' .
+        if ($onlyIds === []) {
+            return [];
+        }
+        $sql = 'SELECT c.CODE, c.SHORT_NAME, c.FULL_NAME FROM customer_data c ' .
             'INNER JOIN (' .
                 "SELECT CODE FROM customer_data WHERE CODE IS NOT NULL AND TRIM(CODE) <> '' " .
                 'GROUP BY CODE HAVING COUNT(*) = 1' .
-            ') unique_customer ON unique_customer.CODE = c.CODE ' .
-            'ORDER BY c.CODE'
-        );
+            ') unique_customer ON unique_customer.CODE = c.CODE';
+        if ($onlyIds === null) {
+            $statement = $this->connection->query($sql . ' ORDER BY c.CODE');
+        } else {
+            $statement = $this->connection->prepare(
+                $sql . ' WHERE c.ID IN (' . implode(',', array_fill(0, count($onlyIds), '?')) . ') ORDER BY c.CODE'
+            );
+            $statement->execute(array_values($onlyIds));
+        }
         $customers = [];
         foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
             $customers[] = [

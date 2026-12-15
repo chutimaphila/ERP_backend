@@ -12,6 +12,9 @@ return [
     '/api/trip/companies' => ['file' => __DIR__ . '/../trip/companies.php', 'method' => 'GET'],
     '/api/trip/read' => ['file' => __DIR__ . '/../trip/read.php', 'method' => 'GET'],
     '/api/trip/unlock' => ['file' => __DIR__ . '/../trip/unlock.php', 'method' => 'POST'],
+    '/api/trip/confirm' => ['file' => __DIR__ . '/../trip/confirm.php', 'method' => 'POST'],
+    '/api/trip/cut' => ['file' => __DIR__ . '/../trip/cut.php', 'method' => 'POST'],
+    '/api/trip/summary' => ['file' => __DIR__ . '/../trip/summary.php', 'method' => 'GET'],
     '/api/account/profile' => ['file' => __DIR__ . '/../account/profile.php', 'method' => 'GET'],
     '/api/user/signature' => ['file' => __DIR__ . '/../user/signature.php', 'method' => 'ANY'],
     '/api/account/logout' => ['file' => __DIR__ . '/../account/logout.php', 'method' => 'POST'],
@@ -48,6 +51,9 @@ return [
     '/api/vehicle/create' => ['file' => __DIR__ . '/../vehicle/create.php', 'method' => 'POST'],
     '/api/vehicle/delete' => ['file' => __DIR__ . '/../vehicle/delete.php', 'method' => 'DELETE'],
     '/api/vehicle/export' => ['file' => __DIR__ . '/../vehicle/export.php', 'method' => 'POST'],
+    '/api/booking/customers' => ['file' => __DIR__ . '/../booking/customers.php', 'method' => 'GET'],
+    '/api/op-access/users' => ['file' => __DIR__ . '/../op-access/users.php', 'method' => 'GET'],
+    '/api/op-access/user' => ['file' => __DIR__ . '/../op-access/user.php', 'method' => 'PUT'],
 
     // Existing paths remain available for callers during migration.
     '/account/profile.php' => ['file' => __DIR__ . '/../account/profile.php', 'method' => 'GET'],
