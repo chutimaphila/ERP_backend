@@ -37,4 +37,32 @@ final class OpAccessScope
         $statement->execute([':u' => $userId]);
         return array_map('intval', $statement->fetchAll(PDO::FETCH_COLUMN));
     }
+
+    /**
+     * Same scope as allowedCustomerIds, as upper-case short names (the trip pages name a factory by short name).
+     * @return list<string>|null null = no restriction
+     */
+    public static function allowedCompanies(PDO $userDb, PDO $customerDb, array $sessionUser): ?array
+    {
+        $ids = self::allowedCustomerIds($userDb, $sessionUser, null);
+        if ($ids === null) {
+            return null;
+        }
+        if ($ids === []) {
+            return [];
+        }
+        $statement = $customerDb->prepare(
+            'SELECT SHORT_NAME FROM customer_data WHERE ID IN (' . implode(',', array_fill(0, count($ids), '?')) . ')'
+        );
+        $statement->execute($ids);
+        return array_values(array_unique(array_map(static function ($name): string {
+            return strtoupper(trim((string) $name));
+        }, $statement->fetchAll(PDO::FETCH_COLUMN))));
+    }
+
+    /** @param list<string>|null $allowed result of allowedCompanies() */
+    public static function companyAllowed(?array $allowed, string $company): bool
+    {
+        return $allowed === null || in_array(strtoupper(trim($company)), $allowed, true);
+    }
 }

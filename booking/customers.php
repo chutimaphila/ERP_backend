@@ -28,6 +28,15 @@ try {
     // Operation users only see the factories assigned to them; every other role sees all.
     $allowed = OpAccessScope::allowedCustomerIds(Database::connect('kpattgroup_user'), $user, $localEmail);
     $customers = (new VehicleCustomerLookup(Database::connect('kpattgroup_mk')))->uniqueCustomers($allowed);
+    // One factory with several customer codes (e.g. UNIVANCE) is one card.
+    $seen = [];
+    $customers = array_values(array_filter($customers, static function (array $row) use (&$seen): bool {
+        $name = strtoupper(trim((string) $row['SHORT_NAME']));
+        if ($name === '') {
+            return true;
+        }
+        return !isset($seen[$name]) && ($seen[$name] = true);
+    }));
     sendResponse(200, 'success', 'Booking customers retrieved successfully.', $customers);
 } catch (Throwable $exception) {
     error_log('[Booking API] Customer lookup failed.');

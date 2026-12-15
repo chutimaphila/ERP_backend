@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../objects/Permission.php';
 require_once __DIR__ . '/../objects/RoleAuthorizationPolicy.php';
 require_once __DIR__ . '/../objects/OpAccessRequest.php';
+require_once __DIR__ . '/../objects/OpAccessScope.php';
 
 function opAccessAssert(bool $condition, string $message): void
 {
@@ -48,6 +49,12 @@ foreach (['', '[]', '{}', '{"user_id":"5","customer_ids":[]}', '{"user_id":5}', 
 $routes = require __DIR__ . '/../config/api_routes.php';
 opAccessAssert(isset($routes['/api/booking/customers']) && $routes['/api/booking/customers']['method'] === 'GET', 'Booking customers route is missing.');
 $bookingSource = (string) file_get_contents(__DIR__ . '/../booking/customers.php');
+foreach (['read', 'unlock', 'companies'] as $tripFile) {
+    opAccessAssert(strpos((string) file_get_contents(__DIR__ . "/../trip/$tripFile.php"), 'OpAccessScope::') !== false, "trip/$tripFile.php must apply the factory scope.");
+}
+opAccessAssert(OpAccessScope::companyAllowed(null, 'ANY'), 'No restriction must allow every factory.');
+opAccessAssert(OpAccessScope::companyAllowed(['KMCT'], ' kmct '), 'Company match must ignore case and spaces.');
+opAccessAssert(!OpAccessScope::companyAllowed([], 'KMCT') && !OpAccessScope::companyAllowed(['KMCT'], 'DAIKIN'), 'Other factories must be refused.');
 foreach (['requireVehicleReadPermission(true)', 'OpAccessScope::allowedCustomerIds', 'uniqueCustomers($allowed)'] as $needle) {
     opAccessAssert(strpos($bookingSource, $needle) !== false, "booking/customers.php is missing $needle.");
 }
