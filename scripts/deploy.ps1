@@ -160,6 +160,26 @@ try {
     } else {
         $createTripDirectory = $true
     }
+    $bookingRootEntries = @($rootListing.Files | Where-Object { $_.Name -ceq 'booking' })
+    $createBookingDirectory = $false
+    if ($bookingRootEntries.Count -gt 1) { throw 'Backend booking directory entry is ambiguous.' }
+    if ($bookingRootEntries.Count -eq 1) {
+        $bookingEntryKind = Get-BackendRemoteEntryKind -FileType ([string]$bookingRootEntries[0].FileType)
+        if ($bookingEntryKind -ceq 'symbolic_link') { throw 'Backend booking directory is a symbolic link.' }
+        if ($bookingEntryKind -cne 'directory') { throw 'Backend booking directory entry has an unsupported type.' }
+    } else {
+        $createBookingDirectory = $true
+    }
+    $opAccessRootEntries = @($rootListing.Files | Where-Object { $_.Name -ceq 'op-access' })
+    $createOpAccessDirectory = $false
+    if ($opAccessRootEntries.Count -gt 1) { throw 'Backend op-access directory entry is ambiguous.' }
+    if ($opAccessRootEntries.Count -eq 1) {
+        $opAccessEntryKind = Get-BackendRemoteEntryKind -FileType ([string]$opAccessRootEntries[0].FileType)
+        if ($opAccessEntryKind -ceq 'symbolic_link') { throw 'Backend op-access directory is a symbolic link.' }
+        if ($opAccessEntryKind -cne 'directory') { throw 'Backend op-access directory entry has an unsupported type.' }
+    } else {
+        $createOpAccessDirectory = $true
+    }
     foreach ($marker in $config.rootMarkers) {
         $script:CurrentSubStage = 'FileExists(root_marker)'
         $script:CurrentArtifact = if ($marker -in @('objects/AccountProfileLookup.php', 'objects/UserSignatureEndpoint.php')) { [string]$marker } else { $null }
@@ -206,7 +226,7 @@ try {
         $leaf = Split-Path -Leaf $entry.path
         $script:CurrentSubStage = 'RemoteParentVerification'
         if ($remoteParent -cnotin $presentEntries) {
-            if (Test-BackendPlannedRemoteParent -RelativeParent $remoteParent -VehicleRootEntryCount $vehicleRootEntries.Count -TripRootEntryCount $tripRootEntries.Count -VirtualRootVerified $virtualRootVerified -BackendMarkersVerified $backendMarkersVerified) {
+            if (Test-BackendPlannedRemoteParent -RelativeParent $remoteParent -VehicleRootEntryCount $vehicleRootEntries.Count -TripRootEntryCount $tripRootEntries.Count -BookingRootEntryCount $bookingRootEntries.Count -OpAccessRootEntryCount $opAccessRootEntries.Count -VirtualRootVerified $virtualRootVerified -BackendMarkersVerified $backendMarkersVerified) {
                 $existing[$entry.path] = $false
                 $plan += [pscustomobject]@{ path = $entry.path; action = ('upload after create /' + $remoteParent); localSha256 = $entry.sha256; remoteSha256 = $null }
                 continue
@@ -264,7 +284,7 @@ try {
         manifestSha256 = $manifestHash
         capturedUtc = (Get-Date).ToUniversalTime().ToString('o')
         status = $(if ($missingParents.Count -gt 0) { 'blocked' } else { 'read_only_dry_run_passed' })
-        directories = @([pscustomobject]@{ path = '/vehicle'; action = $(if ($createVehicleDirectory) { 'create after production approval' } else { 'already exists; no operation' }) }; [pscustomobject]@{ path = '/trip'; action = $(if ($createTripDirectory) { 'create after production approval' } else { 'already exists; no operation' }) })
+        directories = @([pscustomobject]@{ path = '/vehicle'; action = $(if ($createVehicleDirectory) { 'create after production approval' } else { 'already exists; no operation' }) }; [pscustomobject]@{ path = '/trip'; action = $(if ($createTripDirectory) { 'create after production approval' } else { 'already exists; no operation' }) }; [pscustomobject]@{ path = '/booking'; action = $(if ($createBookingDirectory) { 'create after production approval' } else { 'already exists; no operation' }) }; [pscustomobject]@{ path = '/op-access'; action = $(if ($createOpAccessDirectory) { 'create after production approval' } else { 'already exists; no operation' }) })
         files = @($plan)
     }
     [IO.File]::WriteAllText($preflightPath, ((ConvertTo-Json -InputObject $preflightRecord -Depth 8) + [Environment]::NewLine), (New-Object System.Text.UTF8Encoding($false)))
@@ -303,6 +323,18 @@ try {
             $script:CurrentArtifact = $null
             if (-not $virtualRootVerified -or -not $backendMarkersVerified -or $tripRootEntries.Count -ne 0) { throw 'Backend trip directory creation gate rejected the remote state.' }
             $session.CreateDirectory('/trip')
+        }
+        if ($createBookingDirectory) {
+            $script:CurrentSubStage = 'CreateDirectory(/booking)'
+            $script:CurrentArtifact = $null
+            if (-not $virtualRootVerified -or -not $backendMarkersVerified -or $bookingRootEntries.Count -ne 0) { throw 'Backend booking directory creation gate rejected the remote state.' }
+            $session.CreateDirectory('/booking')
+        }
+        if ($createOpAccessDirectory) {
+            $script:CurrentSubStage = 'CreateDirectory(/op-access)'
+            $script:CurrentArtifact = $null
+            if (-not $virtualRootVerified -or -not $backendMarkersVerified -or $opAccessRootEntries.Count -ne 0) { throw 'Backend op-access directory creation gate rejected the remote state.' }
+            $session.CreateDirectory('/op-access')
         }
         foreach ($entry in @($manifest.files | Sort-Object uploadOrder)) {
 

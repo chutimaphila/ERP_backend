@@ -1,0 +1,141 @@
+{
+    "application": "NEWERP Backend",
+    "release": "newerp-op-access-20261215",
+    "version": "newerp-op-access-20261215",
+    "target": {
+        "host": "kpattgroup.com",
+        "protocol": "ExplicitTls",
+        "port": 21,
+        "username": "dev-kpatt-backend@kpattgroup.com",
+        "remoteRoot": "/",
+        "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+    },
+    "files": [
+        {
+            "path": "objects/Permission.php",
+            "destination": "/objects/Permission.php",
+            "size": 1910,
+            "sha256": "76a4c179d5a9dd89313900d2419c120a253adddeb52fb044c8b10afa211e2b77",
+            "classification": "runtime",
+            "uploadOrder": 1,
+            "rollbackOrder": 14
+        },
+        {
+            "path": "config/authorization.php",
+            "destination": "/config/authorization.php",
+            "size": 2003,
+            "sha256": "5d19eb6ea0880d568f32b350e782bc4ed269048583472b0f25e75b23b4c2ba28",
+            "classification": "runtime",
+            "uploadOrder": 2,
+            "rollbackOrder": 13
+        },
+        {
+            "path": "config/erp_database.php",
+            "destination": "/config/erp_database.php",
+            "size": 5735,
+            "sha256": "c968de158ad780fa307620d3e3b2d11b1541746c9951fc1b6164219ccdf95f7d",
+            "classification": "runtime",
+            "uploadOrder": 3,
+            "rollbackOrder": 12
+        },
+        {
+            "path": "objects/VehicleCustomerLookup.php",
+            "destination": "/objects/VehicleCustomerLookup.php",
+            "size": 4281,
+            "sha256": "5e515b66705e4f1d1293924871bed6943aeb53977634bc722388065efc97eaf3",
+            "classification": "runtime",
+            "uploadOrder": 4,
+            "rollbackOrder": 11
+        },
+        {
+            "path": "objects/OpAccessRequest.php",
+            "destination": "/objects/OpAccessRequest.php",
+            "size": 1441,
+            "sha256": "1e153c153347a775362f7441b03329e055c03e7d311398519e10472032965541",
+            "classification": "runtime",
+            "uploadOrder": 5,
+            "rollbackOrder": 10
+        },
+        {
+            "path": "objects/OpAccessScope.php",
+            "destination": "/objects/OpAccessScope.php",
+            "size": 2991,
+            "sha256": "ff0b00f37cbc077e425fe194f59b6a75a86d5f03b5c48df3e6d6d4f64781fc29",
+            "classification": "runtime",
+            "uploadOrder": 6,
+            "rollbackOrder": 9
+        },
+        {
+            "path": "objects/OpAccessRepository.php",
+            "destination": "/objects/OpAccessRepository.php",
+            "size": 7129,
+            "sha256": "63a0b750ccd21dfbffe5178694c1d2d03bbcd14ad0cc6bef34041709e34646db",
+            "classification": "runtime",
+            "uploadOrder": 7,
+            "rollbackOrder": 8
+        },
+        {
+            "path": "booking/customers.php",
+            "destination": "/booking/customers.php",
+            "size": 2048,
+            "sha256": "85819b3347fedb44585db1aa7107722d4771141fba18e5ac05a8625cb77b0020",
+            "classification": "runtime",
+            "uploadOrder": 8,
+            "rollbackOrder": 7
+        },
+        {
+            "path": "op-access/users.php",
+            "destination": "/op-access/users.php",
+            "size": 1182,
+            "sha256": "8307af355ad29b1f6b40f7ae3b9a1e14dc08e84c9ebc6288ab56413888a98605",
+            "classification": "runtime",
+            "uploadOrder": 9,
+            "rollbackOrder": 6
+        },
+        {
+            "path": "op-access/user.php",
+            "destination": "/op-access/user.php",
+            "size": 2551,
+            "sha256": "4aa8f25d83d61b486fa7a51fe84448bb4aa2818222e1ca3533a5343c9a74977b",
+            "classification": "runtime",
+            "uploadOrder": 10,
+            "rollbackOrder": 5
+        },
+        {
+            "path": "trip/companies.php",
+            "destination": "/trip/companies.php",
+            "size": 1563,
+            "sha256": "c3d4129463b7d13ca8bf07cbf2c6e2e33f31ef8ec1ee16664b2c5a88e4a5507c",
+            "classification": "runtime",
+            "uploadOrder": 11,
+            "rollbackOrder": 4
+        },
+        {
+            "path": "trip/read.php",
+            "destination": "/trip/read.php",
+            "size": 2222,
+            "sha256": "4d0004169354f2c7ebaadc222c9d9ab0c4870a0460c0d76d02a350226cdd4c31",
+            "classification": "runtime",
+            "uploadOrder": 12,
+            "rollbackOrder": 3
+        },
+        {
+            "path": "trip/unlock.php",
+            "destination": "/trip/unlock.php",
+            "size": 3080,
+            "sha256": "dc255c2669cbfce1b3613fa8c4ae17401c6b654aec1f8390fdd1dddbe3a27959",
+            "classification": "runtime",
+            "uploadOrder": 13,
+            "rollbackOrder": 2
+        },
+        {
+            "path": "config/api_routes.php",
+            "destination": "/config/api_routes.php",
+            "size": 6496,
+            "sha256": "fb43e3a555f3bd54c58e2c124d6a7c2911bf1377720ed074a8f763cdf53958a9",
+            "classification": "runtime",
+            "uploadOrder": 14,
+            "rollbackOrder": 1
+        }
+    ]
+}
