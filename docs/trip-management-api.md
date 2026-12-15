@@ -11,6 +11,7 @@ The data lives in KPN DRIVER. This Backend only checks the ERP session and permi
 | GET | `/api/trip/companies` | `trip.read` | Factory list for the picker |
 | GET | `/api/trip/read?company=&date=` | `trip.read` | One factory's rounds of one day |
 | POST | `/api/trip/unlock` | `trip.unlock` | Let the driver scan a missed round again |
+| GET | `/api/trip/summary?company=&from=&to=` | `trip.read` | One factory's rounds over a period (at most 31 days) for "สรุปเที่ยววิ่ง" |
 
 Authorization follows Vehicle Information exactly (`middleware/require_trip_permission.php`): Production standalone ERP session only, the role is read from the refreshed server-side principal (`StandalonePrincipalResolver`), never from the client. Outside Production the routes answer 503 `TRIP_ACCESS_UNAVAILABLE` (fail closed).
 
@@ -91,6 +92,61 @@ Successful response (synthetic values):
 | `unlock` | `{at, by, until, reason, active}` of the latest unlock, else `null` |
 | `canUnlock` | `missed`, still in the plan, today or before (any day back, with or without a driver; 2026-12-14). A hint for the button only; KPN DRIVER decides |
 
+## GET /api/trip/summary
+
+For the page **OPERATION CONTROL → สรุปเที่ยววิ่ง** (`/app/operation-control/summary`): the drill-down tables of the paper trip sheets (factory: route × vehicle → one vehicle: route × day → one route: round × day). One call per period; the page does the counting.
+
+| Parameter | Accepted values |
+| --- | --- |
+| `company` | As `/api/trip/read` |
+| `from`, `to` | `YYYY-MM-DD`, `from` ≤ `to`, at most **31 days** (a calendar month or a 21–20 billing cycle; KPN DRIVER answers at most 31 days per call) |
+
+Successful response (synthetic values):
+
+```json
+{
+  "status": "success",
+  "message": "Trip summary retrieved successfully.",
+  "data": {
+    "company": "SOLSTICE",
+    "from": "2026-12-01",
+    "to": "2026-12-31",
+    "today": "2026-12-15",
+    "vehicles": [
+      { "busNo": "S01", "plate": "30-3201", "plateProvince": "ชบ", "driver": { "name": "Driver A", "employeeCode": "KPN001" } },
+      { "busNo": "S02", "plate": null, "plateProvince": null, "driver": null }
+    ],
+    "trips": [
+      {
+        "date": "2026-12-04",
+        "busNo": "S01",
+        "roundTime": "07:10",
+        "direction": "in",
+        "route": "Route 1",
+        "status": "confirmed",
+        "driver": { "name": "Driver A", "employeeCode": "KPN001" },
+        "confirmedBy": { "name": "Driver A", "employeeCode": "KPN001" },
+        "confirmedAtThai": "07:20",
+        "opConfirm": null,
+        "cut": null
+      }
+    ]
+  }
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `vehicles` | Every vehicle of the factory (Bus Master), bus numbers in natural order, with its plate (`plate` + `plateProvince`, Bus Master's; `null` = none) and the driver bound **now**; a vehicle with no round still gets a column. `null` when the list could not be read (the rounds still come) |
+| `trips` | Every round of the period. A round taken out of the plan is left out unless it was confirmed before that |
+| `status` | `confirmed` (scanned by the driver, or confirmed by OP for the driver) · `missed` · `pending` · `unlocked` · `cut` (OP cut it; never counts) |
+| `driver` | Who drove it: the holder at the round's time, else the ERP's regular driver of the vehicle; `null` = neither |
+| `confirmedBy` / `confirmedAtThai` | Who scanned and when (`HH:MM` Bangkok); `null` when OP confirmed it |
+| `opConfirm` / `cut` | `{by, reason}` when OP confirmed it for the driver / cut it, else `null` |
+
+**Counting rule (decided 2026-12-15):** a round counts as run when `status` is `confirmed`, OP confirmations included. The driver of a counted round is `confirmedBy`, else `driver`. This is the same rule as the drivers' billing count in the KPN DRIVER app, so the numbers match what drivers see.
+
+No phone, LINE id, GPS point, passenger count or unlock detail is passed on. Errors as `/api/trip/read`.
 ## POST /api/trip/unlock
 
 Request:
@@ -129,13 +185,15 @@ Errors (`data.code`):
 
 New: `config/kpn_driver.php`, `objects/KpnDriverClient.php`, `objects/TripManagement.php`, `middleware/require_trip_permission.php`, `trip/companies.php`, `trip/read.php`, `trip/unlock.php`, `docs/trip-management-api.md`, `tests/KpnDriverClientTest.php`, `tests/TripManagementTest.php`, `tests/TripAuthorizationContractTest.php`.
 
+Summary (2026-12-15): new `objects/TripSummary.php`, `trip/summary.php`, `tests/TripSummaryTest.php`; changed `config/api_routes.php` (`/api/trip/summary`) and `tests/TripAuthorizationContractTest.php`. The deploy file list and a new release manifest must add the new files, as below.
+
 Changed: `config/api_routes.php` (3 routes), `objects/Permission.php` (`TRIP_READ`, `TRIP_UNLOCK`), `config/authorization.php` (Operation), `tests/RoleAuthorizationPolicyTest.php`, `.env.example`.
 
 **Deployment (not changed here, to be done by the repository owner):** `scripts/deploy.security.psm1` must allow the new files above (its file list) and the new parent directory `trip` (`AllowedParentDirectories`, and the rule that lets the deploy create a new remote directory, currently written for `vehicle`), and a new release manifest must list them.
 
 ## KPN DRIVER side
 
-The partner endpoints used are `GET /companies`, `GET /trips?company=&from=&to=` and `POST /trips/unlock` (KPN DRIVER `docs/partner-api.md` 3.5, 3.8, 3.9), all with `Authorization: Bearer <token>`, 120 requests/minute.
+The partner endpoints used are `GET /companies`, `GET /trips?company=&from=&to=` and `POST /trips/unlock`, plus `GET /drivers?company=` for the summary (KPN DRIVER `docs/partner-api.md` 3.3, 3.5, 3.8, 3.9), all with `Authorization: Bearer <token>`, 120 requests/minute.
 
 ## Runtime and verification
 Requires curl, JSON, mbstring, OpenSSL and a trusted CA store on PHP 7.4/8.4. The configured URL is Production despite its staging hostname. Defaults are disabled with an empty token; no live calls are authorized. Only the approved HTTPS host/path and port 443 are accepted. Deployment tooling, new release manifest and full regression are pending. Existing driver/vehicle policy conflicts and seven prior failures remain unresolved.
