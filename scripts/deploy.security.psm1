@@ -117,6 +117,14 @@ function Get-BackendReadFailureCategory {
 
 function Assert-BackendManifest {
     param([Parameter(Mandatory = $true)]$Manifest)
+    if ($Manifest.release -ceq 'newerp-trip-gps-20261214') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-trip-gps-20261214.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '6C382BF7E476E0173D49B7C8BB8E3EE9C43F331FDDD96855BAD46F6516EF213C') { throw 'Pinned trip manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Trip manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-trip-20261214') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-trip-20261214.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '0ce7b0177ef92513af942d431e30774dc66ff6813775d1f8353d754cdb6ac19b') { throw 'Pinned trip manifest rejected.' }

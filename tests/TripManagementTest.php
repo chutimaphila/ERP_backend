@@ -113,7 +113,8 @@ $assertions += 3;
 
 $location = ['status' => 'at_vehicle', 'distanceM' => 40, 'nearMeters' => 300, 'phone' => ['lat' => 13.1, 'lng' => 100.9, 'accuracyM' => 10], 'vehicle' => ['lat' => 13.1, 'lng' => 100.9, 'at' => 'x']];
 $confirmed = TripManagement::rows([['status' => 'confirmed', 'confirmedAt' => '2026-12-09T10:05:00Z', 'confirmedAtThai' => '17:05', 'confirmedBy' => ['name' => 'Driver A', 'employeeCode' => 'SUB001'], 'location' => $location] + $base], '2026-12-11')[0];
-tripAssert(!array_key_exists('location', $confirmed), 'The scan location is not shown on the page (2026-12-14).');
+tripAssert($confirmed['location']['phone'] === ['lat' => 13.1, 'lng' => 100.9], 'Scan coordinates must be preserved.');
+tripAssert(!isset($confirmed['location']['vehicle']), 'Vehicle location must be omitted.');
 tripAssert($confirmed['canUnlock'] === false && $confirmed['confirmedAtThai'] === '17:05', 'Confirmed row is wrong.');
 $assertions += 2;
 

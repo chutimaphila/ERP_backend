@@ -186,6 +186,7 @@ final class TripManagement
                 'confirmedAt' => self::nullableText($trip, 'confirmedAt'),
                 'confirmedAtThai' => self::nullableText($trip, 'confirmedAtThai'),
                 'confirmedBy' => self::person($trip['confirmedBy'] ?? null),
+                'location' => self::location($trip['location'] ?? null),
                 'unlock' => $unlock === null ? null : [
                     'at' => self::nullableText($unlock, 'at'),
                     'by' => self::nullableText($unlock, 'by'),
@@ -298,6 +299,23 @@ final class TripManagement
      * @param mixed $value
      * @return array{name: string|null, employeeCode: string|null}|null
      */
+    private static function location($value): ?array
+    {
+        if (!is_array($value)) {
+            return null;
+        }
+        $phone = $value['phone'] ?? null;
+        $lat = is_array($phone) ? ($phone['lat'] ?? null) : null;
+        $lng = is_array($phone) ? ($phone['lng'] ?? null) : null;
+        $valid = (is_int($lat) || is_float($lat)) && (is_int($lng) || is_float($lng))
+            && is_finite((float) $lat) && is_finite((float) $lng)
+            && abs($lat) <= 90 && abs($lng) <= 180;
+        return [
+            'status' => self::nullableText($value, 'status'),
+            'distanceM' => is_int($value['distanceM'] ?? null) ? $value['distanceM'] : null,
+            'phone' => $valid ? ['lat' => $lat, 'lng' => $lng] : null,
+        ];
+    }
     private static function person($value): ?array
     {
         if (!is_array($value)) {
