@@ -124,11 +124,14 @@ class Database
             return self::$userAccessWriteConnection;
         }
 
+        // Falls back to the ERP_WRITE_DB_* account when OP_ACCESS_WRITE_DB_* is not set.
+        // The database is always kpattgroup_user, whatever ERP_WRITE_DB_NAME says.
         $env = $_ENV;
-        $host = $env['OP_ACCESS_WRITE_DB_HOST'] ?? null;
-        $port = $env['OP_ACCESS_WRITE_DB_PORT'] ?? null;
-        $username = $env['OP_ACCESS_WRITE_DB_USERNAME'] ?? null;
-        $password = $env['OP_ACCESS_WRITE_DB_PASSWORD'] ?? null;
+        $host = $env['OP_ACCESS_WRITE_DB_HOST'] ?? $env['ERP_WRITE_DB_HOST'] ?? null;
+        $port = $env['OP_ACCESS_WRITE_DB_PORT'] ?? $env['ERP_WRITE_DB_PORT'] ?? null;
+        $username = $env['OP_ACCESS_WRITE_DB_USERNAME'] ?? $env['ERP_WRITE_DB_USERNAME'] ?? null;
+        $password = $env['OP_ACCESS_WRITE_DB_PASSWORD'] ?? $env['ERP_WRITE_DB_PASSWORD']
+            ?? $env['ERPE_WRITE_DB_PASSWORD'] ?? null;
         if (!is_string($host) || preg_match('/\A[A-Za-z0-9.:-]{1,253}\z/', $host) !== 1
             || !is_string($port) || preg_match('/\A[0-9]{1,5}\z/', $port) !== 1
             || !is_string($username) || $username === '' || !is_string($password)) {
