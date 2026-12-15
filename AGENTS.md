@@ -82,7 +82,7 @@ Current Production runtime supplied by the user/IT: PHP 7.4.33 with `fpm-fcgi`; 
 - Stop and report if the repository root is incorrect.
 - Never discard existing uncommitted changes.
 ## Trip Management
-- Grant trip.read and trip.unlock exactly to AdminIT, Operation and Managing Director. Revalidate the principal on every endpoint; unlock requires Origin and CSRF.
+- Grant trip.read, trip.unlock, trip.confirm and trip.cut exactly to AdminIT, Operation and Managing Director. Revalidate the principal on every endpoint; unlock, confirm and cut require Origin and CSRF.
 - KPN DRIVER defaults disabled. The configured staging hostname is Production; no live call or deploy is authorized. Never return bearer tokens, phone, LINE IDs or GPS coordinates.
 
 ## Approved employee writes

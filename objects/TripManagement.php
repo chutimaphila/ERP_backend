@@ -10,6 +10,10 @@ declare(strict_types=1);
  * The rules live in KPN DRIVER (docs/trip-management-api.md): only a missed round, any day back, the driver scans
  * their own card within 24 hours: the person who held the vehicle at the round's time, or, when nobody did, whoever
  * is bound to the vehicle now (2026-12-14).
+ *
+ * Also (2026-12-14): OP confirms a round for the driver (the phone broke; counted for whoever held the vehicle at the
+ * round's time) and OP cuts a round (it ran, but is not counted; can't be undone; the driver sees the reason).
+ * Both need a reason and only work for a day in the factory's current billing cycle (KPN DRIVER checks it).
  */
 final class TripManagement
 {
@@ -21,7 +25,21 @@ final class TripManagement
         'still_open' => [409, 'TRIP_STILL_OPEN'],
         'removed_from_plan' => [409, 'TRIP_REMOVED_FROM_PLAN'],
         'no_driver' => [409, 'TRIP_NO_DRIVER'],
+        'cut' => [409, 'TRIP_CUT'],
     ];
+
+    /** KPN DRIVER message of POST /trips/op-confirm and /trips/cut → [HTTP status, error code] for the page */
+    private const ACTION_ERRORS = [
+        'not_found' => [404, 'TRIP_NOT_FOUND'],
+        'already_confirmed' => [409, 'TRIP_ALREADY_CONFIRMED'],
+        'not_yet' => [409, 'TRIP_NOT_YET'],
+        'cut' => [409, 'TRIP_CUT'],
+        'removed_from_plan' => [409, 'TRIP_REMOVED_FROM_PLAN'],
+        'outside_billing_cycle' => [409, 'TRIP_OUTSIDE_BILLING_CYCLE'],
+    ];
+
+    /** statuses OP may confirm for the driver (KPN DRIVER answers not_yet when the scan window hasn't opened) */
+    private const CONFIRMABLE = ['missed', 'pending', 'unlocked'];
 
     /** @param mixed $value */
     public static function company($value): string
@@ -89,6 +107,30 @@ final class TripManagement
     }
 
     /**
+     * The body of POST /api/trip/confirm and /api/trip/cut: the same fields as unlock, with the reason required.
+     *
+     * @param mixed $body decoded JSON
+     * @return array{company: string, date: string, busNo: string, roundTime: string, direction: string, reason: string}
+     */
+    public static function actionRequest($body): array
+    {
+        $request = self::unlockRequest($body);
+        $reason = $request['reason'];
+        if ($reason === null) {
+            throw new InvalidArgumentException('Reason is required.');
+        }
+
+        return [
+            'company' => $request['company'],
+            'date' => $request['date'],
+            'busNo' => $request['busNo'],
+            'roundTime' => $request['roundTime'],
+            'direction' => $request['direction'],
+            'reason' => $reason,
+        ];
+    }
+
+    /**
      * Who pressed "ปลดล็อก": the signed-in user's display name (else their id), at most 100 characters.
      *
      * @param array<string, mixed> $sessionUser
@@ -151,8 +193,14 @@ final class TripManagement
                     'reason' => self::nullableText($unlock, 'reason'),
                     'active' => ($unlock['active'] ?? false) === true,
                 ],
+                // OP confirmed it for the driver / OP cut it (2026-12-14)
+                'opConfirm' => self::opAction($trip['opConfirm'] ?? null),
+                'cut' => self::opAction($trip['cut'] ?? null),
                 // any missed round of today or before (2026-12-14: no day limit, a round with no driver too)
                 'canUnlock' => $status === 'missed' && !$removed && $date !== '' && $date <= $today,
+                // KPN DRIVER still refuses a day outside the current billing cycle, or a round before its scan window
+                'canConfirm' => in_array($status, self::CONFIRMABLE, true) && !$removed && $date !== '' && $date <= $today,
+                'canCut' => $status !== 'cut' && $status !== '' && !$removed && $date !== '' && $date <= $today,
             ];
         }
 
@@ -182,6 +230,68 @@ final class TripManagement
         }
 
         return [422, 'INVALID_REQUEST', null];
+    }
+
+    /**
+     * KPN DRIVER's answer to POST /trips/op-confirm → [HTTP status, code, data] for the page.
+     *
+     * @param array{status: int, data: array} $answer
+     * @return array{0: int, 1: string, 2: array|null}
+     */
+    public static function confirmResult(array $answer): array
+    {
+        if ($answer['status'] === 200 || $answer['status'] === 201) {
+            return [200, 'TRIP_CONFIRMED', [
+                'opConfirm' => self::opAction($answer['data']['opConfirm'] ?? null),
+                'driver' => self::person($answer['data']['driver'] ?? null),
+            ]];
+        }
+
+        return self::actionError($answer);
+    }
+
+    /**
+     * KPN DRIVER's answer to POST /trips/cut → [HTTP status, code, data] for the page.
+     *
+     * @param array{status: int, data: array} $answer
+     * @return array{0: int, 1: string, 2: array|null}
+     */
+    public static function cutResult(array $answer): array
+    {
+        if ($answer['status'] === 200 || $answer['status'] === 201) {
+            return [200, 'TRIP_CUT_DONE', ['cut' => self::opAction($answer['data']['cut'] ?? null)]];
+        }
+
+        return self::actionError($answer);
+    }
+
+    /**
+     * @param array{status: int, data: array} $answer
+     * @return array{0: int, 1: string, 2: null}
+     */
+    private static function actionError(array $answer): array
+    {
+        $message = $answer['data']['message'] ?? null;
+        if (is_string($message) && isset(self::ACTION_ERRORS[$message])) {
+            return [self::ACTION_ERRORS[$message][0], self::ACTION_ERRORS[$message][1], null];
+        }
+
+        return [422, 'INVALID_REQUEST', null];
+    }
+
+    /**
+     * { at, by, reason } of an OP confirmation or cut · null = none
+     *
+     * @param mixed $value
+     * @return array{at: string|null, by: string|null, reason: string|null}|null
+     */
+    private static function opAction($value): ?array
+    {
+        if (!is_array($value)) {
+            return null;
+        }
+
+        return ['at' => self::nullableText($value, 'at'), 'by' => self::nullableText($value, 'by'), 'reason' => self::nullableText($value, 'reason')];
     }
 
     /**
