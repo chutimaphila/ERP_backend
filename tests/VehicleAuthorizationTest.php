@@ -33,11 +33,12 @@ function vehicleAuthorizationHttpRequest(string $url, array $headers = []): arra
 }
 
 $policy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/authorization.php');
-$expectedVehicleRoles = ['Admin', 'AdminIT', 'Maintenance'];
-foreach ($expectedVehicleRoles as $role) {
+// Mirrors config/authorization.php on main: the nine approved system roles hold vehicle.read and driver.read.
+$approvedRoles = ['Account', 'Operation', 'Marketing', 'Maintenance', 'Admin', 'AdminHR', 'Managing Director', 'Safety', 'AdminIT'];
+foreach ($approvedRoles as $role) {
     vehicleAuthorizationAssert($policy->allows($role, Permission::VEHICLE_READ), $role . ' was denied vehicle.read.');
 }
-foreach (['Safety', 'AdminHR', 'Unknown Role', '', null] as $role) {
+foreach (['Unknown Role', '', null] as $role) {
     vehicleAuthorizationAssert(!$policy->allows($role, Permission::VEHICLE_READ), 'A denied or missing role received vehicle.read.');
 }
 foreach (['maintenance', ' Maintenance', 'Maintenance '] as $role) {
@@ -45,11 +46,11 @@ foreach (['maintenance', ' Maintenance', 'Maintenance '] as $role) {
 }
 vehicleAuthorizationAssert(!$policy->allows('Admin', 'vehicle.write'), 'Unknown permission was granted.');
 
-foreach (['Admin', 'AdminIT', 'Safety'] as $role) {
+foreach ($approvedRoles as $role) {
     vehicleAuthorizationAssert($policy->allows($role, Permission::DRIVER_READ), $role . ' lost driver.read.');
 }
-foreach (['Maintenance', 'AdminHR', 'Unknown Role', null] as $role) {
-    vehicleAuthorizationAssert(!$policy->allows($role, Permission::DRIVER_READ), 'A role gained driver.read.');
+foreach (['Unknown Role', '', null] as $role) {
+    vehicleAuthorizationAssert(!$policy->allows($role, Permission::DRIVER_READ), 'An unapproved role gained driver.read.');
 }
 
 $socket = stream_socket_server('tcp://127.0.0.1:0', $errno, $error);

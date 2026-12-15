@@ -75,6 +75,8 @@ SAFE-OP, Driver Support, or other ERP data access requirements.
 
 ### Vehicle Inspection Authorization
 
+> **Superseded (2026-12-15):** authorization now uses the shared `requireVehicleReadPermission()` guard and the role map in `config/authorization.php`. The role list and Local Profile rules below describe the earlier design; see `vehicle-inspection-api.md` for current behavior.
+
 - Permit only `Admin`, `AdminIT` and `Maintenance`. Every Vehicle Inspection
   endpoint must enforce authorization on the backend for each request; frontend
   menu visibility is not authorization.

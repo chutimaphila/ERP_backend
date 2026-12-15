@@ -1,8 +1,8 @@
 # Vehicle Inspection Vehicle Master APIs
 
-Both endpoints require the trusted server-side `vehicle.read` permission. The current allowed roles are `Admin`, `AdminIT` and `Maintenance`.
+Both endpoints use the shared `requireVehicleReadPermission()` guard and the trusted server-side `vehicle.read` permission. `config/authorization.php` is the source of truth for the roles that hold it.
 
-For local development, access additionally requires `APP_ENV=local`, `ACCOUNT_PROFILE_LOCAL_M365_ENABLED=true`, a loopback client connection, and a valid, non-expired backend-established Local Microsoft Profile session. The backend verifies the session tenant, resolves email/object ID through the existing ERP account mapping, and checks the current role for each request. Forwarding headers and frontend role/permission values are not trusted. Production continues to require the existing ERP-authenticated session and eligibility checks; a Local Profile session is never accepted as Production authentication.
+In Production the guard requires the existing standalone ERP session and eligibility checks and refreshes the role on every request. With `APP_ENV=local`, a direct loopback `GET` is allowed without a session (same as Vehicle Information); non-loopback clients get 403 and non-GET requests still need the standalone principal. Forwarding headers and frontend role/permission values are never trusted.
 
 The current development topology keeps the React dev server bound to `127.0.0.1` and proxies `/api` to `127.0.0.1:8000`; the documented PHP server is also bound to loopback. Keep both bindings loopback-only. The backend uses the direct `REMOTE_ADDR` and does not infer client locality from proxy headers.
 

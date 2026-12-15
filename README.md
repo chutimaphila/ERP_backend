@@ -136,7 +136,7 @@ IT ต้องดำเนินการก่อนเปิดใช้ง�
 - Production standalone ERP authentication มี implementation แล้วแต่ `STANDALONE_ERP_AUTH_ENABLED=false` เป็นค่าเริ่มต้น; ต้องยืนยัน TEAMKPNSYSTEM registration, HTTPS origin/redirect URI, cookie/session/CORS/CSRF topology และอนุมัติเปิดด้วย change record
 - `ERP_ACCOUNT_ELIGIBILITY_POLICY=deny_all` เป็นค่าเริ่มต้น; IT ต้องอนุมัติ `mapped_user` โดยยอมรับว่าฐานข้อมูลไม่มี account active/status field หรือจัดทำ authoritative eligibility requirement ในงานแยก
 - Backend ตรวจ role แบบ exact: `Admin`, `AdminIT` และ `Safety` ได้ `driver.read`; role อื่นถูกปฏิเสธ ทุก protected Driver request refresh mapping/role จาก ERP
-- Vehicle Inspection ใช้ permission แยก `vehicle.read` สำหรับ `Admin`, `AdminIT` และ `Maintenance`; `Safety` และ role อื่นไม่ได้รับ permission นี้ ทุก Vehicle Inspection endpoint ต้องมี backend guard และ revalidate trusted ERP principal/eligibility
+- Vehicle Inspection ใช้ guard `requireVehicleReadPermission()` และ permission `vehicle.read` ตาม `config/authorization.php` (Production ต้องมี standalone ERP session และ revalidate principal/eligibility ทุกครั้ง; Local อนุญาต GET จาก loopback เท่านั้น)
 - อนุมัติ Production File Access แยกต่างหาก; upstream ERP file authentication/authorization ยังรอคำยืนยัน แม้ Backend จะ enforce session, eligibility, role, reference, MIME และ size checks
 - ตั้ง HTTPS, domain, CORS, routing และ document root ที่จำกัดเฉพาะ API ที่อนุมัติ ปิดการเข้าถึง internal files
 - ยืนยันกับ IT ว่า production application account มี SELECT-only บน ERP master databases และสิทธิ์เต็มเฉพาะ `kpattgroup_vehicles`; Production grants เป็น company-managed และยังไม่ถือว่า verified จน IT ยืนยัน จัดการ secrets และ writable session/JWKS directories นอก webroot
