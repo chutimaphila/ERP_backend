@@ -7,7 +7,7 @@ require_once __DIR__ . '/../objects/Permission.php';
 require_once __DIR__ . '/../objects/RoleAuthorizationPolicy.php';
 
 /**
- * Require the current server-verified ERP principal to hold a trip permission (trip.read / trip.unlock).
+ * Require the current server-verified ERP principal to hold a trip permission (trip.read / trip.unlock / trip.confirm / trip.cut).
  * Same rules as Vehicle Information: Production standalone session only, the role comes from the server, never the client.
  */
 function requireTripPermission(string $permission): array

@@ -164,4 +164,60 @@ foreach ($errors as $message => [$status, $expected]) {
     $assertions++;
 }
 
+// unlock: a round OP cut (2026-12-14)
+tripAssert(TripManagement::unlockResult(['status' => 409, 'data' => ['message' => 'cut']]) === [409, 'TRIP_CUT', null], 'Unlock of a cut round is wrong.');
+$assertions++;
+
+// confirm / cut body: the reason is required (2026-12-14)
+$action = TripManagement::actionRequest(['reason' => "  มือถือคนขับพัง\u{0007} "] + $ok);
+tripAssert($action['reason'] === 'มือถือคนขับพัง' && $action['busNo'] === 'S05' && $action['direction'] === 'out', 'Action body is not cleaned.');
+$assertions++;
+foreach ([$noReason, ['reason' => '   '] + $ok, ['reason' => null] + $ok, ['reason' => str_repeat('ก', 256)] + $ok, ['by' => 'Someone'] + $ok, ['busNo' => 'S 05'] + $ok] as $body) {
+    tripExpectInvalid(static function () use ($body): void {
+        TripManagement::actionRequest($body);
+    });
+    $assertions++;
+}
+
+// rows: opConfirm / cut + canConfirm / canCut (2026-12-14)
+$by = ['at' => '2026-12-09T03:00:00Z', 'by' => 'OP', 'reason' => 'มือถือพัง', 'extra' => 'x'];
+$opRow = TripManagement::rows([['status' => 'confirmed', 'opConfirm' => $by] + $base], '2026-12-11')[0];
+tripAssert($opRow['opConfirm'] === ['at' => '2026-12-09T03:00:00Z', 'by' => 'OP', 'reason' => 'มือถือพัง'] && $opRow['cut'] === null, 'opConfirm row is wrong.');
+tripAssert($opRow['canConfirm'] === false && $opRow['canCut'] === true && $opRow['canUnlock'] === false, 'A confirmed round can be cut, not confirmed again.');
+$cutRow = TripManagement::rows([['status' => 'cut', 'cut' => $by] + $base], '2026-12-11')[0];
+tripAssert($cutRow['cut']['reason'] === 'มือถือพัง' && $cutRow['canConfirm'] === false && $cutRow['canCut'] === false && $cutRow['canUnlock'] === false, 'A cut round allows nothing.');
+$assertions += 3;
+foreach (['missed', 'pending', 'unlocked'] as $status) {
+    $row = TripManagement::rows([['status' => $status] + $base], '2026-12-11')[0];
+    tripAssert($row['canConfirm'] === true && $row['canCut'] === true, "OP may confirm and cut a {$status} round.");
+    $assertions++;
+}
+foreach (['removed' => ['removedFromPlan' => true], 'future' => ['date' => '2026-12-12']] as $name => $change) {
+    $row = TripManagement::rows([$change + $base], '2026-12-11')[0];
+    tripAssert($row['canConfirm'] === false && $row['canCut'] === false, "canConfirm / canCut must be false: {$name}.");
+    $assertions++;
+}
+
+// confirm / cut answers
+[$s, $code, $data] = TripManagement::confirmResult(['status' => 201, 'data' => ['opConfirm' => $by, 'driver' => ['name' => 'Driver A', 'employeeCode' => 'SUB001', 'phone' => '080']]]);
+tripAssert($s === 200 && $code === 'TRIP_CONFIRMED' && $data === ['opConfirm' => ['at' => '2026-12-09T03:00:00Z', 'by' => 'OP', 'reason' => 'มือถือพัง'], 'driver' => ['name' => 'Driver A', 'employeeCode' => 'SUB001']], 'Confirm success is wrong.');
+tripAssert(TripManagement::confirmResult(['status' => 201, 'data' => ['opConfirm' => $by, 'driver' => null]])[2]['driver'] === null, 'Confirm with no driver is wrong.');
+[$s, $code, $data] = TripManagement::cutResult(['status' => 201, 'data' => ['cut' => $by]]);
+tripAssert($s === 200 && $code === 'TRIP_CUT_DONE' && $data === ['cut' => ['at' => '2026-12-09T03:00:00Z', 'by' => 'OP', 'reason' => 'มือถือพัง']], 'Cut success is wrong.');
+$assertions += 3;
+$actionErrors = [
+    'not_found' => [404, 'TRIP_NOT_FOUND'],
+    'already_confirmed' => [409, 'TRIP_ALREADY_CONFIRMED'],
+    'not_yet' => [409, 'TRIP_NOT_YET'],
+    'cut' => [409, 'TRIP_CUT'],
+    'removed_from_plan' => [409, 'TRIP_REMOVED_FROM_PLAN'],
+    'outside_billing_cycle' => [409, 'TRIP_OUTSIDE_BILLING_CYCLE'],
+    'something else' => [422, 'INVALID_REQUEST'],
+];
+foreach ($actionErrors as $message => [$status, $expected]) {
+    $answer = ['status' => $status, 'data' => ['message' => $message]];
+    tripAssert(TripManagement::confirmResult($answer) === [$status, $expected, null] && TripManagement::cutResult($answer) === [$status, $expected, null], "Action error mapping is wrong: {$message}.");
+    $assertions++;
+}
+
 echo "TripManagement tests passed ({$assertions} assertions).\n";

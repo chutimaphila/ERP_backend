@@ -16,7 +16,7 @@
 - ERP tokens stay server-side. POST /api/user/365login is an unverified contract: do not rely on it.
 - Production auth stays disabled by default (STANDALONE_ERP_AUTH_ENABLED=false, deny_all). mapped_user needs IT approval.
 - Roles: config/authorization.php is the source to check.
-- trip.read / trip.unlock: AdminIT, Operation, Managing Director only.
+- trip.read / trip.unlock / trip.confirm / trip.cut: AdminIT, Operation, Managing Director only (unlock, confirm and cut need Origin + CSRF).
 
 ## Feature flags: keep off
 - Signature storage stays in blob mode; dual-write and file-only disabled. No application migration.

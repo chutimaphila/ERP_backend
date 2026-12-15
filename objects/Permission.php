@@ -9,6 +9,8 @@ final class Permission
     public const DRIVER_SEARCH = 'driver.search';
     public const TRIP_READ = 'trip.read';
     public const TRIP_UNLOCK = 'trip.unlock';
+    public const TRIP_CONFIRM = 'trip.confirm';
+    public const TRIP_CUT = 'trip.cut';
     public const DRIVER_READ = 'driver.read';
     public const DRIVER_CREATE = 'driver.create';
     public const DRIVER_UPDATE = 'driver.update';
@@ -30,6 +32,8 @@ final class Permission
         return is_string($permission) && in_array($permission, [
             self::TRIP_READ,
             self::TRIP_UNLOCK,
+            self::TRIP_CONFIRM,
+            self::TRIP_CUT,
             self::SAFEOP_LOGIN,
             self::DRIVER_SEARCH,
             self::DRIVER_READ,

@@ -15,6 +15,8 @@ $expected = [
     '/api/trip/companies' => ['GET', 'companies.php', 'Permission::TRIP_READ'],
     '/api/trip/read' => ['GET', 'read.php', 'Permission::TRIP_READ'],
     '/api/trip/unlock' => ['POST', 'unlock.php', 'Permission::TRIP_UNLOCK'],
+    '/api/trip/confirm' => ['POST', 'confirm.php', 'Permission::TRIP_CONFIRM'],
+    '/api/trip/cut' => ['POST', 'cut.php', 'Permission::TRIP_CUT'],
 ];
 $assertions = 0;
 foreach ($expected as $path => [$method, $file, $permission]) {
@@ -29,24 +31,39 @@ foreach ($expected as $path => [$method, $file, $permission]) {
     $assertions += 5;
 }
 
-$unlock = (string) file_get_contents(__DIR__ . '/../trip/unlock.php');
-foreach (['AuthRequestSecurity::hasTrustedOrigin()', 'AuthRequestSecurity::hasJsonContentType()', 'AuthSession::verifyCsrfToken('] as $check) {
-    tripContractAssert(strpos($unlock, $check) !== false, "Unlock is missing {$check}.");
-    tripContractAssert(strpos($unlock, $check) < strpos($unlock, "->request('POST'"), "Unlock calls KPN DRIVER before {$check}.");
-    $assertions += 2;
+foreach (['unlock.php', 'confirm.php', 'cut.php'] as $file) {
+    $unlock = (string) file_get_contents(__DIR__ . '/../trip/' . $file);
+    foreach (['AuthRequestSecurity::hasTrustedOrigin()', 'AuthRequestSecurity::hasJsonContentType()', 'AuthSession::verifyCsrfToken('] as $check) {
+        tripContractAssert(strpos($unlock, $check) !== false, "{$file} is missing {$check}.");
+        tripContractAssert(strpos($unlock, $check) < strpos($unlock, "->request('POST'"), "{$file} calls KPN DRIVER before {$check}.");
+        $assertions += 2;
+    }
+    tripContractAssert(strpos($unlock, "'by' => TripManagement::unlockedBy(\$user)") !== false, "{$file} must take \"by\" from the server session, not the client.");
+    $assertions++;
 }
-tripContractAssert(strpos($unlock, "'by' => TripManagement::unlockedBy(\$user)") !== false, 'Unlock must take "by" from the server session, not the client.');
-$assertions++;
 
 $policy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/authorization.php');
-tripContractAssert($policy->allows('Operation', Permission::TRIP_READ) && $policy->allows('Operation', Permission::TRIP_UNLOCK), 'Operation lacks trip permissions.');
+$tripPermissions = [Permission::TRIP_READ, Permission::TRIP_UNLOCK, Permission::TRIP_CONFIRM, Permission::TRIP_CUT];
+$allowsAll = static function (string $role) use ($policy, $tripPermissions): bool {
+    foreach ($tripPermissions as $permission) {
+        if (!$policy->allows($role, $permission)) return false;
+    }
+    return true;
+};
+$allowsAny = static function (string $role) use ($policy, $tripPermissions): bool {
+    foreach ($tripPermissions as $permission) {
+        if ($policy->allows($role, $permission)) return true;
+    }
+    return false;
+};
+tripContractAssert($allowsAll('Operation'), 'Operation lacks trip permissions.');
 foreach (['Account', 'Marketing', 'Maintenance', 'Admin', 'AdminHR', 'Safety', 'Unknown', 'operation', ''] as $role) {
-    tripContractAssert(!$policy->allows($role, Permission::TRIP_READ) && !$policy->allows($role, Permission::TRIP_UNLOCK), "Role {$role} obtained a trip permission.");
+    tripContractAssert(!$allowsAny($role), "Role {$role} obtained a trip permission.");
     $assertions++;
 }
 $assertions++;
 
-foreach (['AdminIT', 'Managing Director'] as $role) { tripContractAssert($policy->allows($role, Permission::TRIP_READ) && $policy->allows($role, Permission::TRIP_UNLOCK), 'Approved role denied.'); }
+foreach (['AdminIT', 'Managing Director'] as $role) { tripContractAssert($allowsAll($role), 'Approved role denied.'); }
 $middleware = (string) file_get_contents(__DIR__ . '/../middleware/require_trip_permission.php');
 tripContractAssert(strpos($middleware, 'StandalonePrincipalResolver::forCurrentSession') !== false, 'Trip authorization does not resolve the server-side principal.');
 tripContractAssert(strpos($middleware, '$principal->role()') !== false && strpos($middleware, "!== 'production'") !== false, 'Trip authorization does not check the trusted role in production only.');

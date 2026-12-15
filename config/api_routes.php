@@ -12,6 +12,8 @@ return [
     '/api/trip/companies' => ['file' => __DIR__ . '/../trip/companies.php', 'method' => 'GET'],
     '/api/trip/read' => ['file' => __DIR__ . '/../trip/read.php', 'method' => 'GET'],
     '/api/trip/unlock' => ['file' => __DIR__ . '/../trip/unlock.php', 'method' => 'POST'],
+    '/api/trip/confirm' => ['file' => __DIR__ . '/../trip/confirm.php', 'method' => 'POST'],
+    '/api/trip/cut' => ['file' => __DIR__ . '/../trip/cut.php', 'method' => 'POST'],
     '/api/account/profile' => ['file' => __DIR__ . '/../account/profile.php', 'method' => 'GET'],
     '/api/user/signature' => ['file' => __DIR__ . '/../user/signature.php', 'method' => 'ANY'],
     '/api/account/logout' => ['file' => __DIR__ . '/../account/logout.php', 'method' => 'POST'],
