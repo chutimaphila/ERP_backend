@@ -357,7 +357,7 @@ final class VehicleInspectionStore
     }
 
     /** Latest entry (first inspection or its newest correction) per vehicle and round. */
-    private static function latestEntrySql(): string
+    public static function latestEntrySql(): string
     {
         return 'SELECT x.round_id, x.customer_code, x.status, x.id FROM vi_inspections x ' .
             'WHERE NOT EXISTS (SELECT 1 FROM vi_inspections y WHERE y.round_id = x.round_id AND y.vehicle_id = x.vehicle_id ' .

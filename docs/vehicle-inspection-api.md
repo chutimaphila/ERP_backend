@@ -102,3 +102,16 @@ Files live outside the web root in `VEHICLE_INSPECTION_IMAGE_PATH` (absolute, ne
 | POST | `/api/vehicle-inspection/images/delete` | write | `{ id }` | 200. The row goes first, then the file |
 
 Upload is JSON instead of multipart, so PHP `upload_max_filesize` does not apply; `post_max_size` must be at least 2M. `GET /inspection` now returns `images: [{ id, itemNo, additionId, size }]`; create/update return `additionIds` in the order the Additions were sent. Updating an entry deletes images of items that are no longer FAIL and of removed Additions; deleting an entry deletes its files and those of its corrections.
+
+### Plan and progress (step 3)
+
+| Method | Path | Permission | Body / query | Result |
+|---|---|---|---|---|
+| GET | `/api/vehicle-inspection/plan?roundId=` | read | | `{ roundId, appointments: [{ id, date, location, planChanged, updatedAt, updatedBy, factories: [{ customerId, code, shortName, fullName, acknowledgedBy, acknowledgedAt }] }], progress: [{ code, shortName, fullName, expectedVehicles, inspectedVehicles, pendingCorrectionVehicles }], outsidePlan: [{ code \| null, shortName, fullName, inspectedVehicles, pendingCorrectionVehicles }] }`. Operation users get only their factories; appointments without one are left out |
+| POST | `/api/vehicle-inspection/plan/appointments/create` | write | `{ roundId, date, location, customerCodes }` | 201 `{ id }`. 400 for an unknown code |
+| POST | `/api/vehicle-inspection/plan/appointments/update` | write | `{ id, date, location, customerCodes }` | 200 `{ id, changed }`. A real change sets `planChanged` and clears every acknowledgement of the appointment; an identical save changes nothing |
+| POST | `/api/vehicle-inspection/plan/appointments/delete` | write | `{ id }` | 200 |
+
+- The API speaks `customer_data.CODE`; rows keep `customer_data.ID` so OP access (`user_customer_access`, by ID) can join them in step 4. Factory picker: `GET /api/vehicle/customers` (unique codes only).
+- `expectedVehicles` counts every `vehicles_data` row whose trimmed `M_CUSTOMER` is the code: the table has no active/retired flag. `inspectedVehicles` uses the latest entry per vehicle (a correction replaces its first inspection).
+- Local data (2026-12-15): 522 vehicles use 53 distinct `M_CUSTOMER` codes while `customer_data` has 51 rows, so a few codes cannot be planned; their vehicles show up only under `outsidePlan` (as code without a name).

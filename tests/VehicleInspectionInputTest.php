@@ -103,4 +103,23 @@ $update = VehicleInspectionInput::inspection(['id' => '9'] + viBody(), false);
 viAssert($update['id'] === 9 && !array_key_exists('roundId', $update), 'Update shape is wrong.');
 $assertions++;
 
+// appointments: codes trimmed and de-duplicated, at least one factory
+$appointment = VehicleInspectionInput::appointment(['roundId' => 2, 'date' => '2026-12-02', 'location' => ' K-PATT ', 'customerCodes' => ['A01', ' A01', 'B2']], true);
+viAssert($appointment === ['roundId' => 2, 'date' => '2026-12-02', 'location' => 'K-PATT', 'customerCodes' => ['A01', 'B2']], 'Appointment shape is wrong.');
+viAssert(VehicleInspectionInput::appointment(['id' => 4, 'date' => '2026-12-02', 'location' => 'X', 'customerCodes' => ['A']], false)['id'] === 4, 'Appointment update id is wrong.');
+$assertions += 2;
+foreach ([
+    'no factories' => ['customerCodes' => []],
+    'code too long' => ['customerCodes' => ['ABCDEF']],
+    'non-string code' => ['customerCodes' => [12]],
+    'no location' => ['location' => ''],
+    'bad date' => ['date' => '2026-13-01'],
+    'no round' => ['roundId' => null],
+] as $label => $override) {
+    viRejects(static function () use ($override): void {
+        VehicleInspectionInput::appointment($override + ['roundId' => 2, 'date' => '2026-12-02', 'location' => 'K-PATT', 'customerCodes' => ['A01']], true);
+    }, $label);
+    $assertions++;
+}
+
 echo "VehicleInspectionInputTest: {$assertions} assertions passed\n";

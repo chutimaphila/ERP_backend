@@ -32,6 +32,35 @@ final class VehicleInspectionInput
     }
 
     /**
+     * Appointment body: create { roundId, date, location, customerCodes } or update { id, ... }.
+     * @param mixed $body
+     * @return array<string, mixed>
+     */
+    public static function appointment($body, bool $create): array
+    {
+        $body = self::object($body);
+        $codes = $body['customerCodes'] ?? null;
+        if (!is_array($codes) || $codes === [] || count($codes) > 100) {
+            throw new InvalidArgumentException('customerCodes must list 1-100 factories.');
+        }
+        $clean = [];
+        foreach ($codes as $code) {
+            if (!is_string($code) || preg_match('/\A[^\x00-\x1f]{1,5}\z/u', trim($code)) !== 1) {
+                throw new InvalidArgumentException('customerCodes contains an invalid code.');
+            }
+            $clean[trim($code)] = true;
+        }
+        $input = [
+            'date' => self::date($body['date'] ?? null, 'date'),
+            'location' => self::requiredText($body['location'] ?? null, 'location', 255),
+            'customerCodes' => array_map('strval', array_keys($clean)),
+        ];
+        return $create
+            ? ['roundId' => self::id($body['roundId'] ?? null, 'roundId')] + $input
+            : ['id' => self::id($body['id'] ?? null)] + $input;
+    }
+
+    /**
      * Upload body: { inspectionId, itemNo | additionId, image: base64 JPEG }. The bytes are checked by the image storage.
      * @param mixed $body
      * @return array{inspectionId:int, itemNo:?int, additionId:?int, bytes:string}

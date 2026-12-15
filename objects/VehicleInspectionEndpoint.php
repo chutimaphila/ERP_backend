@@ -9,6 +9,7 @@ require_once __DIR__ . '/VehicleInspectionInput.php';
 require_once __DIR__ . '/VehicleInspectionStore.php';
 require_once __DIR__ . '/OpAccessScope.php';
 require_once __DIR__ . '/VehicleInspectionImageStorage.php';
+require_once __DIR__ . '/VehicleInspectionPlanStore.php';
 
 /** Shared request plumbing for vehicle-inspection/*.php endpoints. */
 final class VehicleInspectionEndpoint
@@ -33,6 +34,15 @@ final class VehicleInspectionEndpoint
     public static function store(): VehicleInspectionStore
     {
         return new VehicleInspectionStore(
+            Database::connect('kpattgroup_vehicles'),
+            Database::connect('kpattgroup_admin'),
+            Database::connect('kpattgroup_mk')
+        );
+    }
+
+    public static function planStore(): VehicleInspectionPlanStore
+    {
+        return new VehicleInspectionPlanStore(
             Database::connect('kpattgroup_vehicles'),
             Database::connect('kpattgroup_admin'),
             Database::connect('kpattgroup_mk')

@@ -8,6 +8,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../config/erp_database.php';
 require_once __DIR__ . '/../objects/VehicleInspectionInput.php';
 require_once __DIR__ . '/../objects/VehicleInspectionStore.php';
+require_once __DIR__ . '/../objects/VehicleInspectionPlanStore.php';
 
 $cfg = DatabaseConfig::fromEnvironment();
 if (($_ENV['APP_ENV'] ?? '') !== 'local' || $cfg->host() !== '127.0.0.1' || $cfg->port() !== 3307) {
@@ -133,6 +134,52 @@ try {
     storeAssert($store->listInspections($roundId, ['~none']) === [] && count($store->listInspections($roundId, null)) === 2, 'Scope filter wrong.');
     storeExpect(VehicleInspectionNotFound::class, static function () use ($store, $first): void { $store->getInspection($first, ['~none']); }, 'scoped detail');
     $assertions += 2;
+
+    // plan: X/Y per planned factory, the inspected factory outside the plan, acknowledgement reset on a real change
+    $mk = Database::connect('kpattgroup_mk');
+    $plans = new VehicleInspectionPlanStore($db, $admin, $mk);
+    $code1 = trim($vehicle[0]['M_CUSTOMER']);
+    $known = $mk->prepare('SELECT COUNT(*) FROM customer_data WHERE CODE = ?');
+    $known->execute([$code1]);
+    storeAssert((int) $known->fetchColumn() === 1, 'Vehicle 1 factory must exist in customer_data.');
+    $other = $mk->prepare("SELECT CODE FROM customer_data WHERE CODE <> ? AND TRIM(CODE) <> '' ORDER BY ID LIMIT 1");
+    $other->execute([$code1]);
+    $code2 = (string) $other->fetchColumn();
+    $count1 = $admin->prepare('SELECT COUNT(*) FROM vehicles_data WHERE TRIM(M_CUSTOMER) = ?');
+    $count1->execute([$code1]);
+    $expected1 = (int) $count1->fetchColumn();
+
+    $a1 = $plans->createAppointment(['roundId' => $roundId, 'date' => '2099-12-02', 'location' => 'K-PATT', 'customerCodes' => [$code2]]);
+    $plan = $plans->plan($roundId, null);
+    storeAssert(count($plan['progress']) === 1 && $plan['progress'][0]['code'] === $code2 && $plan['progress'][0]['inspectedVehicles'] === 0, 'Planned factory progress wrong.');
+    storeAssert(count($plan['outsidePlan']) === 1 && $plan['outsidePlan'][0]['code'] === $code1 && $plan['outsidePlan'][0]['inspectedVehicles'] === 1, 'Outside-plan group wrong.');
+    $a2 = $plans->createAppointment(['roundId' => $roundId, 'date' => '2099-12-03', 'location' => 'Office Rayong', 'customerCodes' => [$code1, $code2]]);
+    $plan = $plans->plan($roundId, null);
+    $p1 = array_values(array_filter($plan['progress'], static function (array $p) use ($code1): bool { return $p['code'] === $code1; }))[0];
+    storeAssert($p1['expectedVehicles'] === $expected1 && $p1['inspectedVehicles'] === 1 && $p1['pendingCorrectionVehicles'] === 0 && $plan['outsidePlan'] === [], 'X/Y wrong once planned.');
+    $assertions += 3;
+
+    $db->prepare("UPDATE vi_appointment_factories SET acknowledged_by_name = 'Synthetic OP', acknowledged_at = NOW() WHERE appointment_id = ?")->execute([$a2]);
+    $same = ['id' => $a2, 'date' => '2099-12-03', 'location' => 'Office Rayong', 'customerCodes' => [$code2, $code1]];
+    storeAssert($plans->updateAppointment($same, $actor) === false, 'No-op edit reported a change.');
+    storeAssert($plans->plan($roundId, null)['appointments'][1]['factories'][0]['acknowledgedBy'] === 'Synthetic OP', 'No-op edit cleared acknowledgement.');
+    storeAssert($plans->updateAppointment(['location' => 'K-PATT'] + $same, $actor) === true, 'Edit not reported.');
+    $changed = $plans->plan($roundId, null)['appointments'][1];
+    storeAssert($changed['planChanged'] && $changed['location'] === 'K-PATT' && $changed['updatedBy'] === 'Synthetic Tester'
+        && $changed['factories'][0]['acknowledgedBy'] === null, 'Edit did not reset acknowledgement.');
+    $assertions += 4;
+
+    $scoped = $plans->plan($roundId, [$code2]);
+    storeAssert(count($scoped['appointments']) === 2 && count($scoped['appointments'][1]['factories']) === 1 && $scoped['outsidePlan'] === []
+        && count($scoped['progress']) === 1, 'Operation scope leaks other factories.');
+    storeAssert($plans->plan($roundId, ['~none'])['appointments'] === [], 'Scope without factories sees appointments.');
+    storeExpect(InvalidArgumentException::class, static function () use ($plans, $roundId): void {
+        $plans->createAppointment(['roundId' => $roundId, 'date' => '2099-12-02', 'location' => 'X', 'customerCodes' => ['~~~']]);
+    }, 'unknown factory');
+    $plans->deleteAppointment($a1);
+    storeAssert(count($plans->plan($roundId, null)['appointments']) === 1, 'Appointment not deleted.');
+    storeExpect(VehicleInspectionNotFound::class, static function () use ($plans, $a1): void { $plans->deleteAppointment($a1); }, 'deleting twice');
+    $assertions += 5;
 
     // deleting a correction leaves the first inspection; deleting the first removes everything
     $store->deleteInspection($correction);
