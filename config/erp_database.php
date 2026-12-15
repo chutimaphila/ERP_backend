@@ -10,6 +10,7 @@ class Database
 {
     private static array $connections = [];
     private static ?PDO $vehicleWriteConnection = null;
+    private static ?PDO $userAccessWriteConnection = null;
 
     private const ALLOWED_DATABASES = [
         'kpattgroup_admin',
@@ -111,5 +112,46 @@ class Database
         }
 
         return self::$vehicleWriteConnection;
+    }
+
+    /**
+     * Least-privilege connection used only to write user_customer_access in kpattgroup_user.
+     * Needs INSERT/UPDATE on that one table; never reuse the SELECT-only account.
+     */
+    public static function connectUserAccessWrite(): PDO
+    {
+        if (self::$userAccessWriteConnection instanceof PDO) {
+            return self::$userAccessWriteConnection;
+        }
+
+        $env = $_ENV;
+        $host = $env['OP_ACCESS_WRITE_DB_HOST'] ?? null;
+        $port = $env['OP_ACCESS_WRITE_DB_PORT'] ?? null;
+        $username = $env['OP_ACCESS_WRITE_DB_USERNAME'] ?? null;
+        $password = $env['OP_ACCESS_WRITE_DB_PASSWORD'] ?? null;
+        if (!is_string($host) || preg_match('/\A[A-Za-z0-9.:-]{1,253}\z/', $host) !== 1
+            || !is_string($port) || preg_match('/\A[0-9]{1,5}\z/', $port) !== 1
+            || !is_string($username) || $username === '' || !is_string($password)) {
+            throw new RuntimeException('OP access write database is not configured.');
+        }
+
+        try {
+            self::$userAccessWriteConnection = new PDO(
+                sprintf('mysql:host=%s;port=%d;dbname=kpattgroup_user;charset=utf8mb4', $host, (int) $port),
+                $username,
+                $password,
+                [
+                    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                    PDO::ATTR_EMULATE_PREPARES => false,
+                    PDO::ATTR_TIMEOUT => 5,
+                ]
+            );
+        } catch (PDOException $exception) {
+            // Do not chain the driver exception: it can contain connection details.
+            throw new RuntimeException('Unable to connect to the OP access write database.');
+        }
+
+        return self::$userAccessWriteConnection;
     }
 }

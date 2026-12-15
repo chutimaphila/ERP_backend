@@ -46,6 +46,8 @@ return [
     '/api/vehicle/create' => ['file' => __DIR__ . '/../vehicle/create.php', 'method' => 'POST'],
     '/api/vehicle/delete' => ['file' => __DIR__ . '/../vehicle/delete.php', 'method' => 'DELETE'],
     '/api/vehicle/export' => ['file' => __DIR__ . '/../vehicle/export.php', 'method' => 'POST'],
+    '/api/op-access/users' => ['file' => __DIR__ . '/../op-access/users.php', 'method' => 'GET'],
+    '/api/op-access/user' => ['file' => __DIR__ . '/../op-access/user.php', 'method' => 'PUT'],
 
     // Existing paths remain available for callers during migration.
     '/account/profile.php' => ['file' => __DIR__ . '/../account/profile.php', 'method' => 'GET'],

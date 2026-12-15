@@ -353,6 +353,9 @@ foreach ($vehicleRoles as $role) {
         $expectedProductionPolicy[$role][] = Permission::VEHICLE_CREATE;
         $expectedProductionPolicy[$role][] = Permission::DRIVER_CREATE;
     }
+    if (in_array($role, ['AdminIT', 'Managing Director'], true)) {
+        $expectedProductionPolicy[$role][] = Permission::OP_ACCESS_MANAGE;
+    }
     if (in_array($role, ['Admin', 'AdminHR'], true)) {
         $expectedProductionPolicy[$role][] = Permission::VEHICLE_UPDATE;
     }
