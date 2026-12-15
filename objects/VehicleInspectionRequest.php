@@ -99,7 +99,7 @@ final class VehicleInspectionRequest
         return $count;
     }
 
-    private static function positiveInteger(mixed $value, string $label): int
+    private static function positiveInteger($value, string $label): int
     {
         if (!is_string($value) || preg_match('/\A[0-9]+\z/', $value) !== 1 || (float) $value > PHP_INT_MAX || (int) $value < 1) {
             throw new InvalidArgumentException($label . ' must be a positive integer.');

@@ -15,7 +15,7 @@ function vehicleInspectionRequestReject(array $query, string $rawQuery): void
 {
     try {
         VehicleInspectionRequest::registrationPlate($query, $rawQuery);
-    } catch (InvalidArgumentException) {
+    } catch (InvalidArgumentException $exception) {
         return;
     }
     throw new RuntimeException('Invalid plate query was accepted.');
@@ -79,7 +79,7 @@ function vehicleInspectionSearchReject(array $query, string $rawQuery): void
 {
     try {
         VehicleInspectionRequest::vehicleSearch($query, $rawQuery);
-    } catch (InvalidArgumentException) {
+    } catch (InvalidArgumentException $exception) {
         return;
     }
     throw new RuntimeException('Invalid vehicle search query was accepted.');

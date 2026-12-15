@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/fixtures/php74_test_polyfills.php';
 require_once __DIR__ . '/../objects/VehicleInspectionRepository.php';
 
 function vehicleInspectionAssert(bool $condition, string $message): void
@@ -13,21 +14,25 @@ function vehicleInspectionAssert(bool $condition, string $message): void
 
 final class VehicleInspectionFixtureStatement extends PDOStatement
 {
-    private array $bindings = [];
-    private array $rows = [];
-    private mixed $column = false;
+    private $bindings = [];
+    private $rows = [];
+    private $column = false;
+    private $pdo;
+    private $sql;
 
-    public function __construct(private VehicleInspectionFixturePdo $pdo, private string $sql)
+    public function __construct(VehicleInspectionFixturePdo $pdo, string $sql)
     {
+        $this->pdo = $pdo;
+        $this->sql = $sql;
     }
 
-    public function bindValue(string|int $param, mixed $value, int $type = PDO::PARAM_STR): bool
+    public function bindValue($param, $value, $type = PDO::PARAM_STR): bool
     {
         $this->bindings[$param] = [$value, $type];
         return true;
     }
 
-    public function execute(?array $params = null): bool
+    public function execute($params = null): bool
     {
         $this->pdo->executed[] = ['sql' => $this->sql, 'bindings' => $this->bindings];
         if ($this->pdo->failOn === $this->table()) {
@@ -60,27 +65,18 @@ final class VehicleInspectionFixtureStatement extends PDOStatement
             $this->table() === 'vehicle' ? ':registration_plate_exact' :
             ($this->table() === 'employee' ? ':employee_code' : ':customer_code')
         ][0];
-        $source = match ($this->table()) {
-            'vehicle' => $this->pdo->vehicles,
-            'employee' => $this->pdo->employees,
-            default => $this->pdo->customers,
-        };
-        $key = match ($this->table()) {
-            'vehicle' => 'VH_REGIS_PLATE',
-            'employee' => 'EMPLOYEE_CODE',
-            default => 'CODE',
-        };
+        $tables = ['vehicle' => $this->pdo->vehicles, 'employee' => $this->pdo->employees, 'customer' => $this->pdo->customers];
+        $keys = ['vehicle' => 'VH_REGIS_PLATE', 'employee' => 'EMPLOYEE_CODE', 'customer' => 'CODE'];
+        $columns = [
+            'vehicle' => ['ID', 'VH_REGIS_PLATE', 'VH_TYPE', 'DRIVER_CODE', 'DRIVER_NAME', 'M_CUSTOMER'],
+            'employee' => ['EMPLOYEE_CODE', 'FNAME', 'LNAME', 'DRIVER_LC_TYPE'],
+            'customer' => ['CODE', 'FULL_NAME', 'SHORT_NAME'],
+        ];
+        $source = $tables[$this->table()];
+        $key = $keys[$this->table()];
         foreach ($source as $row) {
             if (($row[$key] ?? null) === $needle) {
-                $this->rows[] = match ($this->table()) {
-                    'vehicle' => array_intersect_key($row, array_flip([
-                        'ID', 'VH_REGIS_PLATE', 'VH_TYPE', 'DRIVER_CODE', 'DRIVER_NAME', 'M_CUSTOMER',
-                    ])),
-                    'employee' => array_intersect_key($row, array_flip([
-                        'EMPLOYEE_CODE', 'FNAME', 'LNAME', 'DRIVER_LC_TYPE',
-                    ])),
-                    default => array_intersect_key($row, array_flip(['CODE', 'FULL_NAME', 'SHORT_NAME'])),
-                };
+                $this->rows[] = array_intersect_key($row, array_flip($columns[$this->table()]));
             }
         }
         if ($this->table() === 'vehicle' || $this->table() === 'employee') {
@@ -89,12 +85,13 @@ final class VehicleInspectionFixtureStatement extends PDOStatement
         return true;
     }
 
-    public function fetchAll(int $mode = PDO::FETCH_DEFAULT, mixed ...$args): array
+    public function fetchAll($how = null, $class_name = null, $ctor_args = null, ...$extra): array
     {
         return $this->rows;
     }
 
-    public function fetchColumn(int $column = 0): mixed
+    #[\ReturnTypeWillChange]
+    public function fetchColumn($column = 0)
     {
         return $this->column;
     }
@@ -127,15 +124,21 @@ final class VehicleInspectionFixturePdo extends PDO
 {
     public array $executed = [];
 
-    public function __construct(
-        public array $vehicles = [],
-        public array $employees = [],
-        public array $customers = [],
-        public ?string $failOn = null
-    ) {
+    public $vehicles;
+    public $employees;
+    public $customers;
+    public $failOn;
+
+    public function __construct(array $vehicles = [], array $employees = [], array $customers = [], ?string $failOn = null)
+    {
+        $this->vehicles = $vehicles;
+        $this->employees = $employees;
+        $this->customers = $customers;
+        $this->failOn = $failOn;
     }
 
-    public function prepare(string $query, array $options = []): PDOStatement|false
+    #[\ReturnTypeWillChange]
+    public function prepare($query, $options = [])
     {
         $table = str_contains($query, 'FROM vehicles_data') ? 'vehicle' :
             (str_contains($query, 'FROM employee_mt') ? 'employee' : 'customer');
@@ -216,7 +219,7 @@ $admin->vehicles[] = [
 try {
     $repository->findByRegistrationPlate('SYNTHETIC-001');
     throw new RuntimeException('Ambiguous registration plate was returned as a single vehicle.');
-} catch (UnexpectedValueException) {
+} catch (UnexpectedValueException $exception) {
 }
 
 $missingRelationshipCases = [
@@ -294,7 +297,7 @@ $admin->failOn = 'vehicle';
 try {
     $repository->findByRegistrationPlate('SYNTHETIC-001');
     throw new RuntimeException('Database exception was converted to a not-found result.');
-} catch (PDOException) {
+} catch (PDOException $exception) {
 }
 
 [$repository] = vehicleInspectionRepository(['ID' => '00042']);
@@ -304,7 +307,7 @@ try {
     [$repository] = vehicleInspectionRepository();
     $repository->findByRegistrationPlate('   ');
     throw new RuntimeException('Blank registration plate was accepted.');
-} catch (InvalidArgumentException) {
+} catch (InvalidArgumentException $exception) {
 }
 
 foreach (['BUS', 'MINIBUS', 'VAN', 'PICKUP', 'VEHICLE_ADDON', null, 'UNEXPECTED'] as $type) {

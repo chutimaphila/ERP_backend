@@ -18,7 +18,7 @@ require_once __DIR__ . '/../objects/DriverApiErrorLogger.php';
 
 try {
     $parameters = VehicleInspectionRequest::vehicleSearch($_GET, (string) ($_SERVER['QUERY_STRING'] ?? ''));
-} catch (InvalidArgumentException) {
+} catch (InvalidArgumentException $exception) {
     sendResponse(400, 'error', 'Invalid vehicle search query parameters.');
 }
 

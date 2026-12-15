@@ -5,10 +5,16 @@ declare(strict_types=1);
 /** Read-only repository for the Vehicle Inspection lookup contract. */
 final class VehicleInspectionRepository
 {
-    public function __construct(
-        private PDO $adminConnection,
-        private PDO $customerConnection
-    ) {
+    /** @var PDO */
+    private $adminConnection;
+
+    /** @var PDO */
+    private $customerConnection;
+
+    public function __construct(PDO $adminConnection, PDO $customerConnection)
+    {
+        $this->adminConnection = $adminConnection;
+        $this->customerConnection = $customerConnection;
     }
 
     /**
@@ -268,7 +274,7 @@ final class VehicleInspectionRepository
         ];
     }
 
-    private function optionalString(mixed $value): ?string
+    private function optionalString($value): ?string
     {
         if ($value === null) {
             return null;

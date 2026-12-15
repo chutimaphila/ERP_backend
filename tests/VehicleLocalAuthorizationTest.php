@@ -2,12 +2,18 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/fixtures/php74_test_polyfills.php';
 require_once __DIR__ . '/../middleware/require_vehicle_read_permission.php';
 
 final class VehicleLocalTestResponse extends RuntimeException
 {
-    public function __construct(public int $statusCode, public string $responseMessage)
+    public $statusCode;
+    public $responseMessage;
+
+    public function __construct(int $statusCode, string $responseMessage)
     {
+        $this->statusCode = $statusCode;
+        $this->responseMessage = $responseMessage;
         parent::__construct($responseMessage);
     }
 }
@@ -147,18 +153,18 @@ try {
         throw new RuntimeException('Lookup must not run for an untrusted tenant.');
     });
     throw new RuntimeException('Tenant mismatch was accepted.');
-} catch (VehicleLocalIdentityRejected) {
+} catch (VehicleLocalIdentityRejected $exception) {
 }
 vehicleLocalAuthAssert(!$lookupCalled, 'ERP lookup ran before tenant validation.');
 try {
     resolveVehicleLocalProfile($identity, $tenant, static function (): never { throw new AccountProfileAmbiguousException('synthetic'); });
     throw new RuntimeException('Ambiguous ERP identity mapping was accepted.');
-} catch (VehicleLocalIdentityRejected) {
+} catch (VehicleLocalIdentityRejected $exception) {
 }
 try {
     resolveVehicleLocalProfile($identity, $tenant, static function (): never { throw new AccountProfileNotFoundException('synthetic'); });
     throw new RuntimeException('Missing ERP identity mapping was accepted.');
-} catch (VehicleLocalIdentityRejected) {
+} catch (VehicleLocalIdentityRejected $exception) {
 }
 try {
     resolveVehicleLocalProfile($identity, $tenant, static function (): never { throw new AccountProfileLookupException('synthetic backend failure'); });
