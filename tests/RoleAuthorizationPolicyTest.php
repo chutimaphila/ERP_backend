@@ -345,7 +345,7 @@ foreach ($vehicleRoles as $role) {
         $expectedProductionPolicy[$role][] = Permission::DRIVER_BANK_READ;
     }
     $expectedProductionPolicy[$role][] = Permission::VEHICLE_READ;
-    if (in_array($role, ['Account', 'Admin', 'AdminHR', 'AdminIT'], true)) {
+    if (in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true)) {
         $expectedProductionPolicy[$role][] = Permission::VEHICLE_DOCUMENT_READ;
     }
     $expectedProductionPolicy[$role][] = Permission::VEHICLE_EXPORT;

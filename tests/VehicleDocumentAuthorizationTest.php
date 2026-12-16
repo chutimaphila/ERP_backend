@@ -14,13 +14,15 @@ function vehicleDocumentAssert(bool $condition, string $message): void
 $policy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/authorization.php');
 $roles = ['Account', 'Operation', 'Marketing', 'Maintenance', 'Admin', 'AdminHR', 'Managing Director', 'Safety', 'AdminIT'];
 foreach ($roles as $role) {
-    $canReadDocument = in_array($role, ['Account', 'Admin', 'AdminHR', 'AdminIT'], true);
+    // Vehicle documents are limited to the admin roles; Account keeps driver bank access.
+    $canReadDocument = in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true);
+    $canReadBank = in_array($role, ['Account', 'Admin', 'AdminHR', 'AdminIT'], true);
     vehicleDocumentAssert(
         $policy->allows($role, Permission::VEHICLE_DOCUMENT_READ) === $canReadDocument,
         $role . ' has incorrect vehicle document permission.'
     );
     vehicleDocumentAssert(
-        $policy->allows($role, Permission::DRIVER_BANK_READ) === $canReadDocument,
+        $policy->allows($role, Permission::DRIVER_BANK_READ) === $canReadBank,
         $role . ' has incorrect driver bank permission.'
     );
 }
