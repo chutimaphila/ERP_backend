@@ -181,6 +181,36 @@ try {
     storeExpect(VehicleInspectionNotFound::class, static function () use ($plans, $a1): void { $plans->deleteAppointment($a1); }, 'deleting twice');
     $assertions += 5;
 
+    // acknowledgement: notices list open rounds only, one OP per factory is enough, plan-changed clears when all are done
+    $ids = $mk->prepare('SELECT ID FROM customer_data WHERE CODE = ?');
+    $ids->execute([$code1]);
+    $id1 = (int) $ids->fetchColumn();
+    $ids->execute([$code2]);
+    $id2 = (int) $ids->fetchColumn();
+    storeAssert($plans->notices(null)['appointments'] === [] || !in_array($a2, array_column($plans->notices(null)['appointments'], 'id'), true), 'Closed round listed in notices.');
+    $db->prepare("UPDATE vi_rounds SET status = 'open' WHERE id = ?")->execute([$roundId]);
+    $mine = $plans->notices([$id2]);
+    $notice = array_values(array_filter($mine['appointments'], static function (array $n) use ($a2): bool { return $n['id'] === $a2; }))[0];
+    storeAssert($notice['pending'] && count($notice['factories']) === 1 && $notice['factories'][0]['code'] === $code2, 'Notice scope wrong.');
+    $plans->acknowledge($a2, [$id2], ['id' => 4242, 'name' => 'Synthetic OP']);
+    $after = $plans->plan($roundId, null)['appointments'][0];
+    $ackOf = static function (array $appointment, string $code): ?string {
+        foreach ($appointment['factories'] as $factory) {
+            if ($factory['code'] === $code) {
+                return $factory['acknowledgedBy'];
+            }
+        }
+        return 'missing';
+    };
+    storeAssert($ackOf($after, $code2) === 'Synthetic OP' && $ackOf($after, $code1) === null && $after['planChanged'], 'Partial acknowledgement wrong.');
+    storeAssert(!in_array($a2, array_column(array_filter($plans->notices([$id2])['appointments'], static function (array $n): bool { return $n['pending']; }), 'id'), true), 'Acknowledged notice still pending.');
+    $plans->acknowledge($a2, [$id1], ['id' => 4343, 'name' => 'Other OP']);
+    storeAssert($plans->plan($roundId, null)['appointments'][0]['planChanged'] === false, 'Plan-changed not cleared after all acknowledged.');
+    storeExpect(VehicleInspectionNotFound::class, static function () use ($plans, $a2): void { $plans->acknowledge($a2, [999999999], ['id' => 1, 'name' => 'x']); }, 'acknowledge outside scope');
+    storeAssert($plans->notices([]) === ['pendingCount' => 0, 'appointments' => []], 'Empty scope sees notices.');
+    $db->prepare("UPDATE vi_rounds SET status = 'closed' WHERE id = ?")->execute([$roundId]);
+    $assertions += 7;
+
     // deleting a correction leaves the first inspection; deleting the first removes everything
     $store->deleteInspection($correction);
     storeAssert(count($store->listInspections($roundId, null)) === 1, 'Deleting a correction removed more.');

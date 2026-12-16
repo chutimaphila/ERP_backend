@@ -183,6 +183,91 @@ final class VehicleInspectionPlanStore
         }
     }
 
+    /**
+     * Appointments of open rounds that involve the caller's factories (null = every factory), oldest date first.
+     * pendingCount = appointments where one of those factories is not acknowledged yet (the menu badge).
+     * @return array{pendingCount:int, appointments:list<array<string, mixed>>}
+     */
+    public function notices(?array $customerIds): array
+    {
+        if ($customerIds === []) {
+            return ['pendingCount' => 0, 'appointments' => []];
+        }
+        $scope = $customerIds === null ? '' : ' AND f.customer_id IN (' . self::marks($customerIds) . ')';
+        $statement = $this->db->prepare(
+            'SELECT a.id, a.round_id, r.year, r.round_no, r.month, a.appointment_date, a.location, a.plan_changed, ' .
+            'f.customer_id, f.acknowledged_by_name, f.acknowledged_at FROM vi_appointments a ' .
+            'JOIN vi_rounds r ON r.id = a.round_id JOIN vi_appointment_factories f ON f.appointment_id = a.id ' .
+            "WHERE r.status = 'open'" . $scope . ' ORDER BY a.appointment_date, a.id, f.customer_id'
+        );
+        $statement->execute(array_values($customerIds ?? []));
+        $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+        $customers = $this->customersById(array_column($rows, 'customer_id'));
+        $appointments = [];
+        foreach ($rows as $row) {
+            $id = (int) $row['id'];
+            if (!isset($appointments[$id])) {
+                $appointments[$id] = [
+                    'id' => $id,
+                    'roundId' => (int) $row['round_id'],
+                    'year' => (int) $row['year'],
+                    'roundNumber' => (int) $row['round_no'],
+                    'month' => (int) $row['month'],
+                    'date' => $row['appointment_date'],
+                    'location' => $row['location'],
+                    'planChanged' => (bool) $row['plan_changed'],
+                    'pending' => false,
+                    'factories' => [],
+                ];
+            }
+            $customer = $customers[(int) $row['customer_id']] ?? ['customerId' => (int) $row['customer_id'], 'code' => null, 'shortName' => null, 'fullName' => null];
+            $appointments[$id]['factories'][] = $customer + [
+                'acknowledgedBy' => $row['acknowledged_by_name'],
+                'acknowledgedAt' => $row['acknowledged_at'],
+            ];
+            if ($row['acknowledged_at'] === null) {
+                $appointments[$id]['pending'] = true;
+            }
+        }
+        $appointments = array_values($appointments);
+        $pending = count(array_filter($appointments, static function (array $appointment): bool { return $appointment['pending']; }));
+        return ['pendingCount' => $pending, 'appointments' => $appointments];
+    }
+
+    /**
+     * Marks the caller's not-yet-acknowledged factories of one appointment. Once every factory of the appointment
+     * is acknowledged, the "plan changed" mark is cleared.
+     */
+    public function acknowledge(int $appointmentId, ?array $customerIds, array $actor): void
+    {
+        if ($customerIds === []) {
+            throw new VehicleInspectionNotFound('Appointment not found.');
+        }
+        $scope = $customerIds === null ? '' : ' AND customer_id IN (' . self::marks($customerIds) . ')';
+        $this->db->beginTransaction();
+        try {
+            $lock = $this->db->prepare('SELECT id FROM vi_appointments WHERE id = ? FOR UPDATE');
+            $lock->execute([$appointmentId]);
+            $mine = $this->db->prepare('SELECT COUNT(*) FROM vi_appointment_factories WHERE appointment_id = ?' . $scope);
+            $mine->execute(array_merge([$appointmentId], $customerIds ?? []));
+            if ($lock->fetchColumn() === false || (int) $mine->fetchColumn() === 0) {
+                throw new VehicleInspectionNotFound('Appointment not found.');
+            }
+            $this->db->prepare(
+                'UPDATE vi_appointment_factories SET acknowledged_by_user_id = ?, acknowledged_by_name = ?, acknowledged_at = ? ' .
+                'WHERE appointment_id = ? AND acknowledged_at IS NULL' . $scope
+            )->execute(array_merge([$actor['id'], $actor['name'], self::now(), $appointmentId], $customerIds ?? []));
+            $this->db->prepare(
+                'UPDATE vi_appointments SET plan_changed = 0 WHERE id = ? AND NOT EXISTS ' .
+                '(SELECT 1 FROM vi_appointment_factories WHERE appointment_id = ? AND acknowledged_at IS NULL)'
+            )->execute([$appointmentId, $appointmentId]);
+            $this->db->commit();
+        } catch (Throwable $exception) {
+            $this->db->rollBack();
+            throw $exception;
+        }
+    }
+
     private function writeFactories(int $appointmentId, array $customerIds): void
     {
         $insert = $this->db->prepare('INSERT INTO vi_appointment_factories (appointment_id, customer_id) VALUES (?, ?)');

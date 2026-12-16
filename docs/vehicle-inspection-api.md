@@ -115,3 +115,14 @@ Upload is JSON instead of multipart, so PHP `upload_max_filesize` does not apply
 - The API speaks `customer_data.CODE`; rows keep `customer_data.ID` so OP access (`user_customer_access`, by ID) can join them in step 4. Factory picker: `GET /api/vehicle/customers` (unique codes only).
 - `expectedVehicles` counts every `vehicles_data` row whose trimmed `M_CUSTOMER` is the code: the table has no active/retired flag. `inspectedVehicles` uses the latest entry per vehicle (a correction replaces its first inspection).
 - Local data (2026-12-15): 522 vehicles use 53 distinct `M_CUSTOMER` codes while `customer_data` has 51 rows, so a few codes cannot be planned; their vehicles show up only under `outsidePlan` (as code without a name).
+
+### OP acknowledgement (step 4)
+
+New permission `vehicle_inspection.acknowledge`, granted to Operation only.
+
+| Method | Path | Permission | Body / query | Result |
+|---|---|---|---|---|
+| GET | `/api/vehicle-inspection/notices` | acknowledge | | `{ pendingCount, appointments: [{ id, roundId, year, roundNumber, month, date, location, planChanged, pending, factories: [{ customerId, code, shortName, fullName, acknowledgedBy, acknowledgedAt }] }] }`. Open rounds only, factories limited to the caller's OP access. `pendingCount` = appointments with one of those factories not acknowledged yet (menu badge) |
+| POST | `/api/vehicle-inspection/notices/acknowledge` | acknowledge | `{ appointmentId }` | 200. Acknowledges every not-yet-acknowledged factory of the caller in that appointment (one OP per factory is enough). When no factory of the appointment is left, `planChanged` is cleared. 404 when the appointment has none of the caller's factories |
+
+Frontend: central menu group "การแจ้งเตือน" → "แผนตรวจรถ" (`/app/notifications/vehicle-inspection-plan`), shown only with the acknowledge permission; the badge reloads on navigation and after acknowledging.

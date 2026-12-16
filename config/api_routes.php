@@ -56,6 +56,8 @@ return [
     '/api/vehicle-inspection/plan/appointments/create' => ['file' => __DIR__ . '/../vehicle-inspection/appointment-create.php', 'method' => 'POST'],
     '/api/vehicle-inspection/plan/appointments/update' => ['file' => __DIR__ . '/../vehicle-inspection/appointment-update.php', 'method' => 'POST'],
     '/api/vehicle-inspection/plan/appointments/delete' => ['file' => __DIR__ . '/../vehicle-inspection/appointment-delete.php', 'method' => 'POST'],
+    '/api/vehicle-inspection/notices' => ['file' => __DIR__ . '/../vehicle-inspection/notices.php', 'method' => 'GET'],
+    '/api/vehicle-inspection/notices/acknowledge' => ['file' => __DIR__ . '/../vehicle-inspection/notice-acknowledge.php', 'method' => 'POST'],
     '/api/vehicle/read' => ['file' => __DIR__ . '/../vehicle/read.php', 'method' => 'GET'],
     '/api/vehicle/search' => ['file' => __DIR__ . '/../vehicle/read.php', 'method' => 'GET'],
     '/api/vehicle/filters' => ['file' => __DIR__ . '/../vehicle/filters.php', 'method' => 'GET'],

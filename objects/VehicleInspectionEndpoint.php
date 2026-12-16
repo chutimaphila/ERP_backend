@@ -62,8 +62,13 @@ final class VehicleInspectionEndpoint
     /** @return list<string>|null customer codes an Operation user may see; null = every factory */
     public static function allowedCodes(VehicleInspectionStore $store, array $actor): ?array
     {
-        $ids = OpAccessScope::allowedCustomerIds(Database::connect('kpattgroup_user'), ['id' => $actor['id'], 'role' => $actor['role']], null);
-        return $store->customerCodes($ids);
+        return $store->customerCodes(self::allowedCustomerIds($actor));
+    }
+
+    /** @return list<int>|null customer_data IDs an Operation user may see; null = every factory */
+    public static function allowedCustomerIds(array $actor): ?array
+    {
+        return OpAccessScope::allowedCustomerIds(Database::connect('kpattgroup_user'), ['id' => $actor['id'], 'role' => $actor['role']], null);
     }
 
     /** Deletes files left by a commit; storage is only needed (and must be configured) when there are files. */

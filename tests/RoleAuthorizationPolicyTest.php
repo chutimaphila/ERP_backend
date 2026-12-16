@@ -372,6 +372,10 @@ foreach ($vehicleRoles as $role) {
     if (in_array($role, ['Maintenance', 'AdminIT'], true)) {
         $expectedProductionPolicy[$role][] = Permission::VEHICLE_INSPECTION_WRITE;
     }
+    // Operation acknowledges inspection plans of its factories (step 4)
+    if ($role === 'Operation') {
+        $expectedProductionPolicy[$role][] = Permission::VEHICLE_INSPECTION_ACKNOWLEDGE;
+    }
 }
 rolePolicyAssert($productionPolicy === $expectedProductionPolicy, 'Production role policy does not match the approved Driver privacy permissions.');
 $productionPolicyObject = RoleAuthorizationPolicy::fromArray($productionPolicy);
