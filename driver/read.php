@@ -2,7 +2,18 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/../config/standalone_auth.php';
+// Same local Microsoft profile session as get.php, so list and detail share one permission set.
+if (ErpApiConfig::getAppEnvironment() === 'local' && !StandaloneAuthConfig::isEnabled()) {
+    require_once __DIR__ . '/../config/use_local_profile_session.php';
+}
 require_once __DIR__ . '/../config/core.php';
+
+// Reject unsupported methods before authentication; no data is touched either way.
+if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
+    sendResponse(405, 'error', 'Method not allowed.');
+}
+
 require_once __DIR__ . '/../middleware/require_driver_read_permission.php';
 $driverPermissions = requireDriverReadPermission();
 
@@ -11,10 +22,6 @@ require_once __DIR__ . '/../objects/Driver.php';
 require_once __DIR__ . '/../objects/DriverFieldPolicy.php';
 require_once __DIR__ . '/../objects/DriverRelatedData.php';
 require_once __DIR__ . '/../objects/DriverApiErrorLogger.php';
-
-if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
-    sendResponse(405, 'error', 'Method not allowed.');
-}
 
 try {
     $keyword = trim($_GET['keyword'] ?? '');
