@@ -183,6 +183,32 @@ final class VehicleInspectionInput
     }
 
     /**
+     * New subcontract vehicle registration: create { registrationPlate, province?, driverName, formType,
+     * inspectionDate, items (32), remarks? } or update { id, ... }. result is derived from the items.
+     * @param mixed $body
+     * @return array<string, mixed>
+     */
+    public static function registration($body, bool $create): array
+    {
+        $body = self::object($body);
+        $formType = $body['formType'] ?? null;
+        if (!is_string($formType) || !in_array($formType, self::FORM_TYPES, true)) {
+            throw new InvalidArgumentException('Invalid formType.');
+        }
+        $items = self::items($body['items'] ?? null);
+        return ($create ? [] : ['id' => self::id($body['id'] ?? null)]) + [
+            'registrationPlate' => self::requiredText($body['registrationPlate'] ?? null, 'registrationPlate', 50),
+            'province' => self::optionalText($body['province'] ?? null, 'province', 100),
+            'driverName' => self::requiredText($body['driverName'] ?? null, 'driverName', 300),
+            'formType' => $formType,
+            'inspectionDate' => self::date($body['inspectionDate'] ?? null, 'inspectionDate'),
+            'items' => $items,
+            'remarks' => self::optionalText($body['remarks'] ?? null, 'remarks'),
+            'result' => self::status($items, []),
+        ];
+    }
+
+    /**
      * PASSED only when all 32 items pass and there is no Addition; otherwise PENDING_CORRECTION.
      * @param list<array{result:string}> $items
      */

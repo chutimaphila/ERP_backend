@@ -133,6 +133,19 @@ foreach (['bad group' => ['vehicleGroup' => 'other'], 'no title' => ['title' => 
     $assertions++;
 }
 
+// registrations: required plate and driver, result derived from the items
+$registration = VehicleInspectionInput::registration(['registrationPlate' => ' 1กข 123 ', 'driverName' => 'Synthetic Driver', 'formType' => 'VAN',
+    'inspectionDate' => '2026-12-16'] + viBody(), true);
+viAssert($registration['registrationPlate'] === '1กข 123' && $registration['result'] === 'PASSED', 'Registration shape is wrong.');
+viAssert(!array_key_exists('id', $registration) && count($registration['items']) === 32, 'Registration items are wrong.');
+$assertions += 2;
+foreach (['no plate' => ['registrationPlate' => ''], 'no driver' => ['driverName' => null], 'bad type' => ['formType' => 'TRUCK']] as $label => $override) {
+    viRejects(static function () use ($override): void {
+        VehicleInspectionInput::registration($override + ['registrationPlate' => 'X', 'driverName' => 'D', 'formType' => 'VAN', 'inspectionDate' => '2026-12-16'] + viBody(), true);
+    }, $label);
+    $assertions++;
+}
+
 // search filters: a round or a bounded date range
 $filters = VehicleInspectionInput::inspectionFilters(['dateFrom' => '2026-12-01', 'dateTo' => '2026-12-31', 'firstOnly' => '1', 'status' => 'PENDING_CORRECTION']);
 viAssert($filters['roundId'] === null && $filters['firstOnly'] && !$filters['findings'] && $filters['status'] === 'PENDING_CORRECTION', 'Filter shape is wrong.');

@@ -130,3 +130,17 @@ New permission `vehicle_inspection.acknowledge`, granted to Operation only.
 | POST | `/api/vehicle-inspection/notices/acknowledge` | acknowledge | `{ appointmentId }` | 200. Acknowledges every not-yet-acknowledged factory of the caller in that appointment (one OP per factory is enough). When no factory of the appointment is left, `planChanged` is cleared. 404 when the appointment has none of the caller's factories |
 
 Frontend: central menu group "การแจ้งเตือน" → "แผนตรวจรถ" (`/app/notifications/vehicle-inspection-plan`), shown only with the acknowledge permission; the badge reloads on navigation and after acknowledging.
+
+## New subcontract vehicle registration
+
+A vehicle is checked (32 items) before the company takes it on. `pending` → `accepted` | `rejected` by the inspection team (write). An accepted one waits for AdminHR, who enters it into `vehicles_data` by hand (master data stays read-only here) and marks it received (`vehicle_inspection.registration_receive`: AdminHR, AdminIT). Only pending ones can be edited or deleted (409 otherwise). Tables `vi_registrations`, `vi_registration_items`.
+
+| Method | Path | Permission | Body / query | Result |
+|---|---|---|---|---|
+| GET | `/api/vehicle-inspection/registrations[?waitingForHr=1]` | read | | newest first (max 500): `[{ id, registrationPlate, province, driverName, formType, inspectionDate, result, decision, decidedBy, decidedAt, hrReceivedBy, hrReceivedAt, recordedBy, createdAt, updatedAt, updatedBy }]`; `waitingForHr=1` = accepted and not received |
+| GET | `/api/vehicle-inspection/registration?id=` | read | | summary + `remarks`, `items [{ itemNo, result, problemType, description }]` |
+| POST | `/api/vehicle-inspection/registrations/create` | write | `{ registrationPlate, province?, driverName, formType, inspectionDate, items (32), remarks? }` | 201 `{ id }`; `result` is derived from the items |
+| POST | `/api/vehicle-inspection/registrations/update` | write | `{ id, ...same }` | 200; 409 once decided |
+| POST | `/api/vehicle-inspection/registrations/delete` | write | `{ id }` | 200; 409 once decided |
+| POST | `/api/vehicle-inspection/registrations/decide` | write | `{ id, decision: accepted\|rejected }` | 200; 409 once decided |
+| POST | `/api/vehicle-inspection/registrations/receive` | registration_receive | `{ id }` | 200; 409 unless accepted and not yet received |

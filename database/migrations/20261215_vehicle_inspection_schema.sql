@@ -132,3 +132,39 @@ CREATE TABLE IF NOT EXISTS vi_inspection_images (
   CONSTRAINT fk_vi_inspection_images_inspection FOREIGN KEY (inspection_id) REFERENCES vi_inspections (id) ON DELETE CASCADE,
   CONSTRAINT fk_vi_inspection_images_addition FOREIGN KEY (addition_id) REFERENCES vi_inspection_additions (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- New subcontract vehicle registration: inspected before the company takes the vehicle on. Accepted ones go to
+-- AdminHR, who enters the vehicle into vehicles_data by hand (ERP master data stays read-only here).
+CREATE TABLE IF NOT EXISTS vi_registrations (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  registration_plate VARCHAR(50) NOT NULL,
+  province VARCHAR(100) NULL,
+  driver_name VARCHAR(300) NOT NULL,
+  form_type VARCHAR(20) NOT NULL,
+  inspection_date DATE NOT NULL,
+  result ENUM('PASSED', 'PENDING_CORRECTION') NOT NULL COMMENT 'derived by the server from the 32 items',
+  remarks TEXT NULL,
+  decision ENUM('pending', 'accepted', 'rejected') NOT NULL DEFAULT 'pending',
+  decided_by_name VARCHAR(300) NULL,
+  decided_at DATETIME NULL,
+  hr_received_by_name VARCHAR(300) NULL,
+  hr_received_at DATETIME NULL,
+  recorded_by_user_id INT UNSIGNED NOT NULL,
+  recorded_by_name VARCHAR(300) NOT NULL,
+  created_at DATETIME NOT NULL,
+  updated_at DATETIME NULL,
+  updated_by_name VARCHAR(300) NULL,
+  PRIMARY KEY (id),
+  KEY ix_vi_registrations_decision (decision, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS vi_registration_items (
+  registration_id INT UNSIGNED NOT NULL,
+  item_no TINYINT UNSIGNED NOT NULL COMMENT '1-32',
+  result ENUM('PASS', 'FAIL') NOT NULL,
+  problem_type VARCHAR(100) NULL,
+  description TEXT NULL,
+  PRIMARY KEY (registration_id, item_no),
+  CONSTRAINT ck_vi_registration_items_item_no CHECK (item_no BETWEEN 1 AND 32),
+  CONSTRAINT fk_vi_registration_items_registration FOREIGN KEY (registration_id) REFERENCES vi_registrations (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

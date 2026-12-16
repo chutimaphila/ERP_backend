@@ -376,6 +376,10 @@ foreach ($vehicleRoles as $role) {
     if ($role === 'Operation') {
         $expectedProductionPolicy[$role][] = Permission::VEHICLE_INSPECTION_ACKNOWLEDGE;
     }
+    // AdminHR confirms an accepted new subcontract vehicle was entered into the vehicle data
+    if (in_array($role, ['AdminHR', 'AdminIT'], true)) {
+        $expectedProductionPolicy[$role][] = Permission::VEHICLE_INSPECTION_REGISTRATION_RECEIVE;
+    }
 }
 rolePolicyAssert($productionPolicy === $expectedProductionPolicy, 'Production role policy does not match the approved Driver privacy permissions.');
 $productionPolicyObject = RoleAuthorizationPolicy::fromArray($productionPolicy);

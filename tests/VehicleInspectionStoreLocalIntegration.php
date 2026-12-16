@@ -9,6 +9,7 @@ require_once __DIR__ . '/../config/erp_database.php';
 require_once __DIR__ . '/../objects/VehicleInspectionInput.php';
 require_once __DIR__ . '/../objects/VehicleInspectionStore.php';
 require_once __DIR__ . '/../objects/VehicleInspectionPlanStore.php';
+require_once __DIR__ . '/../objects/VehicleInspectionRegistrationStore.php';
 
 $cfg = DatabaseConfig::fromEnvironment();
 if (($_ENV['APP_ENV'] ?? '') !== 'local' || $cfg->host() !== '127.0.0.1' || $cfg->port() !== 3307) {
@@ -245,7 +246,29 @@ try {
     storeAssert($store->listInspections($roundId, null) === [], 'Delete did not remove corrections.');
     storeAssert((int) $db->query("SELECT COUNT(*) FROM vi_inspection_items WHERE inspection_id IN ({$first}, {$second})")->fetchColumn() === 0, 'Items left behind.');
     $assertions += 4;
+    // registrations: pending is editable; accepted waits for AdminHR; decided ones are locked
+    $registrations = new VehicleInspectionRegistrationStore($db);
+    $regItems = array_map(static function (int $no): array { return ['itemNo' => $no, 'result' => $no === 5 ? 'FAIL' : 'PASS', 'problemType' => 'Test', 'description' => 'Synthetic']; }, range(1, 32));
+    $regInput = VehicleInspectionInput::registration(['registrationPlate' => 'SYN-2099', 'driverName' => 'Synthetic Driver', 'formType' => 'VAN',
+        'inspectionDate' => '2099-12-02', 'items' => $regItems], true);
+    $regId = $registrations->create($regInput, $actor);
+    $registrations->update(['id' => $regId, 'driverName' => 'Synthetic Driver 2'] + $regInput, $actor);
+    $reg = $registrations->get($regId);
+    storeAssert($reg['driverName'] === 'Synthetic Driver 2' && $reg['result'] === 'PENDING_CORRECTION' && $reg['items'][4]['result'] === 'FAIL'
+        && $reg['decision'] === 'pending' && $reg['updatedBy'] === 'Synthetic Tester', 'Registration create/update wrong.');
+    storeExpect(VehicleInspectionConflict::class, static function () use ($registrations, $regId, $actor): void { $registrations->receive($regId, $actor); }, 'receive before accept');
+    $registrations->decide($regId, 'accepted', $actor);
+    storeAssert(in_array($regId, array_column($registrations->list(true), 'id'), true), 'Accepted registration not waiting for HR.');
+    storeExpect(VehicleInspectionConflict::class, static function () use ($registrations, $regId, $actor): void { $registrations->decide($regId, 'rejected', $actor); }, 'decide twice');
+    storeExpect(VehicleInspectionConflict::class, static function () use ($registrations, $regId): void { $registrations->delete($regId); }, 'delete decided');
+    $registrations->receive($regId, ['id' => 1, 'name' => 'Synthetic HR']);
+    storeAssert(!in_array($regId, array_column($registrations->list(true), 'id'), true) && $registrations->get($regId)['hrReceivedBy'] === 'Synthetic HR', 'HR receive wrong.');
+    $pendingId = $registrations->create($regInput, $actor);
+    $registrations->delete($pendingId);
+    storeExpect(VehicleInspectionNotFound::class, static function () use ($registrations, $pendingId): void { $registrations->get($pendingId); }, 'deleted registration');
+    $assertions += 7;
 } finally {
+    $db->exec("DELETE FROM vi_registrations WHERE registration_plate = 'SYN-2099'");
     $cleanup();
 }
 storeAssert((int) $db->query('SELECT COUNT(*) FROM vi_rounds WHERE year = 2099')->fetchColumn() === 0, 'Cleanup failed.');
