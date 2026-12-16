@@ -82,24 +82,64 @@ final class VehicleInspectionStore
         }
     }
 
-    /** @return list<array<string, mixed>> entries of a round without checklist details, oldest first */
+    /** @return list<array<string, mixed>> entries of a round without checklist details */
     public function listInspections(int $roundId, ?array $allowedCodes): array
+    {
+        return $this->searchInspections([
+            'roundId' => $roundId, 'dateFrom' => null, 'dateTo' => null, 'customerCode' => null, 'status' => null, 'firstOnly' => false, 'findings' => false,
+        ], $allowedCodes);
+    }
+
+    /**
+     * Entries matching VehicleInspectionInput::inspectionFilters, by inspection date then plate. Each has vehicleCode and
+     * vehicleType (current vehicles_data values); with findings also failedItems, additions and latestCorrection.
+     * @return list<array<string, mixed>>
+     */
+    public function searchInspections(array $filters, ?array $allowedCodes): array
     {
         if ($allowedCodes === []) {
             return [];
         }
-        $scope = $allowedCodes === null ? '' : ' AND customer_code IN (' . self::marks($allowedCodes) . ')';
+        $where = [];
+        $params = [];
+        foreach (['roundId' => 'round_id = ?', 'customerCode' => 'customer_code = ?', 'status' => 'status = ?'] as $key => $sql) {
+            if ($filters[$key] !== null) {
+                $where[] = $sql;
+                $params[] = $filters[$key];
+            }
+        }
+        if ($filters['dateFrom'] !== null) {
+            $where[] = 'inspection_date BETWEEN ? AND ?';
+            array_push($params, $filters['dateFrom'], $filters['dateTo']);
+        }
+        if ($filters['firstOnly']) {
+            $where[] = 'parent_id IS NULL';
+        }
+        if ($allowedCodes !== null) {
+            $where[] = 'customer_code IN (' . self::marks($allowedCodes) . ')';
+            $params = array_merge($params, $allowedCodes);
+        }
+        // shortcut: hard cap instead of paging, page when one filter can match more than 2000 entries
         $statement = $this->db->prepare(
             'SELECT id, round_id, parent_id, vehicle_id, registration_plate, customer_code, form_type, inspection_date, status, ' .
-            'reinspection_date, recorded_by_name, created_at, updated_at, updated_by_name ' .
-            'FROM vi_inspections WHERE round_id = ?' . $scope . ' ORDER BY created_at, id'
+            'reinspection_date, recorded_by_name, created_at, updated_at, updated_by_name FROM vi_inspections WHERE ' .
+            implode(' AND ', $where) . ' ORDER BY inspection_date, registration_plate, created_at, id LIMIT 2000'
         );
-        $statement->execute(array_merge([$roundId], $allowedCodes ?? []));
+        $statement->execute($params);
         $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+        if ($rows === []) {
+            return [];
+        }
         $names = $this->customerNames(array_column($rows, 'customer_code'));
-        return array_map(function (array $row) use ($names): array {
-            return $this->summary($row, $names);
-        }, $rows);
+        $vehicles = $this->vehicleCodes(array_column($rows, 'vehicle_id'));
+        $result = [];
+        foreach ($rows as $row) {
+            $result[(int) $row['id']] = $this->summary($row, $names) + [
+                'vehicleCode' => $vehicles[(int) $row['vehicle_id']]['code'] ?? null,
+                'vehicleType' => $vehicles[(int) $row['vehicle_id']]['type'] ?? null,
+            ];
+        }
+        return array_values($filters['findings'] ? $this->withFindings($result) : $result);
     }
 
     /** @return array<string, mixed> */
@@ -411,6 +451,60 @@ final class VehicleInspectionStore
         }
         $code = is_string($row['M_CUSTOMER']) ? trim($row['M_CUSTOMER']) : '';
         return ['plate' => $row['VH_REGIS_PLATE'], 'code' => $code === '' ? null : $code];
+    }
+
+    /** @return array<int, array{code:?string, type:?string}> by vehicles_data.ID */
+    private function vehicleCodes(array $ids): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        $statement = $this->vehicleDb->prepare('SELECT ID, VH_CODE, VH_TYPE FROM vehicles_data WHERE ID IN (' . self::marks($ids) . ')');
+        $statement->execute($ids);
+        $vehicles = [];
+        foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $vehicles[(int) $row['ID']] = ['code' => $row['VH_CODE'], 'type' => $row['VH_TYPE']];
+        }
+        return $vehicles;
+    }
+
+    /**
+     * Adds failedItems, additions and latestCorrection (newest correction of a first inspection, or null).
+     * @param array<int, array<string, mixed>> $entries by id
+     * @return array<int, array<string, mixed>>
+     */
+    private function withFindings(array $entries): array
+    {
+        $ids = array_keys($entries);
+        foreach ($entries as $id => $entry) {
+            $entries[$id] += ['failedItems' => [], 'additions' => [], 'latestCorrection' => null];
+        }
+        $items = $this->db->prepare(
+            "SELECT inspection_id, item_no, problem_type, description FROM vi_inspection_items WHERE result = 'FAIL' AND inspection_id IN (" .
+            self::marks($ids) . ') ORDER BY inspection_id, item_no'
+        );
+        $items->execute($ids);
+        foreach ($items->fetchAll(PDO::FETCH_ASSOC) as $item) {
+            $entries[(int) $item['inspection_id']]['failedItems'][] = [
+                'itemNo' => (int) $item['item_no'], 'problemType' => $item['problem_type'], 'description' => $item['description'],
+            ];
+        }
+        $additions = $this->db->prepare('SELECT inspection_id, name, description FROM vi_inspection_additions WHERE inspection_id IN (' . self::marks($ids) . ') ORDER BY id');
+        $additions->execute($ids);
+        foreach ($additions->fetchAll(PDO::FETCH_ASSOC) as $addition) {
+            $entries[(int) $addition['inspection_id']]['additions'][] = ['name' => $addition['name'], 'description' => $addition['description']];
+        }
+        $corrections = $this->db->prepare(
+            'SELECT id, parent_id, inspection_date, status, reinspection_date FROM vi_inspections WHERE parent_id IN (' . self::marks($ids) . ') ORDER BY created_at, id'
+        );
+        $corrections->execute($ids);
+        foreach ($corrections->fetchAll(PDO::FETCH_ASSOC) as $correction) { // ordered, so the last one wins
+            $entries[(int) $correction['parent_id']]['latestCorrection'] = [
+                'id' => (int) $correction['id'],
+                'inspectionDate' => $correction['inspection_date'],
+                'status' => $correction['status'],
+                'reinspectionDate' => $correction['reinspection_date'],
+            ];
+        }
+        return $entries;
     }
 
     /** @return array<string, array{shortName:?string, fullName:?string}> */

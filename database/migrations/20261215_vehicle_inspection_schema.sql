@@ -22,9 +22,24 @@ CREATE TABLE IF NOT EXISTS vi_rounds (
   CONSTRAINT ck_vi_rounds_month CHECK (month BETWEEN 1 AND 12)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE IF NOT EXISTS vi_appointments (
+-- A plan is the notice the inspection team sends (title + vehicle group) for one round; the round is found or
+-- created from the plan's year/round number. Inspections stay tied to the round, not the plan.
+CREATE TABLE IF NOT EXISTS vi_plans (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT,
   round_id INT UNSIGNED NOT NULL,
+  vehicle_group ENUM('subcontract', 'company') NOT NULL COMMENT 'label only: vehicles_data has no ownership column',
+  title VARCHAR(255) NOT NULL,
+  created_by_user_id INT UNSIGNED NOT NULL,
+  created_by_name VARCHAR(300) NOT NULL,
+  created_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_vi_plans_round_group (round_id, vehicle_group),
+  CONSTRAINT fk_vi_plans_round FOREIGN KEY (round_id) REFERENCES vi_rounds (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS vi_appointments (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  plan_id INT UNSIGNED NOT NULL,
   appointment_date DATE NOT NULL,
   location VARCHAR(255) NOT NULL,
   plan_changed TINYINT(1) NOT NULL DEFAULT 0 COMMENT 'set when edited, acknowledgements are cleared and must be redone',
@@ -32,8 +47,8 @@ CREATE TABLE IF NOT EXISTS vi_appointments (
   updated_at DATETIME NULL,
   updated_by_name VARCHAR(300) NULL,
   PRIMARY KEY (id),
-  KEY ix_vi_appointments_round (round_id, appointment_date),
-  CONSTRAINT fk_vi_appointments_round FOREIGN KEY (round_id) REFERENCES vi_rounds (id) ON DELETE CASCADE
+  KEY ix_vi_appointments_plan (plan_id, appointment_date),
+  CONSTRAINT fk_vi_appointments_plan FOREIGN KEY (plan_id) REFERENCES vi_plans (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- One row per factory in an appointment; acknowledgement by any one responsible OP.

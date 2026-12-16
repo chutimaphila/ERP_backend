@@ -81,7 +81,7 @@ All endpoints need a logged-in user (no anonymous Local access): standalone sess
 | GET `/api/vehicle-inspection/rounds` | read | | rounds newest first with `inspectedVehicles`, `pendingCorrectionVehicles` (latest entry per vehicle) |
 | POST `/api/vehicle-inspection/rounds/create` | write | `{year (Gregorian), roundNo 1-4, month 1-12, remarks?}` | 201 `{id}`; 409 if (year, roundNo) exists |
 | POST `/api/vehicle-inspection/rounds/close` | write | `{id}` | closed rounds accept correction entries only |
-| GET `/api/vehicle-inspection/inspections?roundId=` | read | | entries without checklist details, oldest first |
+| GET `/api/vehicle-inspection/inspections?roundId=` or `?dateFrom=&dateTo=` (≤ 366 days), optional `customerCode`, `status`, `firstOnly=1`, `findings=1` | read | | entries without checklist details, by inspection date then plate (max 2000). Each has `vehicleCode`, `vehicleType` (current `vehicles_data`); `findings=1` adds `failedItems [{ itemNo, problemType, description }]`, `additions [{ name, description }]`, `latestCorrection { id, inspectionDate, status, reinspectionDate } \| null`. Used by history, corrections and the F-MA-008 export |
 | GET `/api/vehicle-inspection/inspection?id=` | read | | entry with `items` (32), `additions`, `correctionIds` |
 | POST `/api/vehicle-inspection/inspections/create` | write | see below plus `roundId, vehicleId, parentId` (null = first inspection) | 201 `{id, status}`; 409 vehicle already inspected in round, or round closed |
 | POST `/api/vehicle-inspection/inspections/update` | write | see below plus `id` | stores last updated at/by only |
@@ -107,8 +107,12 @@ Upload is JSON instead of multipart, so PHP `upload_max_filesize` does not apply
 
 | Method | Path | Permission | Body / query | Result |
 |---|---|---|---|---|
-| GET | `/api/vehicle-inspection/plan?roundId=` | read | | `{ roundId, appointments: [{ id, date, location, planChanged, updatedAt, updatedBy, factories: [{ customerId, code, shortName, fullName, acknowledgedBy, acknowledgedAt }] }], progress: [{ code, shortName, fullName, expectedVehicles, inspectedVehicles, pendingCorrectionVehicles }], outsidePlan: [{ code \| null, shortName, fullName, inspectedVehicles, pendingCorrectionVehicles }] }`. Operation users get only their factories; appointments without one are left out |
-| POST | `/api/vehicle-inspection/plan/appointments/create` | write | `{ roundId, date, location, customerCodes }` | 201 `{ id }`. 400 for an unknown code |
+| GET | `/api/vehicle-inspection/plans` | read | | plans newest first: `[{ id, title, vehicleGroup, roundId, year, roundNumber, month, roundStatus, appointmentCount, firstDate, lastDate, createdBy, createdAt }]`. Operation users get only plans with one of their factories |
+| POST | `/api/vehicle-inspection/plans/create` | write | `{ year, roundNo, month, vehicleGroup: subcontract\|company, title }` | 201 `{ id, roundId }`. The round (year, round number) is reused or created. 409 when that round exists with another month, or already has a plan for the vehicle group |
+| POST | `/api/vehicle-inspection/plans/delete` | write | `{ id }` | 200. Deletes the plan and its appointments; the round and its inspections stay |
+| GET | `/api/vehicle-inspection/plan/factory-operators` | write | | `{ customerCode: [OP full name] }` from `user_customer_access` (active, role Operation), for the plan form |
+| GET | `/api/vehicle-inspection/plan?planId=` | read | | `{ id, title, vehicleGroup, roundId, year, roundNumber, month, roundStatus, appointments: [{ id, date, location, planChanged, updatedAt, updatedBy, factories: [{ customerId, code, shortName, fullName, operators, acknowledgedBy, acknowledgedAt }] }], progress: [{ code, shortName, fullName, expectedVehicles, inspectedVehicles, pendingCorrectionVehicles }], outsidePlan: [{ code \| null, shortName, fullName, inspectedVehicles, pendingCorrectionVehicles }] }`. Operation users get only their factories; appointments without one are left out |
+| POST | `/api/vehicle-inspection/plan/appointments/create` | write | `{ planId, date, location, customerCodes }` | 201 `{ id }`. 400 for an unknown code |
 | POST | `/api/vehicle-inspection/plan/appointments/update` | write | `{ id, date, location, customerCodes }` | 200 `{ id, changed }`. A real change sets `planChanged` and clears every acknowledgement of the appointment; an identical save changes nothing |
 | POST | `/api/vehicle-inspection/plan/appointments/delete` | write | `{ id }` | 200 |
 
@@ -122,7 +126,7 @@ New permission `vehicle_inspection.acknowledge`, granted to Operation only.
 
 | Method | Path | Permission | Body / query | Result |
 |---|---|---|---|---|
-| GET | `/api/vehicle-inspection/notices` | acknowledge | | `{ pendingCount, appointments: [{ id, roundId, year, roundNumber, month, date, location, planChanged, pending, factories: [{ customerId, code, shortName, fullName, acknowledgedBy, acknowledgedAt }] }] }`. Open rounds only, factories limited to the caller's OP access. `pendingCount` = appointments with one of those factories not acknowledged yet (menu badge) |
+| GET | `/api/vehicle-inspection/notices` | acknowledge | | `{ pendingCount, appointments: [{ id, planId, title, vehicleGroup, roundId, year, roundNumber, month, date, location, planChanged, pending, factories: [{ customerId, code, shortName, fullName, acknowledgedBy, acknowledgedAt }] }] }`. Open rounds only, factories limited to the caller's OP access. `pendingCount` = appointments with one of those factories not acknowledged yet (menu badge) |
 | POST | `/api/vehicle-inspection/notices/acknowledge` | acknowledge | `{ appointmentId }` | 200. Acknowledges every not-yet-acknowledged factory of the caller in that appointment (one OP per factory is enough). When no factory of the appointment is left, `planChanged` is cleared. 404 when the appointment has none of the caller's factories |
 
 Frontend: central menu group "การแจ้งเตือน" → "แผนตรวจรถ" (`/app/notifications/vehicle-inspection-plan`), shown only with the acknowledge permission; the badge reloads on navigation and after acknowledging.

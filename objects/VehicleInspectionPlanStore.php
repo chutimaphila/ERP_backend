@@ -5,7 +5,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/VehicleInspectionStore.php';
 
 /**
- * Inspection plan of a round: appointments (date + location + factories) and X/Y progress per factory
+ * Inspection plans: a plan (title + vehicle group) belongs to one round, found or created from its year/round
+ * number; it holds appointments (date + location + factories) and shows X/Y progress per factory of its round
  * (docs/vehicle-inspection-scope.md "Plan"). The API speaks customer codes; rows keep customer_data.ID
  * so OP access (user_customer_access, by ID) can join them.
  */
@@ -17,12 +18,113 @@ final class VehicleInspectionPlanStore
     private $vehicleDb;
     /** @var PDO */
     private $customerDb;
+    /** @var PDO|null kpattgroup_user: responsible OP names (user_customer_access + users), read only */
+    private $userDb;
 
-    public function __construct(PDO $db, PDO $vehicleDb, PDO $customerDb)
+    public const VEHICLE_GROUPS = ['subcontract', 'company'];
+
+    public function __construct(PDO $db, PDO $vehicleDb, PDO $customerDb, ?PDO $userDb = null)
     {
         $this->db = $db;
         $this->vehicleDb = $vehicleDb;
         $this->customerDb = $customerDb;
+        $this->userDb = $userDb;
+    }
+
+    /**
+     * Plans newest first. $customerIds: null = all; a list = only plans with an appointment for one of those factories.
+     * @return list<array<string, mixed>>
+     */
+    public function listPlans(?array $customerIds): array
+    {
+        if ($customerIds === []) {
+            return [];
+        }
+        $scope = $customerIds === null ? '' : ' AND f.customer_id IN (' . self::marks($customerIds) . ')';
+        $statement = $this->db->prepare(
+            'SELECT p.id, p.title, p.vehicle_group, p.created_by_name, p.created_at, r.id AS round_id, r.year, r.round_no, r.month, r.status, ' .
+            'COUNT(DISTINCT a.id) AS appointments, MIN(a.appointment_date) AS first_date, MAX(a.appointment_date) AS last_date ' .
+            'FROM vi_plans p JOIN vi_rounds r ON r.id = p.round_id LEFT JOIN vi_appointments a ON a.plan_id = p.id ' .
+            'LEFT JOIN vi_appointment_factories f ON f.appointment_id = a.id ' .
+            'GROUP BY p.id' . ($customerIds === null ? '' : ' HAVING SUM(1' . $scope . ') > 0') .
+            ' ORDER BY r.year DESC, r.round_no DESC, p.id DESC'
+        );
+        $statement->execute(array_values($customerIds ?? []));
+        return array_map(static function (array $row): array {
+            return self::planHeader($row) + [
+                'appointmentCount' => (int) $row['appointments'],
+                'firstDate' => $row['first_date'],
+                'lastDate' => $row['last_date'],
+                'createdBy' => $row['created_by_name'],
+                'createdAt' => $row['created_at'],
+            ];
+        }, $statement->fetchAll(PDO::FETCH_ASSOC));
+    }
+
+    /**
+     * Creates a plan; its round (year, round number) is reused or created. 409 when the round exists with another
+     * month, or the round already has a plan for this vehicle group.
+     * @return array{id:int, roundId:int}
+     */
+    public function createPlan(array $input, array $actor): array
+    {
+        $this->db->beginTransaction();
+        try {
+            $round = $this->db->prepare('SELECT id, month FROM vi_rounds WHERE year = ? AND round_no = ? FOR UPDATE');
+            $round->execute([$input['year'], $input['roundNo']]);
+            $row = $round->fetch(PDO::FETCH_ASSOC);
+            if ($row === false) {
+                $this->db->prepare(
+                    'INSERT INTO vi_rounds (year, round_no, month, status, created_by_user_id, created_by_name, created_at) VALUES (?, ?, ?, \'open\', ?, ?, ?)'
+                )->execute([$input['year'], $input['roundNo'], $input['month'], $actor['id'], $actor['name'], self::now()]);
+                $roundId = (int) $this->db->lastInsertId();
+            } elseif ((int) $row['month'] !== $input['month']) {
+                throw new VehicleInspectionConflict('This round already exists with another month.');
+            } else {
+                $roundId = (int) $row['id'];
+            }
+            $exists = $this->db->prepare('SELECT 1 FROM vi_plans WHERE round_id = ? AND vehicle_group = ?');
+            $exists->execute([$roundId, $input['vehicleGroup']]);
+            if ($exists->fetchColumn() !== false) {
+                throw new VehicleInspectionConflict('This round already has a plan for this vehicle group.');
+            }
+            $this->db->prepare(
+                'INSERT INTO vi_plans (round_id, vehicle_group, title, created_by_user_id, created_by_name, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+            )->execute([$roundId, $input['vehicleGroup'], $input['title'], $actor['id'], $actor['name'], self::now()]);
+            $id = (int) $this->db->lastInsertId();
+            $this->db->commit();
+            return ['id' => $id, 'roundId' => $roundId];
+        } catch (Throwable $exception) {
+            $this->db->rollBack();
+            throw $exception;
+        }
+    }
+
+    /** Deletes a plan and its appointments; the round and its inspections stay. */
+    public function deletePlan(int $id): void
+    {
+        $statement = $this->db->prepare('DELETE FROM vi_plans WHERE id = ?');
+        $statement->execute([$id]);
+        if ($statement->rowCount() === 0) {
+            throw new VehicleInspectionNotFound('Plan not found.');
+        }
+    }
+
+    /** @return array<string, list<string>> responsible OP names per customer code, for the plan form */
+    public function factoryOperators(): array
+    {
+        $rows = $this->customerDb->query('SELECT ID, CODE FROM customer_data')->fetchAll(PDO::FETCH_ASSOC);
+        $codes = [];
+        foreach ($rows as $row) {
+            $codes[(int) $row['ID']] = trim((string) $row['CODE']);
+        }
+        $result = [];
+        foreach ($this->operatorsById(array_keys($codes)) as $id => $names) {
+            if (($codes[$id] ?? '') !== '') {
+                $result[$codes[$id]] = $names;
+            }
+        }
+        return $result;
     }
 
     /**
@@ -30,13 +132,18 @@ final class VehicleInspectionPlanStore
      * without one of them are left out.
      * @return array<string, mixed>
      */
-    public function plan(int $roundId, ?array $allowedCodes): array
+    public function plan(int $planId, ?array $allowedCodes): array
     {
-        $round = $this->db->prepare('SELECT id FROM vi_rounds WHERE id = ?');
-        $round->execute([$roundId]);
-        if ($round->fetchColumn() === false) {
-            throw new VehicleInspectionNotFound('Round not found.');
+        $header = $this->db->prepare(
+            'SELECT p.id, p.title, p.vehicle_group, r.id AS round_id, r.year, r.round_no, r.month, r.status ' .
+            'FROM vi_plans p JOIN vi_rounds r ON r.id = p.round_id WHERE p.id = ?'
+        );
+        $header->execute([$planId]);
+        $header = $header->fetch(PDO::FETCH_ASSOC);
+        if ($header === false) {
+            throw new VehicleInspectionNotFound('Plan not found.');
         }
+        $roundId = (int) $header['round_id'];
         $visible = static function (?string $code) use ($allowedCodes): bool {
             return $allowedCodes === null || in_array($code, $allowedCodes, true);
         };
@@ -44,11 +151,12 @@ final class VehicleInspectionPlanStore
         $rows = $this->db->prepare(
             'SELECT a.id, a.appointment_date, a.location, a.plan_changed, a.updated_at, a.updated_by_name, ' .
             'f.customer_id, f.acknowledged_by_name, f.acknowledged_at FROM vi_appointments a ' .
-            'LEFT JOIN vi_appointment_factories f ON f.appointment_id = a.id WHERE a.round_id = ? ORDER BY a.appointment_date, a.id'
+            'LEFT JOIN vi_appointment_factories f ON f.appointment_id = a.id WHERE a.plan_id = ? ORDER BY a.appointment_date, a.id'
         );
-        $rows->execute([$roundId]);
+        $rows->execute([$planId]);
         $rows = $rows->fetchAll(PDO::FETCH_ASSOC);
         $customers = $this->customersById(array_column($rows, 'customer_id'));
+        $operators = $this->operatorsById(array_column($rows, 'customer_id'));
 
         $appointments = [];
         foreach ($rows as $row) {
@@ -67,6 +175,7 @@ final class VehicleInspectionPlanStore
             $customer = $customers[(int) $row['customer_id']] ?? null;
             if ($row['customer_id'] !== null && $customer !== null && $visible($customer['code'])) {
                 $appointments[$id]['factories'][] = $customer + [
+                    'operators' => $operators[(int) $row['customer_id']] ?? [],
                     'acknowledgedBy' => $row['acknowledged_by_name'],
                     'acknowledgedAt' => $row['acknowledged_at'],
                 ];
@@ -112,7 +221,7 @@ final class VehicleInspectionPlanStore
             ];
         }, $outsideCodes);
 
-        return ['roundId' => $roundId, 'appointments' => $appointments, 'progress' => $progress, 'outsidePlan' => $outside];
+        return self::planHeader($header) + ['appointments' => $appointments, 'progress' => $progress, 'outsidePlan' => $outside];
     }
 
     public function createAppointment(array $input): int
@@ -120,13 +229,13 @@ final class VehicleInspectionPlanStore
         $ids = $this->customerIds($input['customerCodes']);
         $this->db->beginTransaction();
         try {
-            $round = $this->db->prepare('SELECT id FROM vi_rounds WHERE id = ? FOR UPDATE');
-            $round->execute([$input['roundId']]);
-            if ($round->fetchColumn() === false) {
-                throw new VehicleInspectionNotFound('Round not found.');
+            $plan = $this->db->prepare('SELECT id FROM vi_plans WHERE id = ? FOR UPDATE');
+            $plan->execute([$input['planId']]);
+            if ($plan->fetchColumn() === false) {
+                throw new VehicleInspectionNotFound('Plan not found.');
             }
-            $this->db->prepare('INSERT INTO vi_appointments (round_id, appointment_date, location, created_at) VALUES (?, ?, ?, ?)')
-                ->execute([$input['roundId'], $input['date'], $input['location'], self::now()]);
+            $this->db->prepare('INSERT INTO vi_appointments (plan_id, appointment_date, location, created_at) VALUES (?, ?, ?, ?)')
+                ->execute([$input['planId'], $input['date'], $input['location'], self::now()]);
             $id = (int) $this->db->lastInsertId();
             $this->writeFactories($id, $ids);
             $this->db->commit();
@@ -195,9 +304,9 @@ final class VehicleInspectionPlanStore
         }
         $scope = $customerIds === null ? '' : ' AND f.customer_id IN (' . self::marks($customerIds) . ')';
         $statement = $this->db->prepare(
-            'SELECT a.id, a.round_id, r.year, r.round_no, r.month, a.appointment_date, a.location, a.plan_changed, ' .
-            'f.customer_id, f.acknowledged_by_name, f.acknowledged_at FROM vi_appointments a ' .
-            'JOIN vi_rounds r ON r.id = a.round_id JOIN vi_appointment_factories f ON f.appointment_id = a.id ' .
+            'SELECT a.id, p.id AS plan_id, p.title, p.vehicle_group, p.round_id, r.year, r.round_no, r.month, a.appointment_date, a.location, a.plan_changed, ' .
+            'f.customer_id, f.acknowledged_by_name, f.acknowledged_at FROM vi_appointments a JOIN vi_plans p ON p.id = a.plan_id ' .
+            'JOIN vi_rounds r ON r.id = p.round_id JOIN vi_appointment_factories f ON f.appointment_id = a.id ' .
             "WHERE r.status = 'open'" . $scope . ' ORDER BY a.appointment_date, a.id, f.customer_id'
         );
         $statement->execute(array_values($customerIds ?? []));
@@ -209,6 +318,9 @@ final class VehicleInspectionPlanStore
             if (!isset($appointments[$id])) {
                 $appointments[$id] = [
                     'id' => $id,
+                    'planId' => (int) $row['plan_id'],
+                    'title' => $row['title'],
+                    'vehicleGroup' => $row['vehicle_group'],
                     'roundId' => (int) $row['round_id'],
                     'year' => (int) $row['year'],
                     'roundNumber' => (int) $row['round_no'],
@@ -362,6 +474,40 @@ final class VehicleInspectionPlanStore
             $counts[(string) $row['code']] = ['inspected' => (int) $row['inspected'], 'pending' => (int) $row['pending']];
         }
         return $counts;
+    }
+
+    /** @return array<int, list<string>> active Operation users per customer_data.ID (empty without a user DB) */
+    private function operatorsById(array $ids): array
+    {
+        $ids = array_values(array_unique(array_map('intval', array_filter($ids, static function ($id): bool { return $id !== null; }))));
+        if ($ids === [] || $this->userDb === null) {
+            return [];
+        }
+        $statement = $this->userDb->prepare(
+            'SELECT a.customer_id, u.fullname FROM user_customer_access a JOIN users u ON u.ID = a.user_id ' .
+            "WHERE a.is_active = 1 AND u.role = 'Operation' AND a.customer_id IN (" . self::marks($ids) . ') ORDER BY u.fullname'
+        );
+        $statement->execute($ids);
+        $names = [];
+        foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $names[(int) $row['customer_id']][] = (string) $row['fullname'];
+        }
+        return $names;
+    }
+
+    /** @return array<string, mixed> */
+    private static function planHeader(array $row): array
+    {
+        return [
+            'id' => (int) $row['id'],
+            'title' => $row['title'],
+            'vehicleGroup' => $row['vehicle_group'],
+            'roundId' => (int) $row['round_id'],
+            'year' => (int) $row['year'],
+            'roundNumber' => (int) $row['round_no'],
+            'month' => (int) $row['month'],
+            'roundStatus' => $row['status'],
+        ];
     }
 
     private static function marks(array $values): string

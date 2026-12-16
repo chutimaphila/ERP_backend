@@ -104,8 +104,8 @@ viAssert($update['id'] === 9 && !array_key_exists('roundId', $update), 'Update s
 $assertions++;
 
 // appointments: codes trimmed and de-duplicated, at least one factory
-$appointment = VehicleInspectionInput::appointment(['roundId' => 2, 'date' => '2026-12-02', 'location' => ' K-PATT ', 'customerCodes' => ['A01', ' A01', 'B2']], true);
-viAssert($appointment === ['roundId' => 2, 'date' => '2026-12-02', 'location' => 'K-PATT', 'customerCodes' => ['A01', 'B2']], 'Appointment shape is wrong.');
+$appointment = VehicleInspectionInput::appointment(['planId' => 2, 'date' => '2026-12-02', 'location' => ' K-PATT ', 'customerCodes' => ['A01', ' A01', 'B2']], true);
+viAssert($appointment === ['planId' => 2, 'date' => '2026-12-02', 'location' => 'K-PATT', 'customerCodes' => ['A01', 'B2']], 'Appointment shape is wrong.');
 viAssert(VehicleInspectionInput::appointment(['id' => 4, 'date' => '2026-12-02', 'location' => 'X', 'customerCodes' => ['A']], false)['id'] === 4, 'Appointment update id is wrong.');
 $assertions += 2;
 foreach ([
@@ -114,11 +114,38 @@ foreach ([
     'non-string code' => ['customerCodes' => [12]],
     'no location' => ['location' => ''],
     'bad date' => ['date' => '2026-13-01'],
-    'no round' => ['roundId' => null],
+    'no plan' => ['planId' => null],
 ] as $label => $override) {
     viRejects(static function () use ($override): void {
-        VehicleInspectionInput::appointment($override + ['roundId' => 2, 'date' => '2026-12-02', 'location' => 'K-PATT', 'customerCodes' => ['A01']], true);
+        VehicleInspectionInput::appointment($override + ['planId' => 2, 'date' => '2026-12-02', 'location' => 'K-PATT', 'customerCodes' => ['A01']], true);
     }, $label);
+    $assertions++;
+}
+
+// plans: vehicle group is an allow-list, title required
+$plan = VehicleInspectionInput::plan(['year' => 2026, 'roundNo' => 4, 'month' => 12, 'vehicleGroup' => 'subcontract', 'title' => ' Plan ']);
+viAssert($plan === ['year' => 2026, 'roundNo' => 4, 'month' => 12, 'vehicleGroup' => 'subcontract', 'title' => 'Plan'], 'Plan shape is wrong.');
+$assertions++;
+foreach (['bad group' => ['vehicleGroup' => 'other'], 'no title' => ['title' => ''], 'round 5' => ['roundNo' => 5]] as $label => $override) {
+    viRejects(static function () use ($override): void {
+        VehicleInspectionInput::plan($override + ['year' => 2026, 'roundNo' => 4, 'month' => 12, 'vehicleGroup' => 'company', 'title' => 'P']);
+    }, $label);
+    $assertions++;
+}
+
+// search filters: a round or a bounded date range
+$filters = VehicleInspectionInput::inspectionFilters(['dateFrom' => '2026-12-01', 'dateTo' => '2026-12-31', 'firstOnly' => '1', 'status' => 'PENDING_CORRECTION']);
+viAssert($filters['roundId'] === null && $filters['firstOnly'] && !$filters['findings'] && $filters['status'] === 'PENDING_CORRECTION', 'Filter shape is wrong.');
+viAssert(VehicleInspectionInput::inspectionFilters(['roundId' => '3'])['roundId'] === 3, 'Round filter is wrong.');
+$assertions += 2;
+foreach ([
+    'nothing' => [],
+    'only from' => ['dateFrom' => '2026-12-01'],
+    'reversed' => ['dateFrom' => '2026-12-31', 'dateTo' => '2026-12-01'],
+    'over a year' => ['dateFrom' => '2025-01-01', 'dateTo' => '2026-12-31'],
+    'bad status' => ['roundId' => '1', 'status' => 'X'],
+] as $label => $query) {
+    viRejects(static function () use ($query): void { VehicleInspectionInput::inspectionFilters($query); }, $label);
     $assertions++;
 }
 

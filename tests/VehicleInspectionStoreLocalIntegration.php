@@ -63,6 +63,7 @@ $assertions = 0;
 $cleanup = static function () use ($db): void {
     $db->exec('DELETE i FROM vi_inspections i JOIN vi_rounds r ON r.id = i.round_id WHERE r.year = 2099 AND i.parent_id IS NOT NULL');
     $db->exec('DELETE i FROM vi_inspections i JOIN vi_rounds r ON r.id = i.round_id WHERE r.year = 2099');
+    $db->exec('DELETE p FROM vi_plans p JOIN vi_rounds r ON r.id = p.round_id WHERE r.year = 2099');
     $db->exec('DELETE FROM vi_rounds WHERE year = 2099');
 };
 $cleanup();
@@ -137,7 +138,20 @@ try {
 
     // plan: X/Y per planned factory, the inspected factory outside the plan, acknowledgement reset on a real change
     $mk = Database::connect('kpattgroup_mk');
-    $plans = new VehicleInspectionPlanStore($db, $admin, $mk);
+    $plans = new VehicleInspectionPlanStore($db, $admin, $mk, Database::connect('kpattgroup_user'));
+    // plans: the round is reused by year/round number; month mismatch and a second plan for the same group are 409
+    $planInput = ['year' => 2099, 'roundNo' => 1, 'month' => 12, 'vehicleGroup' => 'subcontract', 'title' => 'Synthetic plan'];
+    $created = $plans->createPlan($planInput, $actor);
+    $planId = $created['id'];
+    storeAssert($created['roundId'] === $roundId, 'Plan did not reuse the round.');
+    storeExpect(VehicleInspectionConflict::class, static function () use ($plans, $planInput, $actor): void { $plans->createPlan($planInput, $actor); }, 'second plan for the group');
+    storeExpect(VehicleInspectionConflict::class, static function () use ($plans, $planInput, $actor): void {
+        $plans->createPlan(['month' => 11, 'vehicleGroup' => 'company'] + $planInput, $actor);
+    }, 'month mismatch');
+    $company = $plans->createPlan(['vehicleGroup' => 'company'] + $planInput, $actor);
+    storeAssert($company['roundId'] === $roundId && count($plans->listPlans(null)) >= 2, 'Company plan not listed in the same round.');
+    $plans->deletePlan($company['id']);
+    $assertions += 4;
     $code1 = trim($vehicle[0]['M_CUSTOMER']);
     $known = $mk->prepare('SELECT COUNT(*) FROM customer_data WHERE CODE = ?');
     $known->execute([$code1]);
@@ -149,12 +163,12 @@ try {
     $count1->execute([$code1]);
     $expected1 = (int) $count1->fetchColumn();
 
-    $a1 = $plans->createAppointment(['roundId' => $roundId, 'date' => '2099-12-02', 'location' => 'K-PATT', 'customerCodes' => [$code2]]);
-    $plan = $plans->plan($roundId, null);
+    $a1 = $plans->createAppointment(['planId' => $planId, 'date' => '2099-12-02', 'location' => 'K-PATT', 'customerCodes' => [$code2]]);
+    $plan = $plans->plan($planId, null);
     storeAssert(count($plan['progress']) === 1 && $plan['progress'][0]['code'] === $code2 && $plan['progress'][0]['inspectedVehicles'] === 0, 'Planned factory progress wrong.');
     storeAssert(count($plan['outsidePlan']) === 1 && $plan['outsidePlan'][0]['code'] === $code1 && $plan['outsidePlan'][0]['inspectedVehicles'] === 1, 'Outside-plan group wrong.');
-    $a2 = $plans->createAppointment(['roundId' => $roundId, 'date' => '2099-12-03', 'location' => 'Office Rayong', 'customerCodes' => [$code1, $code2]]);
-    $plan = $plans->plan($roundId, null);
+    $a2 = $plans->createAppointment(['planId' => $planId, 'date' => '2099-12-03', 'location' => 'Office Rayong', 'customerCodes' => [$code1, $code2]]);
+    $plan = $plans->plan($planId, null);
     $p1 = array_values(array_filter($plan['progress'], static function (array $p) use ($code1): bool { return $p['code'] === $code1; }))[0];
     storeAssert($p1['expectedVehicles'] === $expected1 && $p1['inspectedVehicles'] === 1 && $p1['pendingCorrectionVehicles'] === 0 && $plan['outsidePlan'] === [], 'X/Y wrong once planned.');
     $assertions += 3;
@@ -162,24 +176,25 @@ try {
     $db->prepare("UPDATE vi_appointment_factories SET acknowledged_by_name = 'Synthetic OP', acknowledged_at = NOW() WHERE appointment_id = ?")->execute([$a2]);
     $same = ['id' => $a2, 'date' => '2099-12-03', 'location' => 'Office Rayong', 'customerCodes' => [$code2, $code1]];
     storeAssert($plans->updateAppointment($same, $actor) === false, 'No-op edit reported a change.');
-    storeAssert($plans->plan($roundId, null)['appointments'][1]['factories'][0]['acknowledgedBy'] === 'Synthetic OP', 'No-op edit cleared acknowledgement.');
+    storeAssert($plans->plan($planId, null)['appointments'][1]['factories'][0]['acknowledgedBy'] === 'Synthetic OP', 'No-op edit cleared acknowledgement.');
     storeAssert($plans->updateAppointment(['location' => 'K-PATT'] + $same, $actor) === true, 'Edit not reported.');
-    $changed = $plans->plan($roundId, null)['appointments'][1];
+    $changed = $plans->plan($planId, null)['appointments'][1];
     storeAssert($changed['planChanged'] && $changed['location'] === 'K-PATT' && $changed['updatedBy'] === 'Synthetic Tester'
         && $changed['factories'][0]['acknowledgedBy'] === null, 'Edit did not reset acknowledgement.');
     $assertions += 4;
 
-    $scoped = $plans->plan($roundId, [$code2]);
+    $scoped = $plans->plan($planId, [$code2]);
     storeAssert(count($scoped['appointments']) === 2 && count($scoped['appointments'][1]['factories']) === 1 && $scoped['outsidePlan'] === []
         && count($scoped['progress']) === 1, 'Operation scope leaks other factories.');
-    storeAssert($plans->plan($roundId, ['~none'])['appointments'] === [], 'Scope without factories sees appointments.');
-    storeExpect(InvalidArgumentException::class, static function () use ($plans, $roundId): void {
-        $plans->createAppointment(['roundId' => $roundId, 'date' => '2099-12-02', 'location' => 'X', 'customerCodes' => ['~~~']]);
+    storeAssert($plans->plan($planId, ['~none'])['appointments'] === [], 'Scope without factories sees appointments.');
+    storeExpect(InvalidArgumentException::class, static function () use ($plans, $planId): void {
+        $plans->createAppointment(['planId' => $planId, 'date' => '2099-12-02', 'location' => 'X', 'customerCodes' => ['~~~']]);
     }, 'unknown factory');
     $plans->deleteAppointment($a1);
-    storeAssert(count($plans->plan($roundId, null)['appointments']) === 1, 'Appointment not deleted.');
+    storeAssert(count($plans->plan($planId, null)['appointments']) === 1, 'Appointment not deleted.');
+    storeAssert(array_column($plans->listPlans([999999999]), 'id') === [] && in_array($planId, array_column($plans->listPlans(null), 'id'), true), 'Plan list scope wrong.');
     storeExpect(VehicleInspectionNotFound::class, static function () use ($plans, $a1): void { $plans->deleteAppointment($a1); }, 'deleting twice');
-    $assertions += 5;
+    $assertions += 6;
 
     // acknowledgement: notices list open rounds only, one OP per factory is enough, plan-changed clears when all are done
     $ids = $mk->prepare('SELECT ID FROM customer_data WHERE CODE = ?');
@@ -193,7 +208,7 @@ try {
     $notice = array_values(array_filter($mine['appointments'], static function (array $n) use ($a2): bool { return $n['id'] === $a2; }))[0];
     storeAssert($notice['pending'] && count($notice['factories']) === 1 && $notice['factories'][0]['code'] === $code2, 'Notice scope wrong.');
     $plans->acknowledge($a2, [$id2], ['id' => 4242, 'name' => 'Synthetic OP']);
-    $after = $plans->plan($roundId, null)['appointments'][0];
+    $after = $plans->plan($planId, null)['appointments'][0];
     $ackOf = static function (array $appointment, string $code): ?string {
         foreach ($appointment['factories'] as $factory) {
             if ($factory['code'] === $code) {
@@ -205,11 +220,21 @@ try {
     storeAssert($ackOf($after, $code2) === 'Synthetic OP' && $ackOf($after, $code1) === null && $after['planChanged'], 'Partial acknowledgement wrong.');
     storeAssert(!in_array($a2, array_column(array_filter($plans->notices([$id2])['appointments'], static function (array $n): bool { return $n['pending']; }), 'id'), true), 'Acknowledged notice still pending.');
     $plans->acknowledge($a2, [$id1], ['id' => 4343, 'name' => 'Other OP']);
-    storeAssert($plans->plan($roundId, null)['appointments'][0]['planChanged'] === false, 'Plan-changed not cleared after all acknowledged.');
+    storeAssert($plans->plan($planId, null)['appointments'][0]['planChanged'] === false, 'Plan-changed not cleared after all acknowledged.');
     storeExpect(VehicleInspectionNotFound::class, static function () use ($plans, $a2): void { $plans->acknowledge($a2, [999999999], ['id' => 1, 'name' => 'x']); }, 'acknowledge outside scope');
     storeAssert($plans->notices([]) === ['pendingCount' => 0, 'appointments' => []], 'Empty scope sees notices.');
     $db->prepare("UPDATE vi_rounds SET status = 'closed' WHERE id = ?")->execute([$roundId]);
     $assertions += 7;
+
+    // search: findings carry failed items and the latest correction; date range and firstOnly filter
+    $found = $store->searchInspections(['roundId' => $roundId, 'dateFrom' => null, 'dateTo' => null, 'customerCode' => null,
+        'status' => null, 'firstOnly' => true, 'findings' => true], null);
+    storeAssert(count($found) === 1 && $found[0]['vehicleCode'] !== null && $found[0]['failedItems'][0]['itemNo'] === 3 && array_key_exists('vehicleCode', $found[0]) && array_key_exists('latestCorrection', $found[0]), 'Search shape wrong.');
+    $withCorrection = array_values(array_filter($found, static function (array $e) use ($first): bool { return $e['id'] === $first; }))[0];
+    storeAssert($withCorrection['latestCorrection'] !== null && $withCorrection['latestCorrection']['id'] === $correction, 'Latest correction wrong.');
+    storeAssert($store->searchInspections(['roundId' => null, 'dateFrom' => '2098-01-01', 'dateTo' => '2098-12-31', 'customerCode' => null,
+        'status' => null, 'firstOnly' => false, 'findings' => false], null) === [], 'Date filter leaks.');
+    $assertions += 3;
 
     // deleting a correction leaves the first inspection; deleting the first removes everything
     $store->deleteInspection($correction);

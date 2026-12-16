@@ -25,6 +25,62 @@ final class VehicleInspectionInput
         ];
     }
 
+    /**
+     * Plan body: { year, roundNo, month, vehicleGroup: subcontract|company, title }.
+     * @param mixed $body
+     * @return array{year:int, roundNo:int, month:int, vehicleGroup:string, title:string}
+     */
+    public static function plan($body): array
+    {
+        $body = self::object($body);
+        $group = $body['vehicleGroup'] ?? null;
+        if (!in_array($group, ['subcontract', 'company'], true)) {
+            throw new InvalidArgumentException('vehicleGroup must be subcontract or company.');
+        }
+        return [
+            'year' => self::intRange($body['year'] ?? null, 2000, 2100, 'year'),
+            'roundNo' => self::intRange($body['roundNo'] ?? null, 1, 4, 'roundNo'),
+            'month' => self::intRange($body['month'] ?? null, 1, 12, 'month'),
+            'vehicleGroup' => $group,
+            'title' => self::requiredText($body['title'] ?? null, 'title', 255),
+        ];
+    }
+
+    /**
+     * Inspection search query (GET): roundId, or dateFrom + dateTo (at most 366 days); optional customerCode,
+     * status, firstOnly=1 (no correction entries), findings=1 (failed items, additions, latest correction).
+     * @return array{roundId:?int, dateFrom:?string, dateTo:?string, customerCode:?string, status:?string, firstOnly:bool, findings:bool}
+     */
+    public static function inspectionFilters(array $query): array
+    {
+        $roundId = ($query['roundId'] ?? '') === '' ? null : self::id($query['roundId'], 'roundId');
+        $from = ($query['dateFrom'] ?? '') === '' ? null : self::date($query['dateFrom'], 'dateFrom');
+        $to = ($query['dateTo'] ?? '') === '' ? null : self::date($query['dateTo'], 'dateTo');
+        if (($from === null) !== ($to === null) || ($roundId === null && $from === null)) {
+            throw new InvalidArgumentException('Send roundId, or both dateFrom and dateTo.');
+        }
+        if ($from !== null && ($to < $from || (new DateTimeImmutable($from))->diff(new DateTimeImmutable($to))->days > 366)) {
+            throw new InvalidArgumentException('dateTo must be 0-366 days after dateFrom.');
+        }
+        $code = $query['customerCode'] ?? '';
+        if (!is_string($code) || ($code !== '' && preg_match('/\A[^\x00-\x1f]{1,5}\z/u', trim($code)) !== 1)) {
+            throw new InvalidArgumentException('Invalid customerCode.');
+        }
+        $status = $query['status'] ?? '';
+        if (!in_array($status, ['', 'PASSED', 'PENDING_CORRECTION'], true)) {
+            throw new InvalidArgumentException('Invalid status.');
+        }
+        return [
+            'roundId' => $roundId,
+            'dateFrom' => $from,
+            'dateTo' => $to,
+            'customerCode' => trim($code) === '' ? null : trim($code),
+            'status' => $status === '' ? null : $status,
+            'firstOnly' => ($query['firstOnly'] ?? '') === '1',
+            'findings' => ($query['findings'] ?? '') === '1',
+        ];
+    }
+
     /** @param mixed $value */
     public static function id($value, string $field = 'id'): int
     {
@@ -32,7 +88,7 @@ final class VehicleInspectionInput
     }
 
     /**
-     * Appointment body: create { roundId, date, location, customerCodes } or update { id, ... }.
+     * Appointment body: create { planId, date, location, customerCodes } or update { id, ... }.
      * @param mixed $body
      * @return array<string, mixed>
      */
@@ -56,7 +112,7 @@ final class VehicleInspectionInput
             'customerCodes' => array_map('strval', array_keys($clean)),
         ];
         return $create
-            ? ['roundId' => self::id($body['roundId'] ?? null, 'roundId')] + $input
+            ? ['planId' => self::id($body['planId'] ?? null, 'planId')] + $input
             : ['id' => self::id($body['id'] ?? null)] + $input;
     }
 

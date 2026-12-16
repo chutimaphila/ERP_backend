@@ -45,7 +45,8 @@ final class VehicleInspectionEndpoint
         return new VehicleInspectionPlanStore(
             Database::connect('kpattgroup_vehicles'),
             Database::connect('kpattgroup_admin'),
-            Database::connect('kpattgroup_mk')
+            Database::connect('kpattgroup_mk'),
+            Database::connect('kpattgroup_user')
         );
     }
 
