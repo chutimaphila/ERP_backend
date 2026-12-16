@@ -172,6 +172,18 @@ erpFileFails('unsupported_content_type', static function (): void {
     $activePdf = "%PDF-1.4\n1 0 obj << /OpenAction << /S /JavaScript >> >> endobj\n%%EOF";
     (new ErpFileClient(static fn() => ['status' => 200, 'content_type' => 'application/pdf', 'body' => $activePdf]))->healthCheckDocument('safe-ref');
 }, ['/JavaScript', 'OpenAction']);
+foreach ([
+    "%PDF-1.4\n1 0 obj << /AA << /O << /S /Launch /F (synthetic.exe) >> >> >> endobj\n%%EOF",
+    "%PDF-1.4\n1 0 obj << /OpenAction 2 0 R >> endobj\n2 0 obj << /S /JS /JS (app.alert(1)) >> endobj\n%%EOF",
+    "%PDF-1.4\n1 0 obj << /Names << /EmbeddedFiles 2 0 R >> >> endobj\n%%EOF",
+] as $activePdf) {
+    erpFileFails('unsupported_content_type', static function () use ($activePdf): void {
+        (new ErpFileClient(static fn() => ['status' => 200, 'content_type' => 'application/pdf', 'body' => $activePdf]))->criminalRecordDocument('safe-ref');
+    });
+}
+$viewOnlyPdf = "%PDF-1.4\n1 0 obj << /Type /Catalog /OpenAction [3 0 R /Fit] /AA << >> >> endobj\n%%EOF";
+$viewOnlyResponse = (new ErpFileClient(static fn() => ['status' => 200, 'content_type' => 'application/pdf', 'body' => $viewOnlyPdf]))->criminalRecordDocument('safe-ref');
+erpFileAssert($viewOnlyResponse->body() === $viewOnlyPdf, 'A view-only /OpenAction PDF was rejected.');
 erpFileFails('file_too_large', static function (): void {
     $large = "%PDF-1.7\n" . str_repeat('x', 20 * 1024 * 1024);
     (new ErpFileClient(static fn() => ['status' => 200, 'content_type' => 'application/pdf', 'body' => $large]))->healthCheckDocument('safe-ref');
