@@ -117,6 +117,14 @@ function Get-BackendReadFailureCategory {
 
 function Assert-BackendManifest {
     param([Parameter(Mandatory = $true)]$Manifest)
+    if ($Manifest.release -ceq 'newerp-driver-info-20261216') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-driver-info-20261216.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '885D574FB5C00686CF4989A13B93DAD5CAEE03B1C8B8399E25EE428F6156F5E0') { throw 'Pinned driver info manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Driver info manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-trip-board-20261216') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-trip-board-20261216.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '796E5E0F4200809F9D41865461CCBAE2461ECBC1D154CF3B66FB592926196D86') { throw 'Pinned trip board manifest rejected.' }

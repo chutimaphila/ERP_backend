@@ -1,0 +1,33 @@
+{
+    "application": "NEWERP Backend",
+    "release": "newerp-driver-info-20261216",
+    "version": "newerp-driver-info-20261216",
+    "target": {
+        "host": "kpattgroup.com",
+        "protocol": "ExplicitTls",
+        "port": 21,
+        "username": "dev-kpatt-backend@kpattgroup.com",
+        "remoteRoot": "/",
+        "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+    },
+    "files": [
+        {
+            "path": "objects/ErpFileClient.php",
+            "destination": "/objects/ErpFileClient.php",
+            "size": 16477,
+            "sha256": "0f8fba510fc9539e2765c66b736f0487b7e045b2336f56355bc2d28e5d86355c",
+            "classification": "runtime",
+            "uploadOrder": 1,
+            "rollbackOrder": 2
+        },
+        {
+            "path": "driver/read.php",
+            "destination": "/driver/read.php",
+            "size": 3131,
+            "sha256": "e35b7a94d20fa37f6f081c28ff847ba5b31ffed9aa1f71e42e58d05987da2a15",
+            "classification": "runtime",
+            "uploadOrder": 2,
+            "rollbackOrder": 1
+        }
+    ]
+}
