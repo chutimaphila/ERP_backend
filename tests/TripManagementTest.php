@@ -113,8 +113,15 @@ $assertions += 3;
 
 $location = ['status' => 'at_vehicle', 'distanceM' => 40, 'nearMeters' => 300, 'phone' => ['lat' => 13.1, 'lng' => 100.9, 'accuracyM' => 10], 'vehicle' => ['lat' => 13.1, 'lng' => 100.9, 'at' => 'x']];
 $confirmed = TripManagement::rows([['status' => 'confirmed', 'confirmedAt' => '2026-12-09T10:05:00Z', 'confirmedAtThai' => '17:05', 'confirmedBy' => ['name' => 'Driver A', 'employeeCode' => 'SUB001'], 'location' => $location] + $base], '2026-12-11')[0];
-tripAssert($confirmed['location']['phone'] === ['lat' => 13.1, 'lng' => 100.9], 'Scan coordinates must be preserved.');
-tripAssert(!isset($confirmed['location']['vehicle']), 'Vehicle location must be omitted.');
+tripAssert($confirmed['location']['phone'] === ['lat' => 13.1, 'lng' => 100.9, 'accuracyM' => 10], 'Scan coordinates must be preserved.');
+// the vehicle's GPS at the scan, for the map in the round's panel (2026-12-16)
+tripAssert($confirmed['location']['vehicle'] === ['lat' => 13.1, 'lng' => 100.9, 'at' => 'x'] && $confirmed['location']['nearMeters'] === 300, 'Vehicle point at the scan must be passed on.');
+$noPoints = TripManagement::rows([['status' => 'confirmed', 'location' => ['status' => 'no_phone_location', 'phone' => null, 'vehicle' => ['lat' => 'x', 'lng' => 100.9], 'distanceM' => null]] + $base], '2026-12-11')[0];
+tripAssert($noPoints['location']['phone'] === null && $noPoints['location']['vehicle'] === null && $noPoints['location']['nearMeters'] === null, 'Invalid points must be dropped.');
+$assertions += 1;
+tripAssert($confirmed['flags'] === [], 'No flags means an empty list.');
+$flagged = TripManagement::rows([['status' => 'confirmed', 'flags' => ['away', 'made_up', ['x'], 'shared_code']] + $base], '2026-12-11')[0];
+tripAssert($flagged['flags'] === ['away', 'shared_code'], 'Only known scan flags may pass.');
 tripAssert($confirmed['canUnlock'] === false && $confirmed['confirmedAtThai'] === '17:05', 'Confirmed row is wrong.');
 $assertions += 2;
 

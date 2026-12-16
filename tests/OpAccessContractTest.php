@@ -49,7 +49,7 @@ foreach (['', '[]', '{}', '{"user_id":"5","customer_ids":[]}', '{"user_id":5}', 
 $routes = require __DIR__ . '/../config/api_routes.php';
 opAccessAssert(isset($routes['/api/booking/customers']) && $routes['/api/booking/customers']['method'] === 'GET', 'Booking customers route is missing.');
 $bookingSource = (string) file_get_contents(__DIR__ . '/../booking/customers.php');
-foreach (['read', 'unlock', 'companies'] as $tripFile) {
+foreach (['read', 'unlock', 'companies', 'confirm', 'cut', 'summary'] as $tripFile) {
     opAccessAssert(strpos((string) file_get_contents(__DIR__ . "/../trip/$tripFile.php"), 'OpAccessScope::') !== false, "trip/$tripFile.php must apply the factory scope.");
 }
 opAccessAssert(OpAccessScope::companyAllowed(null, 'ANY'), 'No restriction must allow every factory.');

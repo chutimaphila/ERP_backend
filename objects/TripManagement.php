@@ -5,7 +5,8 @@ declare(strict_types=1);
 /**
  * "จัดการเที่ยววิ่ง" (OPERATION CONTROL): the rounds of a factory's day with the drivers' scan confirmation, and
  * OP unlocking a round the driver forgot to scan. KPN DRIVER keeps the data; this Backend only checks the request,
- * forwards it with the server-side token and passes on the fields the page needs (no phone, no LINE id, no GPS points).
+ * forwards it with the server-side token and passes on the fields the page needs (no phone, no LINE id; of GPS only the scan's
+ * two points: the phone and the vehicle at that moment, 2026-12-16).
  *
  * The rules live in KPN DRIVER (docs/trip-management-api.md): only a missed round, any day back, the driver scans
  * their own card within 24 hours: the person who held the vehicle at the round's time, or, when nobody did, whoever
@@ -40,6 +41,7 @@ final class TripManagement
 
     /** statuses OP may confirm for the driver (KPN DRIVER answers not_yet when the scan window hasn't opened) */
     private const CONFIRMABLE = ['missed', 'pending', 'unlocked'];
+    private const FLAGS = ['away', 'no_phone_location', 'shared_code'];
 
     /** @param mixed $value */
     public static function company($value): string
@@ -187,6 +189,8 @@ final class TripManagement
                 'confirmedAtThai' => self::nullableText($trip, 'confirmedAtThai'),
                 'confirmedBy' => self::person($trip['confirmedBy'] ?? null),
                 'location' => self::location($trip['location'] ?? null),
+                // scan warnings from KPN DRIVER (2026-12-15): warn only, the trip still counts
+                'flags' => self::flags($trip['flags'] ?? null),
                 'unlock' => $unlock === null ? null : [
                     'at' => self::nullableText($unlock, 'at'),
                     'by' => self::nullableText($unlock, 'by'),
@@ -296,26 +300,61 @@ final class TripManagement
     }
 
     /**
+     * Where the round was scanned: the phone, and the vehicle's GPS at that moment (2026-12-16, for the map in the
+     * round's panel). Only these two points of the scan; never a track.
+     *
      * @param mixed $value
-     * @return array{name: string|null, employeeCode: string|null}|null
+     * @return array{status: string|null, distanceM: int|null, nearMeters: int|null, phone: array|null, vehicle: array|null}|null
      */
     private static function location($value): ?array
     {
         if (!is_array($value)) {
             return null;
         }
-        $phone = $value['phone'] ?? null;
-        $lat = is_array($phone) ? ($phone['lat'] ?? null) : null;
-        $lng = is_array($phone) ? ($phone['lng'] ?? null) : null;
-        $valid = (is_int($lat) || is_float($lat)) && (is_int($lng) || is_float($lng))
-            && is_finite((float) $lat) && is_finite((float) $lng)
-            && abs($lat) <= 90 && abs($lng) <= 180;
+        $phone = self::point($value['phone'] ?? null);
+        $vehicle = self::point($value['vehicle'] ?? null);
+        $accuracy = is_array($value['phone'] ?? null) ? ($value['phone']['accuracyM'] ?? null) : null;
+
         return [
             'status' => self::nullableText($value, 'status'),
             'distanceM' => is_int($value['distanceM'] ?? null) ? $value['distanceM'] : null,
-            'phone' => $valid ? ['lat' => $lat, 'lng' => $lng] : null,
+            'nearMeters' => is_int($value['nearMeters'] ?? null) ? $value['nearMeters'] : null,
+            'phone' => $phone === null ? null : $phone + ['accuracyM' => is_int($accuracy) && $accuracy >= 0 ? $accuracy : null],
+            'vehicle' => $vehicle === null ? null : $vehicle + ['at' => self::nullableText($value['vehicle'], 'at')],
         ];
     }
+
+    /**
+     * @param mixed $value
+     * @return array{lat: float, lng: float}|null
+     */
+    private static function point($value): ?array
+    {
+        $lat = is_array($value) ? ($value['lat'] ?? null) : null;
+        $lng = is_array($value) ? ($value['lng'] ?? null) : null;
+        if (!(is_int($lat) || is_float($lat)) || !(is_int($lng) || is_float($lng))
+            || !is_finite((float) $lat) || !is_finite((float) $lng) || abs($lat) > 90 || abs($lng) > 180) {
+            return null;
+        }
+
+        return ['lat' => (float) $lat, 'lng' => (float) $lng];
+    }
+    /**
+     * KPN DRIVER's scan warnings, known values only: away (more than 300 m from the vehicle), no_phone_location,
+     * shared_code (the employee code was used on another LINE account within 7 days).
+     *
+     * @param mixed $value
+     * @return list<string>
+     */
+    private static function flags($value): array
+    {
+        if (!is_array($value)) {
+            return [];
+        }
+
+        return array_values(array_intersect(self::FLAGS, array_filter($value, 'is_string')));
+    }
+
     private static function person($value): ?array
     {
         if (!is_array($value)) {
