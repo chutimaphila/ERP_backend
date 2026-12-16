@@ -48,6 +48,8 @@ foreach (['read.php', 'get.php'] as $filename) {
     $guardPosition = strpos($source, 'requireDriverReadPermission();');
     $queryPosition = strpos($source, 'Database::connect(');
     driverApiAuthorizationAssert($queryPosition === false || $guardPosition < $queryPosition, 'Driver endpoint reaches database access before authorization: ' . $filename);
+    $sessionPosition = strpos($source, "require_once __DIR__ . '/../config/use_local_profile_session.php';");
+    driverApiAuthorizationAssert($sessionPosition !== false && $sessionPosition < strpos($source, "require_once __DIR__ . '/../config/core.php';"), 'Driver endpoint does not select the local profile session before core.php: ' . $filename);
 }
 $exportSource = file_get_contents(__DIR__ . '/../driver/export.php');
 driverApiAuthorizationAssert(is_string($exportSource) && str_contains($exportSource, 'requireDriverPermission(Permission::DRIVER_EXPORT);'), 'Driver CSV endpoint omitted its dedicated export permission gate.');

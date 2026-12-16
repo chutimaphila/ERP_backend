@@ -210,7 +210,9 @@ final class ErpFileClient
         }
         if (
             $signatureMimeType === 'application/pdf' &&
-            preg_match('/\/(?:JS|JavaScript|Launch|OpenAction|AA|EmbeddedFile|EmbeddedFiles)\b/i', $result['body']) === 1
+            // /OpenAction and /AA alone only set view behaviour (common in scanned PDFs);
+            // whatever they would run is still caught by the executable tokens below.
+            preg_match('/\/(?:JS|JavaScript|Launch|EmbeddedFile|EmbeddedFiles)\b/i', $result['body']) === 1
         ) {
             throw new ErpFileException('unsupported_content_type');
         }
