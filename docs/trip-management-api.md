@@ -19,6 +19,8 @@ Authorization follows Vehicle Information exactly (`middleware/require_trip_perm
 
 Permissions trip.read, trip.unlock, trip.confirm and trip.cut are granted only to AdminIT, Operation and Managing Director. All other roles are denied; frontend consumes profile permissions.
 
+Factory scope (`OpAccessScope`): an **Operation** user reaches only the factories assigned to them (`user_customer_access`); other roles reach every factory. It is checked in every trip route: `companies` (the list), `read`, `summary`, `unlock`, `confirm` and `cut` (the last three since 2026-12-16; before, a direct call could reach another factory). Another factory = 403 `PERMISSION_DENIED`.
+
 `POST /api/trip/unlock`, `/api/trip/confirm` and `/api/trip/cut` additionally require a trusted Origin, `Content-Type: application/json` and the session CSRF token (`AuthRequestSecurity` + `AuthSession::verifyCsrfToken`), like the other state-changing APIs. The body is limited to 4 KB. "Who unlocked / confirmed / cut" is taken from the server session (`displayName`, else `ERP user {id}`), never from the request.
 
 Authorization runs **before** the KPN DRIVER connection is checked or used.
@@ -95,10 +97,12 @@ Successful response (synthetic values):
 | `scanUntil` | End of the normal scan window (UTC): 1 h 30 after the last stop's planned time (it opens 30 min before the departure) |
 | `confirmedAt` / `confirmedAtThai` | Scan time (UTC / `HH:MM` Bangkok) |
 | `confirmedBy` | Who scanned (name + employee code at that time) |
+| `location` | Where the round was scanned, else `null` (2026-12-16, for the map in the round's panel): `{status, distanceM, nearMeters, phone: {lat, lng, accuracyM} \| null, vehicle: {lat, lng, at} \| null}`. `phone` = the driver's phone at the scan, `vehicle` = the vehicle's GPS (XSENSE) at that moment. Only these two points; never a track. `status` = `at_vehicle` · `away` · `no_phone_location` · `no_vehicle_gps` |
 | `unlock` | `{at, by, until, reason, active}` of the latest unlock, else `null` |
 | `canUnlock` | `missed`, still in the plan, today or before (any day back, with or without a driver; 2026-12-14). A hint for the button only; KPN DRIVER decides |
 | `opConfirm` | `{at, by, reason}` when OP confirmed it for the driver, else `null` (2026-12-14) |
 | `cut` | `{at, by, reason}` when OP cut it, else `null` (2026-12-14) |
+| `flags` | Scan warnings on a round the driver confirmed with their own card (2026-12-15; warn only, the trip still counts): `away` (more than 300 m from the vehicle), `no_phone_location`, `shared_code` (the employee code was used on another LINE account within 7 days). Unknown values are dropped; none = `[]` |
 | `canConfirm` | `missed` / `pending` / `unlocked`, still in the plan, today or before. A hint only: KPN DRIVER also refuses a day outside the factory's current billing cycle or a round whose scan window hasn't opened |
 | `canCut` | Any status but `cut`, still in the plan, today or before. A hint only (billing cycle as above) |
 
