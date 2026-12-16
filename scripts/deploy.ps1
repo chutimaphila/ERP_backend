@@ -180,6 +180,16 @@ try {
     } else {
         $createOpAccessDirectory = $true
     }
+    $vehicleInspectionRootEntries = @($rootListing.Files | Where-Object { $_.Name -ceq 'vehicle-inspection' })
+    $createVehicleInspectionDirectory = $false
+    if ($vehicleInspectionRootEntries.Count -gt 1) { throw 'Backend vehicle-inspection directory entry is ambiguous.' }
+    if ($vehicleInspectionRootEntries.Count -eq 1) {
+        $vehicleInspectionEntryKind = Get-BackendRemoteEntryKind -FileType ([string]$vehicleInspectionRootEntries[0].FileType)
+        if ($vehicleInspectionEntryKind -ceq 'symbolic_link') { throw 'Backend vehicle-inspection directory is a symbolic link.' }
+        if ($vehicleInspectionEntryKind -cne 'directory') { throw 'Backend vehicle-inspection directory entry has an unsupported type.' }
+    } else {
+        $createVehicleInspectionDirectory = $true
+    }
     foreach ($marker in $config.rootMarkers) {
         $script:CurrentSubStage = 'FileExists(root_marker)'
         $script:CurrentArtifact = if ($marker -in @('objects/AccountProfileLookup.php', 'objects/UserSignatureEndpoint.php')) { [string]$marker } else { $null }
@@ -226,7 +236,7 @@ try {
         $leaf = Split-Path -Leaf $entry.path
         $script:CurrentSubStage = 'RemoteParentVerification'
         if ($remoteParent -cnotin $presentEntries) {
-            if (Test-BackendPlannedRemoteParent -RelativeParent $remoteParent -VehicleRootEntryCount $vehicleRootEntries.Count -TripRootEntryCount $tripRootEntries.Count -BookingRootEntryCount $bookingRootEntries.Count -OpAccessRootEntryCount $opAccessRootEntries.Count -VirtualRootVerified $virtualRootVerified -BackendMarkersVerified $backendMarkersVerified) {
+            if (Test-BackendPlannedRemoteParent -RelativeParent $remoteParent -VehicleRootEntryCount $vehicleRootEntries.Count -TripRootEntryCount $tripRootEntries.Count -BookingRootEntryCount $bookingRootEntries.Count -OpAccessRootEntryCount $opAccessRootEntries.Count -VehicleInspectionRootEntryCount $vehicleInspectionRootEntries.Count -VirtualRootVerified $virtualRootVerified -BackendMarkersVerified $backendMarkersVerified) {
                 $existing[$entry.path] = $false
                 $plan += [pscustomobject]@{ path = $entry.path; action = ('upload after create /' + $remoteParent); localSha256 = $entry.sha256; remoteSha256 = $null }
                 continue
@@ -284,7 +294,7 @@ try {
         manifestSha256 = $manifestHash
         capturedUtc = (Get-Date).ToUniversalTime().ToString('o')
         status = $(if ($missingParents.Count -gt 0) { 'blocked' } else { 'read_only_dry_run_passed' })
-        directories = @([pscustomobject]@{ path = '/vehicle'; action = $(if ($createVehicleDirectory) { 'create after production approval' } else { 'already exists; no operation' }) }; [pscustomobject]@{ path = '/trip'; action = $(if ($createTripDirectory) { 'create after production approval' } else { 'already exists; no operation' }) }; [pscustomobject]@{ path = '/booking'; action = $(if ($createBookingDirectory) { 'create after production approval' } else { 'already exists; no operation' }) }; [pscustomobject]@{ path = '/op-access'; action = $(if ($createOpAccessDirectory) { 'create after production approval' } else { 'already exists; no operation' }) })
+        directories = @([pscustomobject]@{ path = '/vehicle'; action = $(if ($createVehicleDirectory) { 'create after production approval' } else { 'already exists; no operation' }) }; [pscustomobject]@{ path = '/trip'; action = $(if ($createTripDirectory) { 'create after production approval' } else { 'already exists; no operation' }) }; [pscustomobject]@{ path = '/booking'; action = $(if ($createBookingDirectory) { 'create after production approval' } else { 'already exists; no operation' }) }; [pscustomobject]@{ path = '/op-access'; action = $(if ($createOpAccessDirectory) { 'create after production approval' } else { 'already exists; no operation' }) }; [pscustomobject]@{ path = '/vehicle-inspection'; action = $(if ($createVehicleInspectionDirectory) { 'create after production approval' } else { 'already exists; no operation' }) })
         files = @($plan)
     }
     [IO.File]::WriteAllText($preflightPath, ((ConvertTo-Json -InputObject $preflightRecord -Depth 8) + [Environment]::NewLine), (New-Object System.Text.UTF8Encoding($false)))
@@ -335,6 +345,12 @@ try {
             $script:CurrentArtifact = $null
             if (-not $virtualRootVerified -or -not $backendMarkersVerified -or $opAccessRootEntries.Count -ne 0) { throw 'Backend op-access directory creation gate rejected the remote state.' }
             $session.CreateDirectory('/op-access')
+        }
+        if ($createVehicleInspectionDirectory) {
+            $script:CurrentSubStage = 'CreateDirectory(/vehicle-inspection)'
+            $script:CurrentArtifact = $null
+            if (-not $virtualRootVerified -or -not $backendMarkersVerified -or $vehicleInspectionRootEntries.Count -ne 0) { throw 'Backend vehicle-inspection directory creation gate rejected the remote state.' }
+            $session.CreateDirectory('/vehicle-inspection')
         }
         foreach ($entry in @($manifest.files | Sort-Object uploadOrder)) {
 
