@@ -117,6 +117,14 @@ function Get-BackendReadFailureCategory {
 
 function Assert-BackendManifest {
     param([Parameter(Mandatory = $true)]$Manifest)
+    if ($Manifest.release -ceq 'newerp-adminit-vehicle-update-20261217') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-adminit-vehicle-update-20261217.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '6475AED62D188765C971BF94BD9349BE66A2118C59B2471E14A6E3385C245DDE') { throw 'Pinned AdminIT vehicle update manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'AdminIT vehicle update manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-driver-info-20261216') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-driver-info-20261216.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '885D574FB5C00686CF4989A13B93DAD5CAEE03B1C8B8399E25EE428F6156F5E0') { throw 'Pinned driver info manifest rejected.' }
