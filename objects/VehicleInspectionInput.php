@@ -92,6 +92,18 @@ final class VehicleInspectionInput
      * @param mixed $body
      * @return array<string, mixed>
      */
+    /** Plan days must fall in the round's month or the month after it. */
+    public static function assertRoundWindow(string $date, int $year, int $month): void
+    {
+        $nextYear = $month === 12 ? $year + 1 : $year;
+        $nextMonth = $month === 12 ? 1 : $month + 1;
+        $first = sprintf('%04d-%02d-01', $year, $month);
+        $last = sprintf('%04d-%02d-%s', $nextYear, $nextMonth, date('t', mktime(0, 0, 0, $nextMonth, 1, $nextYear)));
+        if ($date < $first || $date > $last) {
+            throw new InvalidArgumentException("date must be between {$first} and {$last}.");
+        }
+    }
+
     public static function appointment($body, bool $create): array
     {
         $body = self::object($body);

@@ -162,4 +162,16 @@ foreach ([
     $assertions++;
 }
 
+// round window: the round's month or the next one (December rolls into January)
+VehicleInspectionInput::assertRoundWindow('2026-12-01', 2026, 12);
+VehicleInspectionInput::assertRoundWindow('2027-01-31', 2026, 12);
+VehicleInspectionInput::assertRoundWindow('2026-03-31', 2026, 2);
+$assertions += 3;
+foreach ([['2026-11-30', 2026, 12], ['2027-02-01', 2026, 12], ['2026-04-01', 2026, 2]] as [$date, $year, $month]) {
+    viRejects(static function () use ($date, $year, $month): void {
+        VehicleInspectionInput::assertRoundWindow($date, $year, $month);
+    }, "window {$date}");
+    $assertions++;
+}
+
 echo "VehicleInspectionInputTest: {$assertions} assertions passed\n";

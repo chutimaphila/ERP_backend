@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/VehicleInspectionInput.php';
 require_once __DIR__ . '/VehicleInspectionStore.php';
 
 /**
@@ -229,11 +230,8 @@ final class VehicleInspectionPlanStore
         $ids = $this->customerIds($input['customerCodes']);
         $this->db->beginTransaction();
         try {
-            $plan = $this->db->prepare('SELECT id FROM vi_plans WHERE id = ? FOR UPDATE');
-            $plan->execute([$input['planId']]);
-            if ($plan->fetchColumn() === false) {
-                throw new VehicleInspectionNotFound('Plan not found.');
-            }
+            [$year, $month] = $this->lockPlanRound($input['planId']);
+            VehicleInspectionInput::assertRoundWindow($input['date'], $year, $month);
             $this->db->prepare('INSERT INTO vi_appointments (plan_id, appointment_date, location, created_at) VALUES (?, ?, ?, ?)')
                 ->execute([$input['planId'], $input['date'], $input['location'], self::now()]);
             $id = (int) $this->db->lastInsertId();
@@ -246,6 +244,20 @@ final class VehicleInspectionPlanStore
         }
     }
 
+    /** Locks the plan row and returns its round's [year, month]. */
+    private function lockPlanRound(int $planId): array
+    {
+        $statement = $this->db->prepare(
+            'SELECT r.year, r.month FROM vi_plans p JOIN vi_rounds r ON r.id = p.round_id WHERE p.id = ? FOR UPDATE'
+        );
+        $statement->execute([$planId]);
+        $row = $statement->fetch(PDO::FETCH_ASSOC);
+        if ($row === false) {
+            throw new VehicleInspectionNotFound('Plan not found.');
+        }
+        return [(int) $row['year'], (int) $row['month']];
+    }
+
     /**
      * Any real change marks the appointment "plan changed" and clears every acknowledgement, so the OPs confirm again.
      * @return bool false when nothing changed (acknowledgements kept)
@@ -255,12 +267,14 @@ final class VehicleInspectionPlanStore
         $ids = $this->customerIds($input['customerCodes']);
         $this->db->beginTransaction();
         try {
-            $current = $this->db->prepare('SELECT appointment_date, location FROM vi_appointments WHERE id = ? FOR UPDATE');
+            $current = $this->db->prepare('SELECT plan_id, appointment_date, location FROM vi_appointments WHERE id = ? FOR UPDATE');
             $current->execute([$input['id']]);
             $row = $current->fetch(PDO::FETCH_ASSOC);
             if ($row === false) {
                 throw new VehicleInspectionNotFound('Appointment not found.');
             }
+            [$year, $month] = $this->lockPlanRound((int) $row['plan_id']);
+            VehicleInspectionInput::assertRoundWindow($input['date'], $year, $month);
             $factories = $this->db->prepare('SELECT customer_id FROM vi_appointment_factories WHERE appointment_id = ? ORDER BY customer_id');
             $factories->execute([$input['id']]);
             $currentIds = array_map('intval', $factories->fetchAll(PDO::FETCH_COLUMN));
