@@ -351,6 +351,7 @@ foreach ($vehicleRoles as $role) {
     $expectedProductionPolicy[$role][] = Permission::VEHICLE_EXPORT;
     if ($role === 'AdminIT') {
         $expectedProductionPolicy[$role][] = Permission::VEHICLE_CREATE;
+        $expectedProductionPolicy[$role][] = Permission::VEHICLE_UPDATE;
         $expectedProductionPolicy[$role][] = Permission::DRIVER_CREATE;
     }
     if (in_array($role, ['AdminIT', 'Managing Director'], true)) {
@@ -372,7 +373,7 @@ foreach ($vehicleRoles as $role) {
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::DRIVER_READ), 'Confirmed system role did not receive driver.read.');
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_READ), 'Approved system role did not receive vehicle.read.');
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_EXPORT), 'Approved system role did not receive vehicle.export.');
-    rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_UPDATE) === in_array($role, ['Admin', 'AdminHR'], true), 'vehicle.update is not exclusive to Admin.');
+    rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_UPDATE) === in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true), 'vehicle.update must belong to Admin, AdminHR and AdminIT only.');
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_CREATE) === ($role === 'AdminIT'), 'vehicle.create is not exclusive to Admin.');
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_DELETE) === ($role === 'Admin'), 'vehicle.delete is not exclusive to Admin.');
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::DRIVER_EXPORT), 'Approved system role did not receive driver.export.');
