@@ -337,7 +337,7 @@ $productionPolicy = require __DIR__ . '/../config/authorization.php';
 $vehicleRoles = ['Account', 'Operation', 'Marketing', 'Maintenance', 'Admin', 'AdminHR', 'Managing Director', 'Safety', 'AdminIT'];
 $expectedProductionPolicy = [];
 foreach ($vehicleRoles as $role) {
-    $expectedProductionPolicy[$role] = in_array($role, ['AdminIT', 'Operation', 'Managing Director'], true) ? [Permission::TRIP_READ, Permission::TRIP_UNLOCK, Permission::TRIP_CONFIRM, Permission::TRIP_CUT, Permission::DRIVER_READ, Permission::DRIVER_EXPORT] : [Permission::DRIVER_READ, Permission::DRIVER_EXPORT];
+    $expectedProductionPolicy[$role] = in_array($role, ['AdminIT', 'Operation', 'Managing Director'], true) ? [Permission::TRIP_READ, Permission::TRIP_UNLOCK, Permission::TRIP_CONFIRM, Permission::TRIP_CUT, Permission::CONDUCT_READ, Permission::CONDUCT_WRITE, Permission::DRIVER_READ, Permission::DRIVER_EXPORT] : [Permission::DRIVER_READ, Permission::DRIVER_EXPORT];
     if (in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true)) {
         $expectedProductionPolicy[$role][] = Permission::DRIVER_SENSITIVE_READ;
     }
