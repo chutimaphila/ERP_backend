@@ -48,6 +48,7 @@ The client (`objects/KpnDriverClient.php`) uses cURL over HTTPS with peer verifi
 | --- | --- |
 | `company` | Factory name from `/api/trip/companies` (`A–Z a–z 0–9 space . _ & ( ) -`, up to 100) |
 | `date` | `YYYY-MM-DD` (Christian year) |
+| `by` | Optional (2026-12-18): `shift` = the **shift day** (วันกะ): an out round before 12:00 belongs to the day before (the night shift that came in at 20:00 goes home at 05:00 / 08:00 the next morning and is billed on the day it started), so a day holds its own rounds plus the next morning's early out rounds; `date` = the calendar day of the round. Not sent = `date`, as before. Anything else = 400 |
 
 Successful response (synthetic values):
 
@@ -114,6 +115,7 @@ For the page **OPERATION CONTROL → สรุปเที่ยววิ่ง*
 | --- | --- |
 | `company` | As `/api/trip/read` |
 | `from`, `to` | `YYYY-MM-DD`, `from` ≤ `to`, at most **31 days** (a calendar month or a 21–20 billing cycle; KPN DRIVER answers at most 31 days per call) |
+| `by` | As `/api/trip/read`: `shift` = shift days `from`..`to`, `date` = calendar days |
 
 Successful response (synthetic values):
 
@@ -155,6 +157,7 @@ Successful response (synthetic values):
 | `trips` | Every round of the period. A round taken out of the plan is left out unless it was confirmed before that |
 | `status` | `confirmed` (scanned by the driver, or confirmed by OP for the driver) · `missed` · `pending` · `unlocked` · `cut` (OP cut it; never counts) |
 | `driver` | Who drove it: the holder at the round's time, else the ERP's regular driver of the vehicle; `null` = neither |
+| `date` / `shiftDate` | The round's calendar day / the shift day KPN DRIVER puts it on (2026-12-18; the same for every round except an out round before 12:00, whose `shiftDate` is the day before). `shiftDate` is `null` from an older KPN DRIVER. `/api/trip/read` rows carry both too, and both answers echo `by` |
 | `confirmedBy` / `confirmedAtThai` | Who scanned and when (`HH:MM` Bangkok); `null` when OP confirmed it |
 | `opConfirm` / `cut` | `{by, reason}` when OP confirmed it for the driver / cut it, else `null` |
 

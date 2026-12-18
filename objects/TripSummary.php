@@ -74,6 +74,8 @@ final class TripSummary
             $route = is_array($trip['route'] ?? null) ? $trip['route'] : [];
             $rows[] = [
                 'date' => $date,
+                // the shift day KPN DRIVER puts the round on (2026-12-18); null from an older KPN DRIVER
+                'shiftDate' => self::text($trip, 'shiftDate'),
                 'busNo' => $busNo,
                 'roundTime' => $roundTime,
                 'direction' => $direction,

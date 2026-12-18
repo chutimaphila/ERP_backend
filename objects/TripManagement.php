@@ -64,6 +64,25 @@ final class TripManagement
     }
 
     /**
+     * How rounds are put on days (2026-12-18): `shift` = KPN DRIVER's shift day (an out round before the cut-off,
+     * 12:00, belongs to the day before: the night shift that came in at 20:00), `date` = the calendar day of the round.
+     * Nothing sent = `date`, as before.
+     *
+     * @param mixed $value
+     */
+    public static function by($value): string
+    {
+        if ($value === null || $value === '') {
+            return 'date';
+        }
+        if ($value !== 'date' && $value !== 'shift') {
+            throw new InvalidArgumentException('Invalid count mode.');
+        }
+
+        return $value;
+    }
+
+    /**
      * The body of POST /api/trip/unlock.
      *
      * @param mixed $body decoded JSON
@@ -172,6 +191,8 @@ final class TripManagement
             $route = is_array($trip['route'] ?? null) ? $trip['route'] : [];
             $rows[] = [
                 'date' => $date,
+                // the shift day KPN DRIVER puts the round on (2026-12-18); null from an older KPN DRIVER
+                'shiftDate' => self::nullableText($trip, 'shiftDate'),
                 'busNo' => self::text($trip, 'busNo'),
                 'roundTime' => self::text($trip, 'roundTime'),
                 'direction' => self::text($trip, 'direction'),
