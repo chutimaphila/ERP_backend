@@ -14,6 +14,7 @@ class Database
 
     private const ALLOWED_DATABASES = [
         'kpattgroup_admin',
+        'kpattgroup_checkin',
         'kpattgroup_mk',
         'kpattgroup_op',
         'kpattgroup_user',
