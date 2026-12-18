@@ -141,7 +141,7 @@ try {
     $mk = Database::connect('kpattgroup_mk');
     $plans = new VehicleInspectionPlanStore($db, $admin, $mk, Database::connect('kpattgroup_user'));
     // plans: the round is reused by year/round number; month mismatch and a second plan for the same group are 409
-    $planInput = ['year' => 2099, 'roundNo' => 1, 'month' => 12, 'vehicleGroup' => 'subcontract', 'title' => 'Synthetic plan'];
+    $planInput = ['year' => 2099, 'roundNo' => 1, 'month' => 12, 'vehicleGroup' => 'subcontract', 'title' => 'Synthetic plan', 'open' => true];
     $created = $plans->createPlan($planInput, $actor);
     $planId = $created['id'];
     storeAssert($created['roundId'] === $roundId, 'Plan did not reuse the round.');
@@ -246,6 +246,25 @@ try {
     storeAssert($store->listInspections($roundId, null) === [], 'Delete did not remove corrections.');
     storeAssert((int) $db->query("SELECT COUNT(*) FROM vi_inspection_items WHERE inspection_id IN ({$first}, {$second})")->fetchColumn() === 0, 'Items left behind.');
     $assertions += 4;
+    // round status toggle and whole-round delete: a new round starts closed; delete takes plans, entries, corrections, images
+    $fresh = $plans->createPlan(['roundNo' => 2, 'open' => false] + $planInput, $actor);
+    $freshRound = static function () use ($store, $fresh): array {
+        return array_values(array_filter($store->listRounds(null), static function (array $r) use ($fresh): bool { return $r['id'] === $fresh['roundId']; }))[0];
+    };
+    storeAssert($freshRound()['status'] === 'closed', 'New round did not start closed.');
+    $store->openRound($fresh['roundId']);
+    storeAssert($freshRound()['status'] === 'open', 'Round did not reopen.');
+    $plans->createPlan(['roundNo' => 2, 'vehicleGroup' => 'company'] + $planInput, $actor);
+    $delFirst = $store->createInspection(storeInput($fresh['roundId'], $v1, null, [3 => 'Broken']), $actor)['id'];
+    $delCorrection = $store->createInspection(storeInput($fresh['roundId'], $v1, $delFirst, [3 => 'Still']), $actor)['id'];
+    $store->addImage($delCorrection, 3, null, str_repeat('e', 32) . '.jpg', 100);
+    storeAssert($store->roundDeletePreview($fresh['roundId']) === ['plans' => 2, 'inspections' => 2, 'images' => 1], 'Delete preview counts wrong.');
+    storeAssert($store->deleteRound($fresh['roundId']) === [str_repeat('e', 32) . '.jpg'], 'Round delete did not return the image file.');
+    $left = $db->prepare('SELECT (SELECT COUNT(*) FROM vi_rounds WHERE id = ?) + (SELECT COUNT(*) FROM vi_plans WHERE round_id = ?) + (SELECT COUNT(*) FROM vi_inspections WHERE round_id = ?)');
+    $left->execute([$fresh['roundId'], $fresh['roundId'], $fresh['roundId']]);
+    storeAssert((int) $left->fetchColumn() === 0, 'Round delete left rows behind.');
+    storeExpect(VehicleInspectionNotFound::class, static function () use ($store, $fresh): void { $store->deleteRound($fresh['roundId']); }, 'deleting a round twice');
+    $assertions += 6;
     // registrations: pending is editable; accepted waits for AdminHR; decided ones are locked
     $registrations = new VehicleInspectionRegistrationStore($db);
     $regItems = array_map(static function (int $no): array { return ['itemNo' => $no, 'result' => $no === 5 ? 'FAIL' : 'PASS', 'problemType' => 'Test', 'description' => 'Synthetic']; }, range(1, 32));

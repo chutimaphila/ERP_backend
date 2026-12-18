@@ -82,6 +82,66 @@ final class VehicleInspectionStore
         }
     }
 
+    /** Reopens a closed round (new entries allowed again; Operation users see its plans). */
+    public function openRound(int $id): void
+    {
+        $statement = $this->db->prepare('UPDATE vi_rounds SET status = \'open\', closed_at = NULL WHERE id = ?');
+        $statement->execute([$id]);
+        if ($statement->rowCount() === 0 && !$this->roundStatus($id)) {
+            throw new VehicleInspectionNotFound('Round not found.');
+        }
+    }
+
+    /** @return array{plans:int, inspections:int, images:int} what deleteRound would remove, for the confirm dialog */
+    public function roundDeletePreview(int $id): array
+    {
+        if (!$this->roundStatus($id)) {
+            throw new VehicleInspectionNotFound('Round not found.');
+        }
+        $count = function (string $sql) use ($id): int {
+            $statement = $this->db->prepare($sql);
+            $statement->execute([$id]);
+            return (int) $statement->fetchColumn();
+        };
+        return [
+            'plans' => $count('SELECT COUNT(*) FROM vi_plans WHERE round_id = ?'),
+            'inspections' => $count('SELECT COUNT(*) FROM vi_inspections WHERE round_id = ?'),
+            'images' => $count('SELECT COUNT(*) FROM vi_inspection_images g JOIN vi_inspections i ON i.id = g.inspection_id WHERE i.round_id = ?'),
+        ];
+    }
+
+    /**
+     * Hard-deletes a round with everything in it: its plans (and appointments), inspections, corrections, items,
+     * additions and image rows. Returns the image file names to remove after the commit.
+     * @return list<string>
+     */
+    public function deleteRound(int $id): array
+    {
+        $this->db->beginTransaction();
+        try {
+            $lock = $this->db->prepare('SELECT id FROM vi_rounds WHERE id = ? FOR UPDATE');
+            $lock->execute([$id]);
+            if ($lock->fetchColumn() === false) {
+                throw new VehicleInspectionNotFound('Round not found.');
+            }
+            $files = $this->db->prepare(
+                'SELECT g.filename FROM vi_inspection_images g JOIN vi_inspections i ON i.id = g.inspection_id WHERE i.round_id = ?'
+            );
+            $files->execute([$id]);
+            $filenames = $files->fetchAll(PDO::FETCH_COLUMN);
+            // parent_id has no CASCADE (see migration), so corrections go first; they share the round of their parent
+            $this->db->prepare('DELETE FROM vi_inspections WHERE round_id = ? AND parent_id IS NOT NULL')->execute([$id]);
+            $this->db->prepare('DELETE FROM vi_inspections WHERE round_id = ?')->execute([$id]);
+            $this->db->prepare('DELETE FROM vi_plans WHERE round_id = ?')->execute([$id]);
+            $this->db->prepare('DELETE FROM vi_rounds WHERE id = ?')->execute([$id]);
+            $this->db->commit();
+            return $filenames;
+        } catch (Throwable $exception) {
+            $this->db->rollBack();
+            throw $exception;
+        }
+    }
+
     /** @return list<array<string, mixed>> entries of a round without checklist details */
     public function listInspections(int $roundId, ?array $allowedCodes): array
     {

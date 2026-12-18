@@ -43,6 +43,8 @@ final class VehicleInspectionInput
             'month' => self::intRange($body['month'] ?? null, 1, 12, 'month'),
             'vehicleGroup' => $group,
             'title' => self::requiredText($body['title'] ?? null, 'title', 255),
+            // status of a newly created round; starts closed unless the user switched it on
+            'open' => ($body['open'] ?? false) === true,
         ];
     }
 

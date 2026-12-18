@@ -63,7 +63,8 @@ final class VehicleInspectionPlanStore
     }
 
     /**
-     * Creates a plan; its round (year, round number) is reused or created. 409 when the round exists with another
+     * Creates a plan; its round (year, round number) is reused or created (status from $input['open']; an existing
+     * round keeps its status). 409 when the round exists with another
      * month, or the round already has a plan for this vehicle group.
      * @return array{id:int, roundId:int}
      */
@@ -76,8 +77,10 @@ final class VehicleInspectionPlanStore
             $row = $round->fetch(PDO::FETCH_ASSOC);
             if ($row === false) {
                 $this->db->prepare(
-                    'INSERT INTO vi_rounds (year, round_no, month, status, created_by_user_id, created_by_name, created_at) VALUES (?, ?, ?, \'open\', ?, ?, ?)'
-                )->execute([$input['year'], $input['roundNo'], $input['month'], $actor['id'], $actor['name'], self::now()]);
+                    'INSERT INTO vi_rounds (year, round_no, month, status, created_by_user_id, created_by_name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+                )->execute([
+                    $input['year'], $input['roundNo'], $input['month'], $input['open'] ? 'open' : 'closed', $actor['id'], $actor['name'], self::now(),
+                ]);
                 $roundId = (int) $this->db->lastInsertId();
             } elseif ((int) $row['month'] !== $input['month']) {
                 throw new VehicleInspectionConflict('This round already exists with another month.');

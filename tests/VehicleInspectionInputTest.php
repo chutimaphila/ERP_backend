@@ -124,8 +124,13 @@ foreach ([
 
 // plans: vehicle group is an allow-list, title required
 $plan = VehicleInspectionInput::plan(['year' => 2026, 'roundNo' => 4, 'month' => 12, 'vehicleGroup' => 'subcontract', 'title' => ' Plan ']);
-viAssert($plan === ['year' => 2026, 'roundNo' => 4, 'month' => 12, 'vehicleGroup' => 'subcontract', 'title' => 'Plan'], 'Plan shape is wrong.');
+viAssert($plan === ['year' => 2026, 'roundNo' => 4, 'month' => 12, 'vehicleGroup' => 'subcontract', 'title' => 'Plan', 'open' => false], 'Plan shape is wrong.');
 $assertions++;
+// a new round starts closed; only a JSON true opens it
+foreach ([[true, true], ['true', false], [1, false]] as [$sent, $expected]) {
+    viAssert(VehicleInspectionInput::plan(['year' => 2026, 'roundNo' => 4, 'month' => 12, 'vehicleGroup' => 'company', 'title' => 'P', 'open' => $sent])['open'] === $expected, 'Plan open flag is wrong.');
+    $assertions++;
+}
 foreach (['bad group' => ['vehicleGroup' => 'other'], 'no title' => ['title' => ''], 'round 5' => ['roundNo' => 5]] as $label => $override) {
     viRejects(static function () use ($override): void {
         VehicleInspectionInput::plan($override + ['year' => 2026, 'roundNo' => 4, 'month' => 12, 'vehicleGroup' => 'company', 'title' => 'P']);
