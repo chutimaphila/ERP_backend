@@ -337,7 +337,7 @@ $productionPolicy = require __DIR__ . '/../config/authorization.php';
 $vehicleRoles = ['Account', 'Operation', 'Marketing', 'Maintenance', 'Admin', 'AdminHR', 'Managing Director', 'Safety', 'AdminIT'];
 $expectedProductionPolicy = [];
 foreach ($vehicleRoles as $role) {
-    $expectedProductionPolicy[$role] = in_array($role, ['AdminIT', 'Operation', 'Managing Director'], true) ? [Permission::TRIP_READ, Permission::TRIP_UNLOCK, Permission::TRIP_CONFIRM, Permission::TRIP_CUT, Permission::DRIVER_READ, Permission::DRIVER_EXPORT] : [Permission::DRIVER_READ, Permission::DRIVER_EXPORT];
+    $expectedProductionPolicy[$role] = in_array($role, ['AdminIT', 'Operation', 'Managing Director'], true) ? [Permission::TRIP_READ, Permission::TRIP_UNLOCK, Permission::TRIP_CONFIRM, Permission::TRIP_CUT, Permission::CONDUCT_READ, Permission::CONDUCT_WRITE, Permission::DRIVER_READ, Permission::DRIVER_EXPORT] : [Permission::DRIVER_READ, Permission::DRIVER_EXPORT];
     if (in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true)) {
         $expectedProductionPolicy[$role][] = Permission::DRIVER_SENSITIVE_READ;
     }
@@ -351,6 +351,7 @@ foreach ($vehicleRoles as $role) {
     $expectedProductionPolicy[$role][] = Permission::VEHICLE_EXPORT;
     if ($role === 'AdminIT') {
         $expectedProductionPolicy[$role][] = Permission::VEHICLE_CREATE;
+        $expectedProductionPolicy[$role][] = Permission::VEHICLE_UPDATE;
         $expectedProductionPolicy[$role][] = Permission::DRIVER_CREATE;
     }
     if (in_array($role, ['AdminIT', 'Managing Director'], true)) {
@@ -389,7 +390,7 @@ foreach ($vehicleRoles as $role) {
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::DRIVER_READ), 'Confirmed system role did not receive driver.read.');
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_READ), 'Approved system role did not receive vehicle.read.');
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_EXPORT), 'Approved system role did not receive vehicle.export.');
-    rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_UPDATE) === in_array($role, ['Admin', 'AdminHR'], true), 'vehicle.update is not exclusive to Admin.');
+    rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_UPDATE) === in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true), 'vehicle.update must belong to Admin, AdminHR and AdminIT only.');
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_CREATE) === ($role === 'AdminIT'), 'vehicle.create is not exclusive to Admin.');
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_DELETE) === ($role === 'Admin'), 'vehicle.delete is not exclusive to Admin.');
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::DRIVER_EXPORT), 'Approved system role did not receive driver.export.');

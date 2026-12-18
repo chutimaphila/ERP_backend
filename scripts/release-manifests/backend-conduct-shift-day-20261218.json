@@ -1,0 +1,150 @@
+{
+    "application": "NEWERP Backend",
+    "release": "newerp-conduct-shift-day-20261218",
+    "version": "newerp-conduct-shift-day-20261218",
+    "target": {
+        "host": "kpattgroup.com",
+        "protocol": "ExplicitTls",
+        "port": 21,
+        "username": "dev-kpatt-backend@kpattgroup.com",
+        "remoteRoot": "/",
+        "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+    },
+    "files": [
+        {
+            "path": "objects/Permission.php",
+            "destination": "/objects/Permission.php",
+            "size": 2229,
+            "sha256": "7abc3252dc67ffc904ffd3acff9c3d7ccf8eb1d5ddf11b43b7b97459d622f44d",
+            "classification": "runtime",
+            "uploadOrder": 1,
+            "rollbackOrder": 15
+        },
+        {
+            "path": "config/authorization.php",
+            "destination": "/config/authorization.php",
+            "size": 2334,
+            "sha256": "ba036f20ae8a82f7b76b5c76421f438e9d0a17325cba712b0cde28931b9c274d",
+            "classification": "runtime",
+            "uploadOrder": 2,
+            "rollbackOrder": 14
+        },
+        {
+            "path": "objects/ConductDirectory.php",
+            "destination": "/objects/ConductDirectory.php",
+            "size": 5642,
+            "sha256": "71540d7e20be4f1cdda84b413d4c1b263de71a3613156c830f36be6d1cd36234",
+            "classification": "runtime",
+            "uploadOrder": 3,
+            "rollbackOrder": 13
+        },
+        {
+            "path": "objects/ConductScore.php",
+            "destination": "/objects/ConductScore.php",
+            "size": 11354,
+            "sha256": "30b3cb108b1d5b7fb0d6f469b863a80302bbfb2938b41ae1d48345bb3e12b2f1",
+            "classification": "runtime",
+            "uploadOrder": 4,
+            "rollbackOrder": 12
+        },
+        {
+            "path": "objects/TripManagement.php",
+            "destination": "/objects/TripManagement.php",
+            "size": 17360,
+            "sha256": "a36cb44db7e745c7367d9863984b2f6c29ac1909457ea82bff72fd746de607fd",
+            "classification": "runtime",
+            "uploadOrder": 5,
+            "rollbackOrder": 11
+        },
+        {
+            "path": "objects/TripSummary.php",
+            "destination": "/objects/TripSummary.php",
+            "size": 6325,
+            "sha256": "1225fe66bbf5d8220e68bc37662338bb47abc58ef60415ac894a07bd387d0487",
+            "classification": "runtime",
+            "uploadOrder": 6,
+            "rollbackOrder": 10
+        },
+        {
+            "path": "trip/conduct_common.php",
+            "destination": "/trip/conduct_common.php",
+            "size": 2049,
+            "sha256": "4a096ee8b86daa4f9d08cedf5637839892390130975748cba1390af771ee7e98",
+            "classification": "runtime",
+            "uploadOrder": 7,
+            "rollbackOrder": 9
+        },
+        {
+            "path": "trip/conduct_factories.php",
+            "destination": "/trip/conduct_factories.php",
+            "size": 1352,
+            "sha256": "f768455570e9470d9e673686d6d9d40dc99ccca1013318ce454e7756af490ba8",
+            "classification": "runtime",
+            "uploadOrder": 8,
+            "rollbackOrder": 8
+        },
+        {
+            "path": "trip/conduct_drivers.php",
+            "destination": "/trip/conduct_drivers.php",
+            "size": 2014,
+            "sha256": "2ed1b94c712c2feeb5ae4bab4d99c50a2e846914867d415f8f566a8fbf1207a5",
+            "classification": "runtime",
+            "uploadOrder": 9,
+            "rollbackOrder": 7
+        },
+        {
+            "path": "trip/conduct_history.php",
+            "destination": "/trip/conduct_history.php",
+            "size": 1712,
+            "sha256": "2c22cc98b083f0b6de6063613decff1af5f77cc8ae66178f0c4f2b975ed6595b",
+            "classification": "runtime",
+            "uploadOrder": 10,
+            "rollbackOrder": 6
+        },
+        {
+            "path": "trip/conduct_record.php",
+            "destination": "/trip/conduct_record.php",
+            "size": 2754,
+            "sha256": "b7737736a7cca76a1afee2b772d8c06c2f216a3c1f3c9b12ae19d300c01d6662",
+            "classification": "runtime",
+            "uploadOrder": 11,
+            "rollbackOrder": 5
+        },
+        {
+            "path": "trip/conduct_cancel.php",
+            "destination": "/trip/conduct_cancel.php",
+            "size": 2395,
+            "sha256": "6dcf3db1880063535f7bb3735a0a0ff67c5582483c64dcc9b21ee690b780c217",
+            "classification": "runtime",
+            "uploadOrder": 12,
+            "rollbackOrder": 4
+        },
+        {
+            "path": "trip/read.php",
+            "destination": "/trip/read.php",
+            "size": 2432,
+            "sha256": "61302f8db57e9962b8fbb5b81ff2d0ae131170e61e4ec797baaf6aade71369f6",
+            "classification": "runtime",
+            "uploadOrder": 13,
+            "rollbackOrder": 3
+        },
+        {
+            "path": "trip/summary.php",
+            "destination": "/trip/summary.php",
+            "size": 3088,
+            "sha256": "a25ac43dc2054b4952aff35786284c79edac1d7818c62989329ed917564ecb7e",
+            "classification": "runtime",
+            "uploadOrder": 14,
+            "rollbackOrder": 2
+        },
+        {
+            "path": "config/api_routes.php",
+            "destination": "/config/api_routes.php",
+            "size": 7291,
+            "sha256": "1c6cb924753371ea41d25f7ee4b3d5b0c8400d66fb89cf6ae29faf6d9c75dc40",
+            "classification": "runtime",
+            "uploadOrder": 15,
+            "rollbackOrder": 1
+        }
+    ]
+}

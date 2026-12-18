@@ -11,6 +11,8 @@ final class Permission
     public const TRIP_UNLOCK = 'trip.unlock';
     public const TRIP_CONFIRM = 'trip.confirm';
     public const TRIP_CUT = 'trip.cut';
+    public const CONDUCT_READ = 'conduct.read';
+    public const CONDUCT_WRITE = 'conduct.write';
     public const DRIVER_READ = 'driver.read';
     public const DRIVER_CREATE = 'driver.create';
     public const DRIVER_UPDATE = 'driver.update';
@@ -39,6 +41,8 @@ final class Permission
             self::TRIP_UNLOCK,
             self::TRIP_CONFIRM,
             self::TRIP_CUT,
+            self::CONDUCT_READ,
+            self::CONDUCT_WRITE,
             self::SAFEOP_LOGIN,
             self::DRIVER_SEARCH,
             self::DRIVER_READ,
