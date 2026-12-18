@@ -17,6 +17,7 @@
 - Production auth stays disabled by default (STANDALONE_ERP_AUTH_ENABLED=false, deny_all). mapped_user needs IT approval.
 - Roles: config/authorization.php is the source to check.
 - trip.read / trip.unlock / trip.confirm / trip.cut: AdminIT, Operation, Managing Director only (unlock, confirm and cut need Origin + CSRF).
+- conduct.read / conduct.write (คะแนนความประพฤติ, docs/conduct-score-api.md): AdminIT, Operation, Managing Director only (record and cancel need Origin + CSRF). Handlers live in trip/conduct_*.php.
 
 ## Feature flags: keep off
 - Signature storage stays in blob mode; dual-write and file-only disabled. No application migration.
