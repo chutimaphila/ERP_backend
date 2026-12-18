@@ -69,7 +69,7 @@ $script:Allowed = @(
     'vehicle/filters.php',
     'config/api_routes.php'
 )
-$script:AllowedParentDirectories = @('account', 'auth', 'config', 'driver', 'middleware', 'objects', 'user', 'vehicle', 'trip', 'booking', 'op-access')
+$script:AllowedParentDirectories = @('account', 'auth', 'config', 'driver', 'middleware', 'objects', 'user', 'vehicle', 'trip', 'booking', 'op-access', 'vehicle-inspection')
 $script:ExpectedRootMarkers = @('production_api.php', 'composer.json', 'config/api_routes.php', 'objects/ApiRouteDispatcher.php', 'objects/AccountProfileLookup.php', 'objects/UserSignatureEndpoint.php')
 $script:ExpectedForbiddenRootMarkers = @('index.html', 'static')
 
@@ -248,12 +248,14 @@ function Test-BackendPlannedRemoteParent {
         [int]$TripRootEntryCount = -1,
         [int]$BookingRootEntryCount = -1,
         [int]$OpAccessRootEntryCount = -1,
+        [int]$VehicleInspectionRootEntryCount = -1,
         [Parameter(Mandatory = $true)][bool]$VirtualRootVerified,
         [Parameter(Mandatory = $true)][bool]$BackendMarkersVerified
     )
     return $VirtualRootVerified -and $BackendMarkersVerified -and
         (($RelativeParent -ceq 'vehicle' -and $VehicleRootEntryCount -eq 0) -or ($RelativeParent -ceq 'trip' -and $TripRootEntryCount -eq 0) -or
-         ($RelativeParent -ceq 'booking' -and $BookingRootEntryCount -eq 0) -or ($RelativeParent -ceq 'op-access' -and $OpAccessRootEntryCount -eq 0))
+         ($RelativeParent -ceq 'booking' -and $BookingRootEntryCount -eq 0) -or ($RelativeParent -ceq 'op-access' -and $OpAccessRootEntryCount -eq 0) -or
+         ($RelativeParent -ceq 'vehicle-inspection' -and $VehicleInspectionRootEntryCount -eq 0))
 }
 
 function Test-BackendTempPath {

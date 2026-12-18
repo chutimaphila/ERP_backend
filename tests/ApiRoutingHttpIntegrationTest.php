@@ -181,6 +181,14 @@ try {
     [$supportOptionsStatus] = apiRoutingRequest($base . '/api/driver-support/driver', 'OPTIONS');
     apiRoutingAssert($supportOptionsStatus === 405, 'Driver Support endpoint-owned OPTIONS behavior changed.');
 
+    // Local loopback GET passes the shared vehicle.read guard (see VehicleLocalReadAccessTest; Production
+    // enforcement is covered by VehicleAuthorizationTest). Invalid queries must be rejected with 400 before
+    // any database connection, so this routing check never reads a database.
+    [$vehicleStatus] = apiRoutingRequest($base . '/api/vehicle-inspection/vehicle');
+    apiRoutingAssert($vehicleStatus === 400, 'Vehicle lookup route did not validate the query before database access.');
+    [$vehicleSearchStatus] = apiRoutingRequest($base . '/api/vehicle-inspection/search?page=0');
+    apiRoutingAssert($vehicleSearchStatus === 400, 'Vehicle search route did not validate the query before database access.');
+
     [$incidentStatus, $incidentBody] = apiRoutingRequest($base . '/download/incident_report.php');
     apiRoutingAssert($incidentStatus === 200 && $incidentBody === '', 'Legacy empty Incident Report placeholder compatibility changed.');
 

@@ -14,7 +14,7 @@
 - Validate the Microsoft ID token server-side. Never trust identity or roles from the frontend.
 - Enforce authentication, authorization, Origin and CSRF on the server.
 - ERP tokens stay server-side. POST /api/user/365login is an unverified contract: do not rely on it.
-- Production auth stays disabled by default (STANDALONE_ERP_AUTH_ENABLED=false, deny_all). mapped_user needs IT approval.
+- Production auth is enabled in the Production .env (owner confirmed 2026-12-15). .env.example keeps the safe defaults (STANDALONE_ERP_AUTH_ENABLED=false, deny_all) for new machines; see docs/deployment.md.
 - Roles: config/authorization.php is the source to check.
 - trip.read / trip.unlock / trip.confirm / trip.cut: AdminIT, Operation, Managing Director only (unlock, confirm and cut need Origin + CSRF).
 - conduct.read / conduct.write (คะแนนความประพฤติ, docs/conduct-score-api.md): AdminIT, Operation, Managing Director only (record and cancel need Origin + CSRF). Handlers live in trip/conduct_*.php.
