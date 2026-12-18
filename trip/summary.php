@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 // GET /api/trip/summary?company=SOLSTICE&from=Y-m-d&to=Y-m-d: a factory's rounds over a period (at most 31 days)
-// for "สรุปเที่ยววิ่ง", plus every vehicle of the factory.
+// for "สรุปเที่ยววิ่ง", plus every vehicle of the factory. &by=shift|date (2026-12-18): shift day or calendar day.
 require_once __DIR__ . '/../config/core.php';
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     sendResponse(405, 'error', 'Method not allowed.');
@@ -15,6 +15,7 @@ $user = requireTripPermission(Permission::TRIP_READ);
 try {
     $company = TripManagement::company($_GET['company'] ?? null);
     $period = TripSummary::period($_GET['from'] ?? null, $_GET['to'] ?? null);
+    $by = TripManagement::by($_GET['by'] ?? null);
 } catch (InvalidArgumentException $exception) {
     sendResponse(400, 'error', $exception->getMessage(), ['code' => 'INVALID_REQUEST']);
 }
@@ -33,7 +34,7 @@ if (!OpAccessScope::companyAllowed($allowed, $company)) {
 $client = requireKpnDriverService();
 
 try {
-    $answer = $client->request('GET', '/trips', ['company' => $company, 'from' => $period['from'], 'to' => $period['to']]);
+    $answer = $client->request('GET', '/trips', ['company' => $company, 'from' => $period['from'], 'to' => $period['to'], 'by' => $by]);
     if ($answer['status'] !== 200) {
         sendResponse(400, 'error', 'Invalid request.', ['code' => 'INVALID_REQUEST']);
     }
@@ -59,6 +60,7 @@ sendResponse(200, 'success', 'Trip summary retrieved successfully.', [
     'company' => $company,
     'from' => $period['from'],
     'to' => $period['to'],
+    'by' => $by,
     'today' => $today,
     'vehicles' => $vehicles,
     'trips' => $trips,

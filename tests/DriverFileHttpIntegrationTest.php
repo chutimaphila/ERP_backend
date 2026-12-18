@@ -154,9 +154,13 @@ driverFileRunServer('production', 'true', static function (string $base): void {
 
 driverFileRunServer('local', 'true', static function (string $base): void {
     [$status, $body] = driverFileHttpCall($base . '/driver/health-check-document.php?code=synthetic-code');
-    driverFileHttpAssert($status === 401, 'Local enabled endpoint did not require an ERP-authenticated session.');
+    driverFileHttpAssert($status === 401, 'Local enabled endpoint did not require an ERP-authenticated session (HTTP ' . $status . ', body=' . $body . ').');
     driverFileHttpAssert(strpos($body, 'synthetic-code') === false, 'Unauthorized response leaked CODE.');
-});
+}, [
+    // Pin the local profile flow so the result does not depend on the checkout's .env.
+    'ACCOUNT_PROFILE_LOCAL_M365_ENABLED' => 'true',
+    'STANDALONE_ERP_AUTH_ENABLED' => 'false',
+]);
 
 driverFileRunServer('local', 'false', static function (string $base): void {
     [$status] = driverFileHttpCall($base . '/driver/health-check-document.php?code=synthetic-code');

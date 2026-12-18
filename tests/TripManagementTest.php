@@ -82,6 +82,17 @@ tripAssert(TripManagement::unlockedBy([]) === 'ERP user', 'Empty fallback not us
 tripAssert(mb_strlen(TripManagement::unlockedBy(['displayName' => str_repeat('ข', 150)])) === 100, 'Name not cut at 100.');
 $assertions += 4;
 
+// by: the shift day or the calendar day (2026-12-18); nothing sent = the calendar day, as before
+tripAssert(TripManagement::by(null) === 'date' && TripManagement::by('') === 'date', 'Nothing sent must mean date.');
+tripAssert(TripManagement::by('shift') === 'shift' && TripManagement::by('date') === 'date', 'Valid modes must pass.');
+$assertions += 2;
+foreach (['SHIFT', 'calendar', ['shift'], 1] as $bad) {
+    tripExpectInvalid(static function () use ($bad): void {
+        TripManagement::by($bad);
+    });
+    $assertions++;
+}
+
 // rows: whitelist + canUnlock
 $base = [
     'date' => '2026-12-09',
@@ -110,6 +121,10 @@ tripAssert(count($rows) === 1 && $rows[0]['canUnlock'] === true, 'A missed round
 tripAssert(!array_key_exists('lineUserId', $rows[0]) && !array_key_exists('phone', $rows[0]['driver']), 'Unlisted fields leaked.');
 tripAssert($rows[0]['route'] === 'Route 1' && $rows[0]['passengerCount'] === 12 && $rows[0]['driver'] === ['name' => 'Driver A', 'employeeCode' => 'SUB001'], 'Row fields are wrong.');
 $assertions += 3;
+tripAssert($rows[0]['shiftDate'] === null, 'An answer without shiftDate must give null.');
+$early = TripManagement::rows([['date' => '2026-12-10', 'shiftDate' => '2026-12-09', 'roundTime' => '05:00'] + $base], '2026-12-11')[0];
+tripAssert($early['date'] === '2026-12-10' && $early['shiftDate'] === '2026-12-09', 'The shift day is not passed on.');
+$assertions += 2;
 
 $location = ['status' => 'at_vehicle', 'distanceM' => 40, 'nearMeters' => 300, 'phone' => ['lat' => 13.1, 'lng' => 100.9, 'accuracyM' => 10], 'vehicle' => ['lat' => 13.1, 'lng' => 100.9, 'at' => 'x']];
 $confirmed = TripManagement::rows([['status' => 'confirmed', 'confirmedAt' => '2026-12-09T10:05:00Z', 'confirmedAtThai' => '17:05', 'confirmedBy' => ['name' => 'Driver A', 'employeeCode' => 'SUB001'], 'location' => $location] + $base], '2026-12-11')[0];

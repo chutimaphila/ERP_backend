@@ -1,0 +1,24 @@
+{
+    "application": "NEWERP Backend",
+    "release": "newerp-adminit-vehicle-update-20261217",
+    "version": "newerp-adminit-vehicle-update-20261217",
+    "target": {
+        "host": "kpattgroup.com",
+        "protocol": "ExplicitTls",
+        "port": 21,
+        "username": "dev-kpatt-backend@kpattgroup.com",
+        "remoteRoot": "/",
+        "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+    },
+    "files": [
+        {
+            "path": "config/authorization.php",
+            "destination": "/config/authorization.php",
+            "size": 2175,
+            "sha256": "9b7559be9666717637d50b4dca6655fb71e686109554d4dd34757dccc9f8490c",
+            "classification": "runtime",
+            "uploadOrder": 1,
+            "rollbackOrder": 1
+        }
+    ]
+}

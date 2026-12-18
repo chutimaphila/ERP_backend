@@ -17,11 +17,13 @@
 - Production auth is enabled in the Production .env (owner confirmed 2026-12-15). .env.example keeps the safe defaults (STANDALONE_ERP_AUTH_ENABLED=false, deny_all) for new machines; see docs/deployment.md.
 - Roles: config/authorization.php is the source to check.
 - trip.read / trip.unlock / trip.confirm / trip.cut: AdminIT, Operation, Managing Director only (unlock, confirm and cut need Origin + CSRF).
+- conduct.read / conduct.write (คะแนนความประพฤติ, docs/conduct-score-api.md): AdminIT, Operation, Managing Director only (record and cancel need Origin + CSRF). Handlers live in trip/conduct_*.php.
 
 ## Feature flags: keep off
 - Signature storage stays in blob mode; dual-write and file-only disabled. No application migration.
   Read docs/user-signature-api.md before touching signatures.
-- Driver file integration and KPN DRIVER stay disabled.
+- Driver file integration stays disabled.
+- KPN DRIVER is enabled in Production (confirmed 2026-12-18: the conduct score page works live). Trip Management and conduct score use it.
 - Do not change Driver Support contracts. Accident Report is out of backend scope.
 
 ## Test

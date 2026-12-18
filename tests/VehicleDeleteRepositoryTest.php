@@ -164,7 +164,7 @@ $roles = ['Account', 'Operation', 'Marketing', 'Maintenance', 'Admin', 'AdminHR'
 foreach ($roles as $role) {
     vehicleDeleteAssert($policy->allows($role, Permission::VEHICLE_READ), $role . ' lost vehicle.read.');
     vehicleDeleteAssert($policy->allows($role, Permission::VEHICLE_CREATE) === ($role === 'AdminIT'), $role . ' has incorrect vehicle.create.');
-    vehicleDeleteAssert($policy->allows($role, Permission::VEHICLE_UPDATE) === in_array($role, ['Admin', 'AdminHR'], true), $role . ' has incorrect vehicle.update.');
+    vehicleDeleteAssert($policy->allows($role, Permission::VEHICLE_UPDATE) === in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true), $role . ' has incorrect vehicle.update.');
     vehicleDeleteAssert($policy->allows($role, Permission::VEHICLE_DELETE) === ($role === 'Admin'), $role . ' has incorrect vehicle.delete.');
 }
 vehicleDeleteAssert(!$policy->allows('Admin Preview', Permission::VEHICLE_DELETE), 'Role Preview obtained vehicle.delete.');
