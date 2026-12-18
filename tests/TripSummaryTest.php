@@ -49,7 +49,7 @@ foreach ([
 
 // rows
 $base = [
-    'date' => '2026-12-04', 'busNo' => 'BE01', 'roundTime' => '07:10', 'direction' => 'in',
+    'date' => '2026-12-04', 'shiftDate' => '2026-12-04', 'busNo' => 'BE01', 'roundTime' => '07:10', 'direction' => 'in',
     'route' => ['code' => 'R01', 'name' => 'บางแสน (รถบัส)'], 'passengerCount' => 30,
     'status' => 'confirmed', 'scanUntil' => '2026-12-04T02:00:00Z',
     'confirmedAt' => '2026-12-04T00:20:00Z', 'confirmedAtThai' => '07:20',
@@ -73,7 +73,7 @@ $rows = TripSummary::rows([
 ]);
 summaryAssert(count($rows) === 5, 'Wrong rows kept: ' . count($rows));
 summaryAssert($rows[0] === [
-    'date' => '2026-12-04', 'busNo' => 'BE01', 'roundTime' => '07:10', 'direction' => 'in',
+    'date' => '2026-12-04', 'shiftDate' => '2026-12-04', 'busNo' => 'BE01', 'roundTime' => '07:10', 'direction' => 'in',
     'route' => 'บางแสน (รถบัส)', 'status' => 'confirmed',
     'driver' => ['name' => 'Driver A', 'employeeCode' => 'KPN001'],
     'confirmedBy' => ['name' => 'Driver A', 'employeeCode' => 'KPN001'],
@@ -84,6 +84,13 @@ summaryAssert($rows[2]['status'] === 'cut' && $rows[2]['cut'] === ['by' => 'OP B
 summaryAssert($rows[3]['route'] === 'R09', 'The route code must stand in for an empty name.');
 summaryAssert($rows[4]['busNo'] === 'VE04', 'A confirmed round taken out of the plan later must stay.');
 $assertions += 6;
+// the shift day (2026-12-18): an early out round keeps its calendar date and carries the day before as shiftDate
+$early = TripSummary::rows([['date' => '2026-12-05', 'shiftDate' => '2026-12-04', 'roundTime' => '05:00', 'direction' => 'out'] + $base])[0];
+summaryAssert($early['date'] === '2026-12-05' && $early['shiftDate'] === '2026-12-04', 'The shift day is not passed on.');
+$older = $base;
+unset($older['shiftDate']);
+summaryAssert(TripSummary::rows([$older])[0]['shiftDate'] === null, 'An answer without shiftDate must give null.');
+$assertions += 2;
 foreach ($rows as $row) {
     summaryAssert(!array_key_exists('location', $row) && !array_key_exists('passengerCount', $row) && !array_key_exists('unlock', $row), 'A field the tables do not need is passed on.');
     $assertions++;
