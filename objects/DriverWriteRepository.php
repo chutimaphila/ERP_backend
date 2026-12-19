@@ -36,6 +36,8 @@ final class DriverWriteRepository
         'BANK_ACCOUNT' => 50,
         'BANK_OWNER' => 50,
         'M_CUSTOMER' => 5,
+        // shortcut: RFID format assumed letters/digits up to 20; confirm against SHOW CREATE TABLE employee_mt.
+        'RFID' => 20,
     ];
     public const REASON_MAX_LENGTH = 100;
     // Archive-only columns (migration 20261219_employee_resign_reason.sql); the active table has neither.
@@ -90,6 +92,9 @@ final class DriverWriteRepository
             } elseif (preg_match_all('/./us', $value) > $rules[$key]) {
                 throw new InvalidArgumentException('Employee field too long: ' . $key);
             }
+            if ($key === 'RFID' && !preg_match('/\A[0-9A-Za-z]+\z/', $value)) {
+                throw new InvalidArgumentException('RFID must contain letters and digits only.');
+            }
             $fields[$key] = $value;
         }
         if (isset($fields['POSIT']) && !self::inScope($scope, $fields['POSIT'])) {
@@ -115,6 +120,7 @@ final class DriverWriteRepository
                     if (!LegacyDocumentStorage::validReference('employee', $column, $ref)) throw new InvalidArgumentException('Invalid stored document.');
                     $fields[$column] = $ref;
                 }
+                $this->assertRfidFree($fields['RFID'] ?? null, 0);
                 $code = $this->insertEmployee($fields, $now);
             } else {
                 $lookup = $this->db->prepare('SELECT ID, POSIT, RESIGN FROM employee_mt WHERE CODE = ? FOR UPDATE');
@@ -128,6 +134,7 @@ final class DriverWriteRepository
                     $this->archiveEmployee($code, $now, self::validateReason($reason));
                 } elseif ($action === 'update') {
                     $fields = self::validate($fields, false, $this->scope);
+                    $this->assertRfidFree($fields['RFID'] ?? null, (int) $rows[0]['ID']);
                     $fields['UDATE'] = $now;
                     $assignments = array_map(static function ($name) { return $name . ' = ?'; }, array_keys($fields));
                     $this->db->prepare('UPDATE employee_mt SET ' . implode(', ', $assignments) . ' WHERE CODE = ? AND ID = ?')
@@ -144,6 +151,15 @@ final class DriverWriteRepository
         } finally {
             if ($lock) $this->db->query("SELECT RELEASE_LOCK('newerp_employee_code_allocation')");
         }
+    }
+
+    // One card per active employee: the check-in scanner resolves a card to exactly one person.
+    private function assertRfidFree(?string $rfid, int $ownId): void
+    {
+        if ($rfid === null) return;
+        $taken = $this->db->prepare('SELECT 1 FROM employee_mt WHERE RFID = ? AND ID <> ? AND RESIGN IS NULL LIMIT 1');
+        $taken->execute([$rfid, $ownId]);
+        if ($taken->fetchColumn() !== false) throw new DomainException('RFID is assigned to another employee.');
     }
 
     private function archiveEmployee(string $code, string $now, string $reason): void

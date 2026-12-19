@@ -43,6 +43,15 @@ try {
     throw new RuntimeException('Unknown scope accepted.');
 } catch (InvalidArgumentException $expected) {
 } catch (PDOException $noSqlite) {}
+// RFID: optional, letters/digits only, null clears it.
+assertDriverWrite(DriverWriteRepository::validate(['RFID' => ' 0012345678 '], false) === ['RFID' => '0012345678']);
+assertDriverWrite(DriverWriteRepository::validate(['RFID' => null], false) === ['RFID' => null]);
+foreach (['12-34', str_repeat('1', 21)] as $badRfid) {
+    try {
+        DriverWriteRepository::validate(['RFID' => $badRfid], false);
+        throw new RuntimeException('Invalid RFID accepted.');
+    } catch (InvalidArgumentException $expected) {}
+}
 $port = getenv('NEWERP_SYNTHETIC_MARIADB_PORT');
 if (!$port) {
     echo "Driver allocator, reason and scope checks passed. Set NEWERP_SYNTHETIC_MARIADB_PORT for transaction fixtures.\n";
@@ -114,4 +123,16 @@ try {
     $documents->replace($docCode, 'IDCARD_NAME; DROP', 'x', '2026-12-19 10:02:00');
     throw new RuntimeException('Unsafe column accepted.');
 } catch (InvalidArgumentException $expected) {}
+$db->exec('ALTER TABLE employee_mt ADD COLUMN RFID VARCHAR(20) NULL');
+$db->exec('ALTER TABLE employee_mt_resign ADD COLUMN RFID VARCHAR(20) NULL');
+$rfidCode = $repository->save('create', null, $fields);
+$repository->save('update', $docCode, ['RFID' => '0012345678']);
+try {
+    $repository->save('update', $rfidCode, ['RFID' => '0012345678']);
+    throw new RuntimeException('Duplicate RFID accepted.');
+} catch (DomainException $expected) {}
+$repository->save('update', $docCode, ['RFID' => '0012345678']);
+$repository->save('update', $docCode, ['RFID' => null]);
+$repository->save('update', $rfidCode, ['RFID' => '0012345678']);
+assertDriverWrite((int) $db->query("SELECT COUNT(*) FROM employee_mt WHERE RFID='0012345678'")->fetchColumn() === 1);
 echo "Driver create, update, archive rollback, full-row copy and repeat archive checks passed.\n";
