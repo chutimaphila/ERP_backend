@@ -2,7 +2,8 @@
 
 declare(strict_types=1);
 
-function handleDriverWrite(string $action): void
+/** Scope 'driver' serves /api/driver/*, 'employee' serves /api/employee/* (non-driver positions). */
+function handleDriverWrite(string $action, string $scope = 'driver'): void
 {
     require_once __DIR__ . '/../config/standalone_auth.php';
     $local = ErpApiConfig::isLocalMicrosoftProfileEnabled() && !StandaloneAuthConfig::isEnabled();
@@ -13,7 +14,9 @@ function handleDriverWrite(string $action): void
     require_once __DIR__ . '/AuthSession.php';
     require_once __DIR__ . '/DriverWriteRepository.php';
     require_once __DIR__ . '/../config/erp_database.php';
-    $permissions = ['create' => Permission::DRIVER_CREATE, 'update' => Permission::DRIVER_UPDATE, 'resign' => Permission::DRIVER_DELETE];
+    $permissions = $scope === 'employee'
+        ? ['create' => Permission::EMPLOYEE_CREATE, 'update' => Permission::EMPLOYEE_UPDATE, 'resign' => Permission::EMPLOYEE_DELETE]
+        : ['create' => Permission::DRIVER_CREATE, 'update' => Permission::DRIVER_UPDATE, 'resign' => Permission::DRIVER_DELETE];
     $method = $action === 'update' ? 'PATCH' : 'POST';
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== $method) sendResponse(405, 'error', 'Method not allowed.');
     requireDriverPermission($permissions[$action]);
@@ -35,7 +38,7 @@ function handleDriverWrite(string $action): void
     }
     if (!is_string($body) || strlen($body) > 16384) sendResponse(400, 'error', 'Invalid request size.');
     $request = json_decode($body);
-    $keys = $action === 'create' ? ['fields'] : ($action === 'resign' ? ['code'] : ['code', 'fields']);
+    $keys = $action === 'create' ? ['fields'] : ($action === 'resign' ? ['code', 'reason'] : ['code', 'fields']);
     if (!$request instanceof stdClass || count(get_object_vars($request)) !== count($keys)
         || array_diff($keys, array_keys(get_object_vars($request)))
         || ($action !== 'resign' && !$request->fields instanceof stdClass)) {
@@ -46,7 +49,8 @@ function handleDriverWrite(string $action): void
         sendResponse(400, 'error', 'Invalid employee locator.');
     }
     try {
-        $fields = $action === 'resign' ? [] : DriverWriteRepository::validate(get_object_vars($request->fields), $action === 'create');
+        $fields = $action === 'resign' ? [] : DriverWriteRepository::validate(get_object_vars($request->fields), $action === 'create', $scope);
+        $reason = $action === 'resign' ? DriverWriteRepository::validateReason($request->reason) : null;
         try {
             $db = Database::connectDriverWrite();
         } catch (Throwable $error) {
@@ -55,16 +59,16 @@ function handleDriverWrite(string $action): void
         $storage = $multipart ? new LegacyDocumentStorage('employee') : null;
         $references = $storage ? $storage->store($_FILES) : [];
         try {
-            $code = (new DriverWriteRepository($db))->save($action, $code, $fields, $references);
+            $code = (new DriverWriteRepository($db, $scope))->save($action, $code, $fields, $references, $reason);
         } catch (Throwable $error) {
             if ($storage) $storage->discard();
             throw $error;
         }
-        sendResponse($action === 'create' ? 201 : 200, 'success', 'Driver record saved.', ['code' => $code]);
+        sendResponse($action === 'create' ? 201 : 200, 'success', 'Employee record saved.', ['code' => $code]);
     } catch (InvalidArgumentException $error) {
         sendResponse(422, 'error', $error->getMessage());
     } catch (OutOfBoundsException $error) {
-        sendResponse(404, 'error', 'Active driver not found.');
+        sendResponse(404, 'error', 'Active employee not found.');
     } catch (DomainException $error) {
         sendResponse(409, 'error', 'Conflicting employee record.');
     } catch (PDOException $error) {
