@@ -46,7 +46,7 @@ try {
 // RFID: optional, letters/digits only, null clears it.
 assertDriverWrite(DriverWriteRepository::validate(['RFID' => ' 0012345678 '], false) === ['RFID' => '0012345678']);
 assertDriverWrite(DriverWriteRepository::validate(['RFID' => null], false) === ['RFID' => null]);
-foreach (['12-34', str_repeat('1', 21)] as $badRfid) {
+foreach (['12-34', str_repeat('1', 11)] as $badRfid) {
     try {
         DriverWriteRepository::validate(['RFID' => $badRfid], false);
         throw new RuntimeException('Invalid RFID accepted.');
@@ -123,8 +123,8 @@ try {
     $documents->replace($docCode, 'IDCARD_NAME; DROP', 'x', '2026-12-19 10:02:00');
     throw new RuntimeException('Unsafe column accepted.');
 } catch (InvalidArgumentException $expected) {}
-$db->exec('ALTER TABLE employee_mt ADD COLUMN RFID VARCHAR(20) NULL');
-$db->exec('ALTER TABLE employee_mt_resign ADD COLUMN RFID VARCHAR(20) NULL');
+$db->exec('ALTER TABLE employee_mt ADD COLUMN RFID VARCHAR(10) NULL');
+$db->exec('ALTER TABLE employee_mt_resign ADD COLUMN RFID VARCHAR(10) NULL');
 $rfidCode = $repository->save('create', null, $fields);
 $repository->save('update', $docCode, ['RFID' => '0012345678']);
 try {

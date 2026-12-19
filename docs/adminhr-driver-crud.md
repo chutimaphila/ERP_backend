@@ -21,7 +21,7 @@ Close employment accepts {"code":"synthetic-code","reason":"..."}. The reason is
 
 Return the existing status/message/data envelope. Use 400 for malformed requests, 401 for expired sessions, 403 for authorization or Origin/CSRF rejection, 404 for a missing active driver, 409 for conflicting writes or duplicate keys, 415 for an unsupported content type and 422 for invalid fields. Return 503 when the dedicated connection is unavailable and a generic 500 for storage failures. Do not echo employee data, SQL or credentials in errors. Refresh lists on success and keep entered values on recoverable failures.
 
-RFID is an optional update/create field: letters and digits, at most 20 characters (assumed; confirm against the real employee_mt column), null clears it. A card number already held by another active employee returns 409, because check-in resolves a card to one person. The UI edits it from the fingerprint icon in the registry rows.
+RFID is an optional update/create field: letters and digits, at most 10 characters (employee_mt.RFID is varchar(10), e.g. 4003719965), null clears it. A card number already held by another active employee returns 409, because check-in resolves a card to one person. The UI edits it from the fingerprint icon in the registry rows.
 
 ## Backend provisioning
 
