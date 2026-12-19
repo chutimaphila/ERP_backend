@@ -14,8 +14,12 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     sendResponse(405, 'error', 'Method not allowed.');
 }
 
+// employee/*.php set $registryScope = 'employee' before including this file.
+$companyEmployees = ($registryScope ?? 'driver') === 'employee';
 require_once __DIR__ . '/../middleware/require_driver_read_permission.php';
-$driverPermissions = requireDriverReadPermission();
+$driverPermissions = $companyEmployees
+    ? requireDriverPermission(Permission::EMPLOYEE_READ)
+    : requireDriverReadPermission();
 
 require_once __DIR__ . '/../config/erp_database.php';
 require_once __DIR__ . '/../objects/Driver.php';
@@ -58,17 +62,20 @@ try {
     }
 
     $db = Database::connect('kpattgroup_admin');
-    $driver = new Driver($db);
+    $driver = new Driver($db, $companyEmployees);
 
     $total = $driver->count($keyword);
     $drivers = array_map(
         static function (array $row) use ($driverPermissions): array {
             return DriverFieldPolicy::toApiResponse($row, $driverPermissions);
         },
-        (new DriverRelatedData(
-            Database::connect('kpattgroup_mk'),
-            $db
-        ))->enrich($driver->search($keyword, $limit, $offset))
+        // Customer and linked vehicles belong to drivers only.
+        $companyEmployees
+            ? $driver->search($keyword, $limit, $offset)
+            : (new DriverRelatedData(
+                Database::connect('kpattgroup_mk'),
+                $db
+            ))->enrich($driver->search($keyword, $limit, $offset))
     );
     $totalPages = $total > 0 ? (int) ceil($total / $limit) : 0;
 

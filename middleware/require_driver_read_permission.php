@@ -35,7 +35,7 @@ function requireDriverPermission(string $requiredPermission, bool $forFile = fal
             return requireLocalDriverProfilePermission($requiredPermission);
         }
         // Keep loopback read/export development, while denying sensitive access by default.
-        $localPermissions = [Permission::DRIVER_READ, Permission::DRIVER_EXPORT];
+        $localPermissions = [Permission::DRIVER_READ, Permission::DRIVER_EXPORT, Permission::EMPLOYEE_READ];
         if (!in_array($requiredPermission, $localPermissions, true)) {
             driverAuthorizationError(403, 'PERMISSION_DENIED', 'Permission denied.');
         }

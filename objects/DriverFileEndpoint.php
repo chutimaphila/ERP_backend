@@ -15,7 +15,8 @@ final class DriverFileEndpoint
     public static function dispatch(
         string $kind,
         ?callable $referenceResolver = null,
-        ?callable $clientFactory = null
+        ?callable $clientFactory = null,
+        bool $companyEmployees = false
     ): void
     {
         $configuration = DriverFileConfig::fromEnvironment();
@@ -72,13 +73,17 @@ final class DriverFileEndpoint
 
         require_once __DIR__ . '/../middleware/require_driver_file_access.php';
         requireDriverFileAccess($route['reference_method']);
+        if ($companyEmployees) {
+            // Company employee files also need the employee registry permission.
+            requireDriverPermission(Permission::EMPLOYEE_READ, true);
+        }
 
         try {
             if ($referenceResolver !== null) {
                 $reference = $referenceResolver($route['reference_method'], $identifier);
             } else {
                 require_once __DIR__ . '/../config/erp_database.php';
-                $driver = new Driver(Database::connect('kpattgroup_admin'));
+                $driver = new Driver(Database::connect('kpattgroup_admin'), $companyEmployees);
                 if ($referenceLookup === 'stored_value') {
                     $reference = $driver->getDocumentReferenceByStoredValue($route['reference_method'], $identifier);
                 } elseif ($referenceLookup === 'employee_code') {
