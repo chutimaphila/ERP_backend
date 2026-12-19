@@ -8,7 +8,8 @@ final class LegacyDocumentStorage
         'employee' => [
             'profile' => ['profile', 'profile', 'PROFILEIMAGE_NAME'],
             'idcard' => ['idcard', 'idcard', 'IDCARD_NAME'],
-            'healthcheckup' => ['healthcheckup', 'healthcheckup', 'HEALTHCHECKUP_NAME'],
+            // The legacy ERP names health check files *_healthcheck inside the healthcheckup folder.
+            'healthcheckup' => ['healthcheckup', 'healthcheck', 'HEALTHCHECKUP_NAME'],
             'drivinglicense' => ['drivinglicense', 'drivinglicense', 'DRIVINGLICENSE_NAME'],
             'criminalrecord' => ['criminalrecord', 'criminalrecord', 'CRIMINALRECORD_NAME'],
         ],
@@ -19,6 +20,8 @@ final class LegacyDocumentStorage
             'tax' => ['tax', 'tax', 'TAX_FILENAME'],
         ],
     ];
+    // On-disk group folders under ERP_DOCUMENT_ROOT; the legacy vehicle folder is spelled "venhicles".
+    private const DIRECTORIES = ['employee' => 'employee', 'vehicles' => 'venhicles'];
     private array $created = [];
     private string $group;
     private string $root;
@@ -56,13 +59,12 @@ final class LegacyDocumentStorage
                 $tmp = $file['tmp_name'];
                 $size = filesize($tmp);
                 if (!$size || $size > 10485760) throw new InvalidArgumentException('Invalid file size.');
-                $extensions = ['application/pdf' => 'pdf', 'image/jpeg' => 'jpg'];
-                if ($this->group === 'vehicles') $extensions['image/png'] = 'png';
+                $extensions = ['application/pdf' => 'pdf', 'image/jpeg' => 'jpg', 'image/png' => 'png'];
                 $mime = (new finfo(FILEINFO_MIME_TYPE))->file($tmp);
                 if (!isset($extensions[$mime]) || ($type === 'profile' && $mime !== 'image/jpeg')) {
                     throw new InvalidArgumentException('Unsupported document format.');
                 }
-                $dir = realpath($this->root . '/' . $this->group . '/' . $folder);
+                $dir = realpath($this->root . '/' . self::DIRECTORIES[$this->group] . '/' . $folder);
                 if (!$dir || strpos($dir . DIRECTORY_SEPARATOR, $this->root . DIRECTORY_SEPARATOR) !== 0 || !is_writable($dir)) {
                     throw new RuntimeException('Document folder unavailable.');
                 }
@@ -90,6 +92,36 @@ final class LegacyDocumentStorage
             throw $error;
         }
         return $refs;
+    }
+
+    /** Upload type for a stored column, or null when the column holds no document of this group. */
+    public static function typeForColumn(string $group, string $column): ?string
+    {
+        foreach (self::TYPES[$group] ?? [] as $type => [, , $field]) {
+            if ($field === $column) return $type;
+        }
+        return null;
+    }
+
+    /** Column that stores the reference for an upload type, or null for an unknown type. */
+    public static function columnForType(string $group, string $type): ?string
+    {
+        return self::TYPES[$group][$type][2] ?? null;
+    }
+
+    /**
+     * Delete a replaced document. Accepts any legacy base64 reference, but only a plain file name
+     * inside its own type folder. Returns false when nothing was deleted.
+     */
+    public function remove(string $type, string $reference): bool
+    {
+        if (!isset(self::TYPES[$this->group][$type])) return false;
+        $name = base64_decode($reference, true);
+        if (!is_string($name) || !preg_match('/\A[0-9A-Za-z_-]{1,90}\.(pdf|jpe?g|png)\z/i', $name)) return false;
+        $dir = realpath($this->root . '/' . self::DIRECTORIES[$this->group] . '/' . self::TYPES[$this->group][$type][0]);
+        if (!$dir || strpos($dir . DIRECTORY_SEPARATOR, $this->root . DIRECTORY_SEPARATOR) !== 0) return false;
+        $path = $dir . DIRECTORY_SEPARATOR . $name;
+        return is_file($path) && !is_link($path) && @unlink($path);
     }
 
     public function discard(): void
