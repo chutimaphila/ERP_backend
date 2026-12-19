@@ -6,7 +6,7 @@
 
 ## Data and database
 - ERP employee data is read-only, using the SELECT-only retrieval account.
-- Approved exception: driver.create (AdminIT) and driver.update (AdminHR), via the isolated write connection only.
+- Approved exception: driver.create and driver.update for Admin, AdminHR and AdminIT (owner approved 2026-12-19), via the isolated write connection only.
 - Driver resign is disabled: no route, no driver.delete grant.
 - Use prepared statements. Inspect the real schema before writing queries.
 

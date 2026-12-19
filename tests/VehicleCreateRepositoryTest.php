@@ -156,10 +156,12 @@ try {
 }
 
 $policy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/authorization.php');
-foreach (['Account', 'Operation', 'Marketing', 'Maintenance', 'Managing Director', 'Safety', 'Admin', 'AdminHR'] as $role) {
+foreach (['Account', 'Operation', 'Marketing', 'Maintenance', 'Managing Director', 'Safety'] as $role) {
     vehicleCreateAssert(!$policy->allows($role, Permission::VEHICLE_CREATE), $role . ' unexpectedly has vehicle.create.');
 }
-vehicleCreateAssert($policy->allows('AdminIT', Permission::VEHICLE_CREATE), 'Admin is missing vehicle.create.');
+foreach (['Admin', 'AdminHR', 'AdminIT'] as $role) {
+    vehicleCreateAssert($policy->allows($role, Permission::VEHICLE_CREATE), $role . ' is missing vehicle.create.');
+}
 
 vehicleCreateAssert(!$policy->allows('Admin Preview', Permission::VEHICLE_CREATE), 'Preview role obtained vehicle.create.');
 
