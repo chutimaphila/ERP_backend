@@ -18,7 +18,7 @@ vehicleDeleteApiAssert(realpath($route['file']) === realpath(__DIR__ . '/../vehi
 $policy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/authorization.php');
 $roles = ['Account', 'Operation', 'Marketing', 'Maintenance', 'Admin', 'AdminHR', 'Managing Director', 'Safety', 'AdminIT'];
 foreach ($roles as $role) {
-    vehicleDeleteApiAssert($policy->allows($role, Permission::VEHICLE_DELETE) === ($role === 'Admin'), 'vehicle.delete is not exclusive to Admin.');
+    vehicleDeleteApiAssert($policy->allows($role, Permission::VEHICLE_DELETE) === in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true), 'vehicle.delete must belong to Admin, AdminHR and AdminIT only.');
     vehicleDeleteApiAssert($policy->allows($role, Permission::VEHICLE_READ), 'vehicle.read was removed for an office role.');
 }
 vehicleDeleteApiAssert(Permission::isKnown(Permission::VEHICLE_EXPORT), 'Vehicle export permission is not registered.');

@@ -26,8 +26,8 @@ foreach ($approvedRoles as $role) {
     vehicleAuthorizationAssert($policy->allows($role, Permission::DRIVER_READ), 'Approved role lost driver.read.');
     vehicleAuthorizationAssert($policy->allows($role, Permission::DRIVER_EXPORT), 'Approved role lost driver.export.');
     vehicleAuthorizationAssert($policy->allows($role, Permission::VEHICLE_UPDATE) === in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true), 'vehicle.update must belong to Admin, AdminHR and AdminIT only.');
-    vehicleAuthorizationAssert($policy->allows($role, Permission::VEHICLE_CREATE) === ($role === 'AdminIT'), 'vehicle.create is not exclusive to Admin.');
-    vehicleAuthorizationAssert($policy->allows($role, Permission::VEHICLE_DELETE) === ($role === 'Admin'), 'vehicle.delete is not exclusive to Admin.');
+    vehicleAuthorizationAssert($policy->allows($role, Permission::VEHICLE_CREATE) === in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true), 'vehicle.create must belong to Admin, AdminHR and AdminIT only.');
+    vehicleAuthorizationAssert($policy->allows($role, Permission::VEHICLE_DELETE) === in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true), 'vehicle.delete must belong to Admin, AdminHR and AdminIT only.');
 }
 foreach (['Unknown', 'Safety Preview', 'AdminIT-preview', 'safety', ''] as $role) {
     vehicleAuthorizationAssert(!$policy->allows($role, Permission::VEHICLE_READ), 'Unapproved/preview role obtained vehicle.read.');
