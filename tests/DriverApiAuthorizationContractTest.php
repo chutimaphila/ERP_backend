@@ -63,4 +63,31 @@ driverApiAuthorizationAssert(strpos($fileEndpoint, 'requireDriverFileAccess($rou
 driverApiAuthorizationAssert(str_contains($fileMiddleware, 'DriverFileAccessPolicy::requiredPermission($fileKind)'), 'Production document APIs do not enforce kind-specific file permissions.');
 driverApiAuthorizationAssert(str_contains($fileMiddleware, 'DriverFileLocalIdentityPolicy::allows($identity)'), 'Local file identity allowlist was removed.');
 
+// Company employee registry routes reuse the driver pipeline with the employee scope and employee.read.
+$employeeRoutes = [
+    '/api/employee/read' => ['employee/read.php', "require __DIR__ . '/../driver/read.php';"],
+    '/api/employee/get' => ['employee/get.php', "require __DIR__ . '/../driver/get.php';"],
+    '/api/employee/profile-image' => ['employee/profile-image.php', "DriverFileEndpoint::dispatch('profile', null, null, true);"],
+    '/api/employee/health-check-document' => ['employee/health-check-document.php', "DriverFileEndpoint::dispatch('healthcheck', null, null, true);"],
+    '/api/employee/driving-license-document' => ['employee/driving-license-document.php', "DriverFileEndpoint::dispatch('drivinglicense', null, null, true);"],
+    '/api/employee/criminal-record-document' => ['employee/criminal-record-document.php', "DriverFileEndpoint::dispatch('criminalrecord', null, null, true);"],
+    '/api/employee/id-card-document' => ['employee/id-card-document.php', "DriverFileEndpoint::dispatch('idcard', null, null, true);"],
+];
+foreach ($employeeRoutes as $path => [$file, $entry]) {
+    $route = $routes[$path] ?? null;
+    driverApiAuthorizationAssert(is_array($route) && realpath($route['file']) === realpath(__DIR__ . '/../' . $file) && $route['method'] === 'GET', 'Employee route mapping is incorrect: ' . $path);
+    $handler = (string) file_get_contents(__DIR__ . '/../' . $file);
+    driverApiAuthorizationAssert(str_contains($handler, $entry), 'Employee handler does not use the shared pipeline: ' . $path);
+    if (str_contains($entry, 'require __DIR__')) {
+        driverApiAuthorizationAssert(str_contains($handler, "\$registryScope = 'employee';"), 'Employee handler does not set the employee scope: ' . $path);
+    }
+}
+foreach (['driver/read.php', 'driver/get.php'] as $file) {
+    $handler = (string) file_get_contents(__DIR__ . '/../' . $file);
+    driverApiAuthorizationAssert(str_contains($handler, 'requireDriverPermission(Permission::EMPLOYEE_READ)'), 'Employee scope does not require employee.read: ' . $file);
+    driverApiAuthorizationAssert(str_contains($handler, 'new Driver($db, $companyEmployees)'), 'Employee scope does not reach the query: ' . $file);
+}
+$fileEndpoint = (string) file_get_contents(__DIR__ . '/../objects/DriverFileEndpoint.php');
+driverApiAuthorizationAssert(str_contains($fileEndpoint, 'requireDriverPermission(Permission::EMPLOYEE_READ, true)'), 'Employee files do not require employee.read.');
+
 echo "Driver API authorization contract tests passed.\n";

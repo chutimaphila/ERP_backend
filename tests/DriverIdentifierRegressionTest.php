@@ -171,4 +171,17 @@ driverIdentifierAssert(!in_array('CODE', DriverFieldPolicy::csvFields(), true), 
 driverIdentifierAssert(!in_array('REGISTOR', DriverFieldPolicy::csvFields(), true), 'REGISTOR was added to CSV source allowlist.');
 driverIdentifierAssert(in_array('EMPLOYEE_CODE', DriverFieldPolicy::csvFields(), true), 'EMPLOYEE_CODE was removed from CSV source allowlist.');
 
+// Company employee registry: the same queries, limited to every non-driver position.
+$employeePdo = new DriverIdentifierPdo([$fixture], 1);
+$employees = new Driver($employeePdo, true);
+$employees->search('', 10, 0);
+$employees->getByCode($syntheticCode);
+$employees->count('');
+$employees->getDocumentReferenceByStoredValue('idcard', 'synthetic-id.pdf');
+foreach ($employeePdo->executed as $index => $executed) {
+    driverIdentifierAssert(str_contains($executed['query'], "(POSIT IS NULL OR TRIM(POSIT) NOT IN ('Driver', 'Driver Subcontract', 'Driver Addon', 'Driver Standy'))"), "Employee query {$index} is not limited to non-driver positions.");
+    driverIdentifierAssert(str_contains($executed['query'], 'RESIGN IS NULL'), "Employee query {$index} includes resigned staff.");
+    driverIdentifierAssert(!str_contains($executed['query'], 'TRIM(POSIT) IN ('), "Employee query {$index} kept the driver position scope.");
+}
+
 echo "Driver identifier regression tests passed.\n";
