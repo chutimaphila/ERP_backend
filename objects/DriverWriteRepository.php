@@ -37,11 +37,39 @@ final class DriverWriteRepository
         'BANK_OWNER' => 50,
         'M_CUSTOMER' => 5,
     ];
+    public const REASON_MAX_LENGTH = 100;
+    // Archive-only columns (migration 20261219_employee_resign_reason.sql); the active table has neither.
+    private const ARCHIVE_ONLY = ['DDATE', 'REASON'];
     private PDO $db;
+    private string $scope;
 
-    public function __construct(PDO $db) { $this->db = $db; }
+    /** Scope 'driver' covers Driver::DRIVER_TYPES positions; 'employee' covers every other position. */
+    public function __construct(PDO $db, string $scope = 'driver')
+    {
+        if (!in_array($scope, ['driver', 'employee'], true)) throw new InvalidArgumentException('Unknown registry scope.');
+        $this->db = $db;
+        $this->scope = $scope;
+    }
 
-    public static function validate(array $fields, bool $creating): array
+    public static function inScope(string $scope, ?string $position): bool
+    {
+        $isDriver = in_array(trim((string) $position), Driver::DRIVER_TYPES, true);
+        return $scope === 'driver' ? $isDriver : !$isDriver;
+    }
+
+    /** Trimmed reason, 1-100 characters, no control characters. */
+    public static function validateReason($reason): string
+    {
+        if (!is_string($reason) || preg_match('//u', $reason) !== 1) throw new InvalidArgumentException('Reason is required.');
+        $reason = trim($reason);
+        if ($reason === '' || preg_match('/[\x00-\x1F\x7F]/', $reason)) throw new InvalidArgumentException('Reason is required.');
+        if (preg_match_all('/./us', $reason) > self::REASON_MAX_LENGTH) {
+            throw new InvalidArgumentException('Reason must be at most ' . self::REASON_MAX_LENGTH . ' characters.');
+        }
+        return $reason;
+    }
+
+    public static function validate(array $fields, bool $creating, string $scope = 'driver'): array
     {
         $rules = self::REQUIRED + self::OPTIONAL;
         if (!$creating) unset($rules['EMPLOYEE_TYPE']);
@@ -64,13 +92,15 @@ final class DriverWriteRepository
             }
             $fields[$key] = $value;
         }
-        if (isset($fields['POSIT']) && !in_array($fields['POSIT'], Driver::DRIVER_TYPES, true)) {
-            throw new InvalidArgumentException('Position must be a supported driver position.');
+        if (isset($fields['POSIT']) && !self::inScope($scope, $fields['POSIT'])) {
+            throw new InvalidArgumentException($scope === 'driver'
+                ? 'Position must be a supported driver position.'
+                : 'Driver positions belong to the driver registry.');
         }
         return $fields;
     }
 
-    public function save(string $action, ?string $code, array $fields, array $references = []): string
+    public function save(string $action, ?string $code, array $fields, array $references = [], ?string $reason = null): string
     {
         $now = (new DateTimeImmutable('now', new DateTimeZone('Asia/Bangkok')))->format('Y-m-d H:i:s');
         $lock = $action === 'create';
@@ -80,7 +110,7 @@ final class DriverWriteRepository
         try {
             $this->db->beginTransaction();
             if ($action === 'create') {
-                $fields = self::validate($fields, true);
+                $fields = self::validate($fields, true, $this->scope);
                 foreach ($references as $column => $ref) {
                     if (!LegacyDocumentStorage::validReference('employee', $column, $ref)) throw new InvalidArgumentException('Invalid stored document.');
                     $fields[$column] = $ref;
@@ -91,13 +121,13 @@ final class DriverWriteRepository
                 $lookup->execute([$code]);
                 $rows = $lookup->fetchAll(PDO::FETCH_ASSOC);
                 if (count($rows) > 1) throw new DomainException('Ambiguous employee code.');
-                if (!$rows || $rows[0]['RESIGN'] !== null || !in_array(trim($rows[0]['POSIT']), Driver::DRIVER_TYPES, true)) {
-                    throw new OutOfBoundsException('Missing active driver.');
+                if (!$rows || $rows[0]['RESIGN'] !== null || !self::inScope($this->scope, $rows[0]['POSIT'])) {
+                    throw new OutOfBoundsException('Missing active employee.');
                 }
                 if ($action === 'resign') {
-                    $this->archiveEmployee($code, $now);
+                    $this->archiveEmployee($code, $now, self::validateReason($reason));
                 } elseif ($action === 'update') {
-                    $fields = self::validate($fields, false);
+                    $fields = self::validate($fields, false, $this->scope);
                     $fields['UDATE'] = $now;
                     $assignments = array_map(static function ($name) { return $name . ' = ?'; }, array_keys($fields));
                     $this->db->prepare('UPDATE employee_mt SET ' . implode(', ', $assignments) . ' WHERE CODE = ? AND ID = ?')
@@ -116,13 +146,16 @@ final class DriverWriteRepository
         }
     }
 
-    private function archiveEmployee(string $code, string $now): void
+    private function archiveEmployee(string $code, string $now, string $reason): void
     {
-        // Both approved tables have matching employee columns. Check for schema drift
+        // The archive holds every employee column plus DDATE and REASON. Check for schema drift
         // before copying so new source fields can never silently disappear.
         $source = $this->db->query('SHOW COLUMNS FROM employee_mt')->fetchAll(PDO::FETCH_COLUMN);
         $archive = $this->db->query('SHOW COLUMNS FROM employee_mt_resign')->fetchAll(PDO::FETCH_COLUMN);
-        if (array_diff($source, $archive) || array_diff($archive, $source) || !in_array('RESIGN', $source, true)) {
+        $extra = array_values(array_diff($archive, $source));
+        sort($extra);
+        if (array_diff($source, $archive) || $extra !== self::ARCHIVE_ONLY
+            || array_intersect(self::ARCHIVE_ONLY, $source) || !in_array('RESIGN', $source, true)) {
             throw new DomainException('Incompatible archive schema.');
         }
         $columns = [];
@@ -132,9 +165,13 @@ final class DriverWriteRepository
             $columns[] = '`' . $name . '`';
             $select[] = $name === 'RESIGN' ? '?' : '`' . $name . '`';
         }
+        $columns[] = '`DDATE`';
+        $columns[] = '`REASON`';
+        $select[] = '?';
+        $select[] = '?';
         $copy = $this->db->prepare('INSERT INTO employee_mt_resign (' . implode(', ', $columns) . ') SELECT '
             . implode(', ', $select) . ' FROM employee_mt WHERE CODE = ? AND RESIGN IS NULL');
-        $copy->execute([substr($now, 0, 10), $code]);
+        $copy->execute([substr($now, 0, 10), $now, $reason, $code]);
         if ($copy->rowCount() !== 1) throw new DomainException('Archive copy failed.');
         $remove = $this->db->prepare('DELETE FROM employee_mt WHERE CODE = ? AND RESIGN IS NULL');
         $remove->execute([$code]);

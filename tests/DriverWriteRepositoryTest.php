@@ -17,9 +17,34 @@ foreach ([[], ['SUB999'], ['ABC12', 'DEF14'], ['XX']] as $invalid) {
         throw new RuntimeException('Invalid series accepted.');
     } catch (DomainException $expected) {}
 }
+// Reason: required, trimmed, at most 100 characters (Thai counts per character), no control characters.
+assertDriverWrite(DriverWriteRepository::validateReason('  ขาดงานเกิน 3 วัน  ') === 'ขาดงานเกิน 3 วัน');
+assertDriverWrite(DriverWriteRepository::validateReason(str_repeat('ก', 100)) === str_repeat('ก', 100));
+foreach ([null, '', '   ', str_repeat('ก', 101), "line\nbreak", 5] as $invalidReason) {
+    try {
+        DriverWriteRepository::validateReason($invalidReason);
+        throw new RuntimeException('Invalid reason accepted.');
+    } catch (InvalidArgumentException $expected) {}
+}
+// Scope: driver positions belong to the driver registry, every other position to the employee registry.
+assertDriverWrite(DriverWriteRepository::inScope('driver', ' Driver Subcontract '));
+assertDriverWrite(!DriverWriteRepository::inScope('driver', 'Accountant'));
+assertDriverWrite(DriverWriteRepository::inScope('employee', 'Accountant'));
+assertDriverWrite(DriverWriteRepository::inScope('employee', null));
+assertDriverWrite(!DriverWriteRepository::inScope('employee', 'Driver'));
+try {
+    DriverWriteRepository::validate(['POSIT' => 'Driver'], false, 'employee');
+    throw new RuntimeException('Employee scope accepted a driver position.');
+} catch (InvalidArgumentException $expected) {}
+assertDriverWrite(DriverWriteRepository::validate(['POSIT' => 'Accountant'], false, 'employee') === ['POSIT' => 'Accountant']);
+try {
+    new DriverWriteRepository(new PDO('sqlite::memory:'), 'vehicle');
+    throw new RuntimeException('Unknown scope accepted.');
+} catch (InvalidArgumentException $expected) {
+} catch (PDOException $noSqlite) {}
 $port = getenv('NEWERP_SYNTHETIC_MARIADB_PORT');
 if (!$port) {
-    echo "Driver allocator checks passed. Set NEWERP_SYNTHETIC_MARIADB_PORT for transaction fixtures.\n";
+    echo "Driver allocator, reason and scope checks passed. Set NEWERP_SYNTHETIC_MARIADB_PORT for transaction fixtures.\n";
     exit;
 }
 if (!ctype_digit($port) || (int) $port < 10000 || (int) $port > 65535) throw new RuntimeException('Invalid fixture port.');
@@ -34,13 +59,13 @@ $db->exec("CREATE TEMPORARY TABLE employee_mt (
     UDATE DATETIME, CDATE DATETIME, EMAIL VARCHAR(200), VACCINE_COVID19 CHAR(1) DEFAULT 'N'
 ) ENGINE=InnoDB");
 $db->exec('CREATE TEMPORARY TABLE employee_mt_resign LIKE employee_mt');
+$repository = new DriverWriteRepository($db);
 $db->exec("INSERT INTO employee_mt_resign (ID, EMPLOYEE_TYPE, EMPLOYEE_CODE) VALUES (10, 'SUB', 'SUB626')");
 $fields = [
     'EMPLOYEE_TYPE'=>'SUB', 'TITLE_NAME'=>'T', 'FNAME'=>'Test', 'LNAME'=>'Fixture', 'DEPT'=>'Test',
     'POSIT'=>'Driver', 'BDATE'=>'2000-01-01', 'REGISTOR'=>'2026-01-01', 'IDENNO'=>'0000000000000',
     'TEL'=>'000', 'ADDRESS'=>'Test', 'DISTRICTS'=>'Test', 'AMPHURES'=>'Test', 'PROVINCES'=>'Test', 'ZIPCODE'=>'00000'
 ];
-$repository = new DriverWriteRepository($db);
 $code = $repository->save('create', null, $fields);
 assertDriverWrite((bool) preg_match('/^[a-f0-9]{32}$/D', $code));
 assertDriverWrite($db->query('SELECT EMPLOYEE_CODE FROM employee_mt')->fetchColumn() === 'SUB627');
@@ -48,16 +73,25 @@ $repository->save('update', $code, ['FNAME'=>'Updated']);
 $db->exec("UPDATE employee_mt SET EMAIL='fixture@example.invalid'");
 $db->exec("INSERT INTO employee_mt_resign (ID) SELECT ID FROM employee_mt");
 try {
-    $repository->save('resign', $code, []);
+    $repository->save('resign', $code, [], [], 'Synthetic reason');
+    throw new RuntimeException('Archive without DDATE/REASON accepted.');
+} catch (DomainException $expected) {}
+$db->exec('ALTER TABLE employee_mt_resign ADD COLUMN DDATE DATETIME NULL, ADD COLUMN REASON VARCHAR(100) NULL');
+try {
+    $repository->save('resign', $code, [], [], 'Synthetic reason');
     throw new RuntimeException('Archive collision accepted.');
 } catch (PDOException $expected) {}
+try {
+    (new DriverWriteRepository($db, 'employee'))->save('resign', $code, [], [], 'Synthetic reason');
+    throw new RuntimeException('Employee scope archived a driver.');
+} catch (OutOfBoundsException $expected) {}
 assertDriverWrite((int) $db->query('SELECT COUNT(*) FROM employee_mt')->fetchColumn() === 1);
 $db->exec('DELETE FROM employee_mt_resign WHERE EMPLOYEE_TYPE IS NULL');
-$repository->save('resign', $code, []);
+$repository->save('resign', $code, [], [], '  Synthetic reason  ');
 assertDriverWrite((int) $db->query('SELECT COUNT(*) FROM employee_mt')->fetchColumn() === 0);
-assertDriverWrite((int) $db->query("SELECT COUNT(*) FROM employee_mt_resign WHERE RESIGN IS NOT NULL AND FNAME='Updated' AND EMAIL='fixture@example.invalid'")->fetchColumn() === 1);
+assertDriverWrite((int) $db->query("SELECT COUNT(*) FROM employee_mt_resign WHERE RESIGN IS NOT NULL AND DDATE IS NOT NULL AND REASON='Synthetic reason' AND FNAME='Updated' AND EMAIL='fixture@example.invalid'")->fetchColumn() === 1);
 try {
-    $repository->save('resign', $code, []);
+    $repository->save('resign', $code, [], [], 'Synthetic reason');
     throw new RuntimeException('Repeat archive succeeded.');
 } catch (OutOfBoundsException $expected) {}
 echo "Driver create, update, archive rollback, full-row copy and repeat archive checks passed.\n";
