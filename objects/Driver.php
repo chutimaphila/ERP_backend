@@ -17,17 +17,24 @@ class Driver
         'Driver Standy'
     ];
 
-    public function __construct(PDO $db)
+    /** True: working company employees, i.e. every position except DRIVER_TYPES (blank included). */
+    private bool $companyEmployees;
+
+    public function __construct(PDO $db, bool $companyEmployees = false)
     {
         $this->conn = $db;
+        $this->companyEmployees = $companyEmployees;
     }
 
     private function getBaseWhereClause(): string
     {
         $driverTypes = "'" . implode("', '", self::DRIVER_TYPES) . "'";
+        $position = $this->companyEmployees
+            ? "(POSIT IS NULL OR TRIM(POSIT) NOT IN ($driverTypes))"
+            : "TRIM(POSIT) IN ($driverTypes)";
 
         return "
-            WHERE TRIM(POSIT) IN ($driverTypes)
+            WHERE $position
             AND RESIGN IS NULL
         ";
     }
