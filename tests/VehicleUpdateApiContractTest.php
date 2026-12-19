@@ -28,9 +28,9 @@ $policy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/autho
 $roles = ['Account', 'Operation', 'Marketing', 'Maintenance', 'Admin', 'AdminHR', 'Managing Director', 'Safety', 'AdminIT'];
 foreach ($roles as $role) {
     vehicleUpdateApiAssert($policy->allows($role, Permission::VEHICLE_READ), 'Vehicle read access was removed for an office role.');
-    vehicleUpdateApiAssert($policy->allows($role, Permission::VEHICLE_UPDATE) === in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true), 'Vehicle update access is not exclusive to Admin.');
-    vehicleUpdateApiAssert($policy->allows($role, Permission::VEHICLE_CREATE) === ($role === 'AdminIT'), 'Vehicle create access is not exclusive to Admin.');
-    vehicleUpdateApiAssert($policy->allows($role, Permission::VEHICLE_DELETE) === ($role === 'Admin'), 'Vehicle delete access is not exclusive to Admin.');
+    vehicleUpdateApiAssert($policy->allows($role, Permission::VEHICLE_UPDATE) === in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true), 'Vehicle update access must belong to Admin, AdminHR and AdminIT only.');
+    vehicleUpdateApiAssert($policy->allows($role, Permission::VEHICLE_CREATE) === in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true), 'Vehicle create access must belong to Admin, AdminHR and AdminIT only.');
+    vehicleUpdateApiAssert($policy->allows($role, Permission::VEHICLE_DELETE) === in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true), 'Vehicle delete access must belong to Admin, AdminHR and AdminIT only.');
 }
 
 $updateSource = file_get_contents(__DIR__ . '/../vehicle/update.php');
