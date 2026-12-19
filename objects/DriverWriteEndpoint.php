@@ -73,7 +73,9 @@ function handleDriverWrite(string $action, string $scope = 'driver'): void
         sendResponse(409, 'error', 'Conflicting employee record.');
     } catch (PDOException $error) {
         if (strncmp((string) $error->getCode(), '23', 2) === 0) sendResponse(409, 'error', 'Conflicting employee record.');
-        error_log('[Driver write] Database operation failed.');
+        // Codes only: driver messages can echo submitted values.
+        $driverCode = is_array($error->errorInfo ?? null) ? (int) ($error->errorInfo[1] ?? 0) : 0;
+        error_log('[Driver write] Database operation failed (SQLSTATE ' . $error->getCode() . ', code ' . $driverCode . ').');
         sendResponse(500, 'error', 'Unable to save driver.');
     } catch (Throwable $error) {
         error_log('[Driver write] Operation failed.');
