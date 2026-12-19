@@ -36,8 +36,7 @@ final class DriverWriteRepository
         'BANK_ACCOUNT' => 50,
         'BANK_OWNER' => 50,
         'M_CUSTOMER' => 5,
-        // shortcut: RFID format assumed letters/digits up to 20; confirm against SHOW CREATE TABLE employee_mt.
-        'RFID' => 20,
+        'RFID' => 10, // employee_mt.RFID is varchar(10), e.g. 4003719965
     ];
     public const REASON_MAX_LENGTH = 100;
     // Archive-only columns (migration 20261219_employee_resign_reason.sql); the active table has neither.
