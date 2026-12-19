@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../objects/DriverWriteRepository.php';
+require_once __DIR__ . '/../objects/DocumentReplaceRepository.php';
 
 function assertDriverWrite(bool $passed): void
 {
@@ -94,4 +95,23 @@ try {
     $repository->save('resign', $code, [], [], 'Synthetic reason');
     throw new RuntimeException('Repeat archive succeeded.');
 } catch (OutOfBoundsException $expected) {}
+// Document replacement: new reference committed, a file still used by another row is reported as shared.
+$db->exec('ALTER TABLE employee_mt ADD COLUMN IDCARD_NAME VARCHAR(255) NULL');
+$db->exec('ALTER TABLE employee_mt_resign ADD COLUMN IDCARD_NAME VARCHAR(255) NULL');
+$docCode = $repository->save('create', null, $fields);
+$documents = new DocumentReplaceRepository($db, 'driver');
+$first = $documents->replace($docCode, 'IDCARD_NAME', 'MTcwMDAwMDAwMV9pZGNhcmQucGRm', '2026-12-19 10:00:00');
+assertDriverWrite($first === ['previous' => null, 'stillUsed' => false]);
+$db->exec("UPDATE employee_mt_resign SET IDCARD_NAME='MTcwMDAwMDAwMV9pZGNhcmQucGRm'");
+$second = $documents->replace($docCode, 'IDCARD_NAME', 'MTcwMDAwMDAwMl9pZGNhcmQucGRm', '2026-12-19 10:01:00');
+assertDriverWrite($second === ['previous' => 'MTcwMDAwMDAwMV9pZGNhcmQucGRm', 'stillUsed' => true]);
+assertDriverWrite($db->query('SELECT IDCARD_NAME FROM employee_mt')->fetchColumn() === 'MTcwMDAwMDAwMl9pZGNhcmQucGRm');
+try {
+    (new DocumentReplaceRepository($db, 'employee'))->replace($docCode, 'IDCARD_NAME', 'x', '2026-12-19 10:02:00');
+    throw new RuntimeException('Employee scope replaced a driver document.');
+} catch (OutOfBoundsException $expected) {}
+try {
+    $documents->replace($docCode, 'IDCARD_NAME; DROP', 'x', '2026-12-19 10:02:00');
+    throw new RuntimeException('Unsafe column accepted.');
+} catch (InvalidArgumentException $expected) {}
 echo "Driver create, update, archive rollback, full-row copy and repeat archive checks passed.\n";
