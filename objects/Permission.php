@@ -36,6 +36,7 @@ final class Permission
     public const VEHICLE_INSPECTION_WRITE = 'vehicle_inspection.write';
     public const VEHICLE_INSPECTION_ACKNOWLEDGE = 'vehicle_inspection.acknowledge';
     public const VEHICLE_INSPECTION_REGISTRATION_RECEIVE = 'vehicle_inspection.registration_receive';
+    public const CHECKIN_USE = 'checkin.use';
 
     /** @param mixed $permission */
     public static function isKnown($permission): bool
@@ -71,6 +72,7 @@ final class Permission
             self::VEHICLE_INSPECTION_WRITE,
             self::VEHICLE_INSPECTION_ACKNOWLEDGE,
             self::VEHICLE_INSPECTION_REGISTRATION_RECEIVE,
+            self::CHECKIN_USE,
         ], true);
     }
 }
