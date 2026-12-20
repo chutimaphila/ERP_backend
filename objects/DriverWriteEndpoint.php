@@ -2,6 +2,30 @@
 
 declare(strict_types=1);
 
+/** GET /api/{driver|employee}/options: combo-box choices for the add/edit form. */
+function handleDriverOptions(string $scope): void
+{
+    require_once __DIR__ . '/../config/standalone_auth.php';
+    if (ErpApiConfig::isLocalMicrosoftProfileEnabled() && !StandaloneAuthConfig::isEnabled()) {
+        require_once __DIR__ . '/../config/use_local_profile_session.php';
+    }
+    require_once __DIR__ . '/../config/core.php';
+    require_once __DIR__ . '/../middleware/require_driver_read_permission.php';
+    require_once __DIR__ . '/DriverWriteRepository.php';
+    require_once __DIR__ . '/../config/erp_database.php';
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') sendResponse(405, 'error', 'Method not allowed.');
+    // Every role that may create in a registry may also update it (config/authorization.php).
+    requireDriverPermission($scope === 'employee' ? Permission::EMPLOYEE_UPDATE : Permission::DRIVER_UPDATE);
+    try {
+        $options = (new DriverWriteRepository(Database::connectDriverWrite(), $scope))->options();
+    } catch (Throwable $error) {
+        error_log('[Driver options] Lookup failed.');
+        sendResponse(503, 'error', 'Employee options unavailable.');
+    }
+    $options['EMPLOYEE_TYPE'] = $scope === 'employee' ? ['KPN'] : DriverWriteRepository::DRIVER_EMPLOYEE_TYPES;
+    sendResponse(200, 'success', 'Employee options.', $options);
+}
+
 /** Scope 'driver' serves /api/driver/*, 'employee' serves /api/employee/* (non-driver positions). */
 function handleDriverWrite(string $action, string $scope = 'driver'): void
 {
@@ -13,6 +37,7 @@ function handleDriverWrite(string $action, string $scope = 'driver'): void
     require_once __DIR__ . '/AuthRequestSecurity.php';
     require_once __DIR__ . '/AuthSession.php';
     require_once __DIR__ . '/DriverWriteRepository.php';
+    require_once __DIR__ . '/VehicleCustomerLookup.php';
     require_once __DIR__ . '/../config/erp_database.php';
     $permissions = $scope === 'employee'
         ? ['create' => Permission::EMPLOYEE_CREATE, 'update' => Permission::EMPLOYEE_UPDATE, 'resign' => Permission::EMPLOYEE_DELETE]
@@ -51,6 +76,12 @@ function handleDriverWrite(string $action, string $scope = 'driver'): void
     try {
         $fields = $action === 'resign' ? [] : DriverWriteRepository::validate(get_object_vars($request->fields), $action === 'create', $scope);
         $reason = $action === 'resign' ? DriverWriteRepository::validateReason($request->reason) : null;
+        // Picked from the customer list only: an unknown code is refused, never created.
+        if (($fields['M_CUSTOMER'] ?? null) !== null) {
+            $customer = (new VehicleCustomerLookup(Database::connect('kpattgroup_mk')))->detail($fields['M_CUSTOMER']);
+            if ($customer === null) throw new InvalidArgumentException('Customer CODE is unknown or ambiguous.');
+            $fields['M_CUSTOMER'] = $customer['CODE'];
+        }
         try {
             $db = Database::connectDriverWrite();
         } catch (Throwable $error) {
@@ -70,15 +101,21 @@ function handleDriverWrite(string $action, string $scope = 'driver'): void
     } catch (OutOfBoundsException $error) {
         sendResponse(404, 'error', 'Active employee not found.');
     } catch (DomainException $error) {
+        // DomainException messages here are fixed strings (no submitted values).
+        error_log('[Driver write] Conflict: ' . $error->getMessage());
         sendResponse(409, 'error', 'Conflicting employee record.');
     } catch (PDOException $error) {
-        if (strncmp((string) $error->getCode(), '23', 2) === 0) sendResponse(409, 'error', 'Conflicting employee record.');
         // Codes only: driver messages can echo submitted values.
         $driverCode = is_array($error->errorInfo ?? null) ? (int) ($error->errorInfo[1] ?? 0) : 0;
+        if (strncmp((string) $error->getCode(), '23', 2) === 0) {
+            error_log('[Driver write] Conflict: integrity (SQLSTATE ' . $error->getCode() . ', code ' . $driverCode . ').');
+            sendResponse(409, 'error', 'Conflicting employee record.');
+        }
         error_log('[Driver write] Database operation failed (SQLSTATE ' . $error->getCode() . ', code ' . $driverCode . ').');
         sendResponse(500, 'error', 'Unable to save driver.');
     } catch (Throwable $error) {
-        error_log('[Driver write] Operation failed.');
+        // Class and location only: messages can echo submitted values.
+        error_log('[Driver write] Operation failed (' . get_class($error) . ' at ' . basename($error->getFile()) . ':' . $error->getLine() . ').');
         sendResponse(500, 'error', 'Unable to save driver.');
     }
 }
