@@ -39,6 +39,9 @@ final class DriverWriteRepository
         'RFID' => 10, // employee_mt.RFID is varchar(10), e.g. 4003719965
     ];
     public const REASON_MAX_LENGTH = 100;
+    public const DRIVER_EMPLOYEE_TYPES = ['KPN', 'SUB'];
+    /** Columns offered as combo-box choices: distinct values already used in the scope. */
+    private const OPTION_FIELDS = ['DEPT', 'POSIT', 'TITLE_NAME', 'BANK_NAME'];
     // Archive-only columns (migration 20261219_employee_resign_reason.sql); the active table has neither.
     private const ARCHIVE_ONLY = ['DDATE', 'REASON'];
     private PDO $db;
@@ -74,6 +77,9 @@ final class DriverWriteRepository
     {
         $rules = self::REQUIRED + self::OPTIONAL;
         if (!$creating) unset($rules['EMPLOYEE_TYPE']);
+        // Fixed on create, whatever the client sent: company employees are KPN, drivers belong to Operation.
+        if ($creating && $scope === 'employee') $fields['EMPLOYEE_TYPE'] = 'KPN';
+        if ($creating && $scope === 'driver') $fields['DEPT'] = 'Operation';
         if (!$fields || array_diff_key($fields, $rules) || ($creating && array_diff_key(self::REQUIRED, $fields))) {
             throw new InvalidArgumentException('Unknown, missing or immutable employee field.');
         }
@@ -96,12 +102,40 @@ final class DriverWriteRepository
             }
             $fields[$key] = $value;
         }
+        // Company employees do not run customer routes; null still clears an old value.
+        if ($scope === 'employee' && ($fields['M_CUSTOMER'] ?? null) !== null) {
+            throw new InvalidArgumentException('Company employees have no customer.');
+        }
+        if ($creating && $scope === 'driver' && !in_array($fields['EMPLOYEE_TYPE'], self::DRIVER_EMPLOYEE_TYPES, true)) {
+            throw new InvalidArgumentException('Employee type must be KPN or SUB.');
+        }
         if (isset($fields['POSIT']) && !self::inScope($scope, $fields['POSIT'])) {
             throw new InvalidArgumentException($scope === 'driver'
                 ? 'Position must be a supported driver position.'
                 : 'Driver positions belong to the driver registry.');
         }
         return $fields;
+    }
+
+    /** @return array<string, list<string>> distinct non-blank values per OPTION_FIELDS column, active rows in scope */
+    public function options(): array
+    {
+        $rows = $this->db->query('SELECT ' . implode(', ', self::OPTION_FIELDS) . ' FROM employee_mt WHERE RESIGN IS NULL')
+            ->fetchAll(PDO::FETCH_ASSOC);
+        $options = array_fill_keys(self::OPTION_FIELDS, []);
+        foreach ($rows as $row) {
+            if (!self::inScope($this->scope, $row['POSIT'])) continue;
+            foreach (self::OPTION_FIELDS as $field) {
+                $value = trim((string) $row[$field]);
+                if ($value !== '') $options[$field][$value] = true;
+            }
+        }
+        foreach ($options as $field => $values) {
+            $values = array_map('strval', array_keys($values));
+            sort($values, SORT_STRING);
+            $options[$field] = $values;
+        }
+        return $options;
     }
 
     public function save(string $action, ?string $code, array $fields, array $references = [], ?string $reason = null): string

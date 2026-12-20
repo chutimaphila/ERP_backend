@@ -52,6 +52,27 @@ foreach (['12-34', str_repeat('1', 11)] as $badRfid) {
         throw new RuntimeException('Invalid RFID accepted.');
     } catch (InvalidArgumentException $expected) {}
 }
+// Create: company employees are always KPN, drivers always Operation with type KPN or SUB.
+$createFields = [
+    'EMPLOYEE_TYPE'=>'SUB', 'TITLE_NAME'=>'T', 'FNAME'=>'Test', 'LNAME'=>'Fixture', 'DEPT'=>'Test',
+    'POSIT'=>'Accountant', 'BDATE'=>'2000-01-01', 'REGISTOR'=>'2026-01-01', 'IDENNO'=>'0000000000000',
+    'TEL'=>'000', 'ADDRESS'=>'Test', 'DISTRICTS'=>'Test', 'AMPHURES'=>'Test', 'PROVINCES'=>'Test', 'ZIPCODE'=>'00000'
+];
+$employee = DriverWriteRepository::validate($createFields, true, 'employee');
+assertDriverWrite($employee['EMPLOYEE_TYPE'] === 'KPN' && $employee['DEPT'] === 'Test');
+$driver = DriverWriteRepository::validate(['POSIT' => 'Driver'] + $createFields, true, 'driver');
+assertDriverWrite($driver['EMPLOYEE_TYPE'] === 'SUB' && $driver['DEPT'] === 'Operation');
+try {
+    DriverWriteRepository::validate(['POSIT' => 'Driver', 'EMPLOYEE_TYPE' => 'ABC'] + $createFields, true, 'driver');
+    throw new RuntimeException('Driver employee type outside KPN/SUB accepted.');
+} catch (InvalidArgumentException $expected) {}
+assertDriverWrite(DriverWriteRepository::validate(['DEPT' => 'Sales'], false, 'employee') === ['DEPT' => 'Sales']);
+try {
+    DriverWriteRepository::validate(['M_CUSTOMER' => 'CL001'], false, 'employee');
+    throw new RuntimeException('Employee scope accepted a customer.');
+} catch (InvalidArgumentException $expected) {}
+assertDriverWrite(DriverWriteRepository::validate(['M_CUSTOMER' => null], false, 'employee') === ['M_CUSTOMER' => null]);
+assertDriverWrite(DriverWriteRepository::validate(['M_CUSTOMER' => 'CL001'], false) === ['M_CUSTOMER' => 'CL001']);
 $port = getenv('NEWERP_SYNTHETIC_MARIADB_PORT');
 if (!$port) {
     echo "Driver allocator, reason and scope checks passed. Set NEWERP_SYNTHETIC_MARIADB_PORT for transaction fixtures.\n";
@@ -66,7 +87,7 @@ $db->exec("CREATE TEMPORARY TABLE employee_mt (
     TITLE_NAME VARCHAR(6), FNAME VARCHAR(50), LNAME VARCHAR(50), DEPT VARCHAR(50), POSIT VARCHAR(50),
     BDATE DATE, REGISTOR DATE, RESIGN DATE, IDENNO VARCHAR(13), TEL VARCHAR(11), ADDRESS VARCHAR(100),
     DISTRICTS VARCHAR(20), AMPHURES VARCHAR(20), PROVINCES VARCHAR(20), ZIPCODE VARCHAR(20),
-    UDATE DATETIME, CDATE DATETIME, EMAIL VARCHAR(200), VACCINE_COVID19 CHAR(1) DEFAULT 'N'
+    BANK_NAME VARCHAR(50), UDATE DATETIME, CDATE DATETIME, EMAIL VARCHAR(200), VACCINE_COVID19 CHAR(1) DEFAULT 'N'
 ) ENGINE=InnoDB");
 $db->exec('CREATE TEMPORARY TABLE employee_mt_resign LIKE employee_mt');
 $repository = new DriverWriteRepository($db);
@@ -80,6 +101,12 @@ $code = $repository->save('create', null, $fields);
 assertDriverWrite((bool) preg_match('/^[a-f0-9]{32}$/D', $code));
 assertDriverWrite($db->query('SELECT EMPLOYEE_CODE FROM employee_mt')->fetchColumn() === 'SUB627');
 $repository->save('update', $code, ['FNAME'=>'Updated']);
+$db->exec("INSERT INTO employee_mt (CODE, TITLE_NAME, DEPT, POSIT, BANK_NAME) VALUES ('opt1', 'Ms', ' Sales ', 'Accountant', ''), ('opt2', 'Mr', 'Sales', 'Clerk', 'Bank B')");
+$driverOptions = $repository->options();
+assertDriverWrite($driverOptions['DEPT'] === ['Operation'] && $driverOptions['POSIT'] === ['Driver']);
+$employeeOptions = (new DriverWriteRepository($db, 'employee'))->options();
+assertDriverWrite($employeeOptions === ['DEPT' => ['Sales'], 'POSIT' => ['Accountant', 'Clerk'], 'TITLE_NAME' => ['Mr', 'Ms'], 'BANK_NAME' => ['Bank B']]);
+$db->exec("DELETE FROM employee_mt WHERE CODE IN ('opt1', 'opt2')");
 $db->exec("UPDATE employee_mt SET EMAIL='fixture@example.invalid'");
 $db->exec("INSERT INTO employee_mt_resign (ID) SELECT ID FROM employee_mt");
 try {

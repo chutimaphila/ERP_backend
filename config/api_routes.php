@@ -33,6 +33,7 @@ return [
     '/api/driver/update' => ['file' => __DIR__ . '/../driver/update.php', 'method' => 'PATCH'],
     '/api/driver/resign' => ['file' => __DIR__ . '/../driver/resign.php', 'method' => 'POST'],
     '/api/driver/document-replace' => ['file' => __DIR__ . '/../driver/document-replace.php', 'method' => 'POST'],
+    '/api/driver/options' => ['file' => __DIR__ . '/../driver/options.php', 'method' => 'GET'],
     '/api/driver/get' => ['file' => __DIR__ . '/../driver/get.php', 'method' => 'GET'],
     '/api/driver/export' => ['file' => __DIR__ . '/../driver/export.php', 'method' => 'GET'],
     '/api/driver/profile-image' => ['file' => __DIR__ . '/../driver/profile-image.php', 'method' => 'GET'],
@@ -45,6 +46,7 @@ return [
     '/api/download/employee_idcard' => ['file' => __DIR__ . '/../driver/id-card-document.php', 'method' => 'GET'],
     // Company employee registry (employee.read): non-driver positions, same query parameters as the driver routes.
     '/api/employee/read' => ['file' => __DIR__ . '/../employee/read.php', 'method' => 'GET'],
+    '/api/employee/options' => ['file' => __DIR__ . '/../employee/options.php', 'method' => 'GET'],
     '/api/employee/get' => ['file' => __DIR__ . '/../employee/get.php', 'method' => 'GET'],
     '/api/employee/create' => ['file' => __DIR__ . '/../employee/create.php', 'method' => 'POST'],
     '/api/employee/update' => ['file' => __DIR__ . '/../employee/update.php', 'method' => 'PATCH'],
