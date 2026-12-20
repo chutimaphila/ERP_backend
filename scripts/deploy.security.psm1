@@ -69,7 +69,7 @@ $script:Allowed = @(
     'vehicle/filters.php',
     'config/api_routes.php'
 )
-$script:AllowedParentDirectories = @('account', 'auth', 'config', 'driver', 'middleware', 'objects', 'user', 'vehicle', 'trip', 'booking', 'op-access', 'vehicle-inspection')
+$script:AllowedParentDirectories = @('account', 'auth', 'config', 'driver', 'middleware', 'objects', 'user', 'vehicle', 'trip', 'booking', 'op-access', 'vehicle-inspection', 'employee')
 $script:ExpectedRootMarkers = @('production_api.php', 'composer.json', 'config/api_routes.php', 'objects/ApiRouteDispatcher.php', 'objects/AccountProfileLookup.php', 'objects/UserSignatureEndpoint.php')
 $script:ExpectedForbiddenRootMarkers = @('index.html', 'static')
 
@@ -117,6 +117,22 @@ function Get-BackendReadFailureCategory {
 
 function Assert-BackendManifest {
     param([Parameter(Mandatory = $true)]$Manifest)
+    if ($Manifest.release -ceq 'newerp-master-data-crud-20261220') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-master-data-crud-20261220.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '7B843A228D3A2F20223014E1D2768FF7B5E737BB9E9308B7B2CEECA3EE00826C') { throw 'Pinned master data CRUD manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Master data CRUD manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
+    if ($Manifest.release -ceq 'newerp-employee-registry-20261219') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-employee-registry-20261219.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '7B543325C7FBF4667481D28E800FB6153EF568E47B23A05809A6530209C8B774') { throw 'Pinned employee registry manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Employee registry manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-conduct-shift-day-20261218') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-conduct-shift-day-20261218.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '4BEAF5BC5AA3A3D5F5EB71E9E61C775EC56CD8DE0FACA302FE449B0C06C55099') { throw 'Pinned conduct score and shift day manifest rejected.' }
@@ -249,13 +265,15 @@ function Test-BackendPlannedRemoteParent {
         [int]$BookingRootEntryCount = -1,
         [int]$OpAccessRootEntryCount = -1,
         [int]$VehicleInspectionRootEntryCount = -1,
+        [int]$EmployeeRootEntryCount = -1,
         [Parameter(Mandatory = $true)][bool]$VirtualRootVerified,
         [Parameter(Mandatory = $true)][bool]$BackendMarkersVerified
     )
     return $VirtualRootVerified -and $BackendMarkersVerified -and
         (($RelativeParent -ceq 'vehicle' -and $VehicleRootEntryCount -eq 0) -or ($RelativeParent -ceq 'trip' -and $TripRootEntryCount -eq 0) -or
          ($RelativeParent -ceq 'booking' -and $BookingRootEntryCount -eq 0) -or ($RelativeParent -ceq 'op-access' -and $OpAccessRootEntryCount -eq 0) -or
-         ($RelativeParent -ceq 'vehicle-inspection' -and $VehicleInspectionRootEntryCount -eq 0))
+         ($RelativeParent -ceq 'vehicle-inspection' -and $VehicleInspectionRootEntryCount -eq 0) -or
+         ($RelativeParent -ceq 'employee' -and $EmployeeRootEntryCount -eq 0))
 }
 
 function Test-BackendTempPath {

@@ -7,8 +7,12 @@ if (ErpApiConfig::getAppEnvironment() === 'local' && !StandaloneAuthConfig::isEn
     require_once __DIR__ . '/../config/use_local_profile_session.php';
 }
 require_once __DIR__ . '/../config/core.php';
+// employee/*.php set $registryScope = 'employee' before including this file.
+$companyEmployees = ($registryScope ?? 'driver') === 'employee';
 require_once __DIR__ . '/../middleware/require_driver_read_permission.php';
-$driverPermissions = requireDriverReadPermission();
+$driverPermissions = $companyEmployees
+    ? requireDriverPermission(Permission::EMPLOYEE_READ)
+    : requireDriverReadPermission();
 
 require_once __DIR__ . '/../config/erp_database.php';
 require_once __DIR__ . '/../objects/Driver.php';
@@ -38,17 +42,19 @@ try {
     }
 
     $db = Database::connect('kpattgroup_admin');
-    $driver = new Driver($db);
+    $driver = new Driver($db, $companyEmployees);
     $result = $driver->getByCode($code);
 
     if ($result === false) {
         sendResponse(404, 'error', 'Driver not found.');
     }
 
-    $result = (new DriverRelatedData(
-        Database::connect('kpattgroup_mk'),
-        $db
-    ))->enrich([$result])[0];
+    if (!$companyEmployees) {
+        $result = (new DriverRelatedData(
+            Database::connect('kpattgroup_mk'),
+            $db
+        ))->enrich([$result])[0];
+    }
 
     sendResponse(
         200,

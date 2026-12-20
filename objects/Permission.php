@@ -20,6 +20,11 @@ final class Permission
     public const DRIVER_EXPORT = 'driver.export';
     public const DRIVER_SENSITIVE_READ = 'driver.sensitive.read';
     public const DRIVER_BANK_READ = 'driver.bank.read';
+    // Company employee registry (non-driver positions); file and field rules reuse the driver.* permissions.
+    public const EMPLOYEE_READ = 'employee.read';
+    public const EMPLOYEE_CREATE = 'employee.create';
+    public const EMPLOYEE_UPDATE = 'employee.update';
+    public const EMPLOYEE_DELETE = 'employee.delete';
     public const VEHICLE_READ = 'vehicle.read';
     public const VEHICLE_DOCUMENT_READ = 'vehicle.document.read';
     public const VEHICLE_CREATE = 'vehicle.create';
@@ -52,6 +57,10 @@ final class Permission
             self::DRIVER_EXPORT,
             self::DRIVER_SENSITIVE_READ,
             self::DRIVER_BANK_READ,
+            self::EMPLOYEE_READ,
+            self::EMPLOYEE_CREATE,
+            self::EMPLOYEE_UPDATE,
+            self::EMPLOYEE_DELETE,
             self::VEHICLE_READ,
             self::VEHICLE_DOCUMENT_READ,
             self::VEHICLE_CREATE,

@@ -1,0 +1,150 @@
+{
+    "application": "NEWERP Backend",
+    "release": "newerp-employee-registry-20261219",
+    "version": "newerp-employee-registry-20261219",
+    "target": {
+        "host": "kpattgroup.com",
+        "protocol": "ExplicitTls",
+        "port": 21,
+        "username": "dev-kpatt-backend@kpattgroup.com",
+        "remoteRoot": "/",
+        "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+    },
+    "files": [
+        {
+            "path": "objects/Permission.php",
+            "destination": "/objects/Permission.php",
+            "size": 2425,
+            "sha256": "3daf6520efb761f8648400ff03c2d82b9dbcc9b73f5ab0a8ef9b501424665ead",
+            "classification": "runtime",
+            "uploadOrder": 1,
+            "rollbackOrder": 15
+        },
+        {
+            "path": "config/authorization.php",
+            "destination": "/config/authorization.php",
+            "size": 2442,
+            "sha256": "6c761bffb1036b53bbab061ed90562394b4395d70adf7270d1a4626fa113fc0c",
+            "classification": "runtime",
+            "uploadOrder": 2,
+            "rollbackOrder": 14
+        },
+        {
+            "path": "objects/Driver.php",
+            "destination": "/objects/Driver.php",
+            "size": 10884,
+            "sha256": "313347bb4ad7821b2de915f69deae0473ff6b14808087120fe87962723ce71b4",
+            "classification": "runtime",
+            "uploadOrder": 3,
+            "rollbackOrder": 13
+        },
+        {
+            "path": "objects/DriverFileEndpoint.php",
+            "destination": "/objects/DriverFileEndpoint.php",
+            "size": 8255,
+            "sha256": "c2b2804f0341eefe1daaa175e32ddfb163f330552b86ee37ceee5e115baa9aa5",
+            "classification": "runtime",
+            "uploadOrder": 4,
+            "rollbackOrder": 12
+        },
+        {
+            "path": "middleware/require_driver_read_permission.php",
+            "destination": "/middleware/require_driver_read_permission.php",
+            "size": 7879,
+            "sha256": "80090c7a0fc3ac5f5351008e4a431b32859b553c553063d927ae3b4df4c5e742",
+            "classification": "runtime",
+            "uploadOrder": 5,
+            "rollbackOrder": 11
+        },
+        {
+            "path": "driver/read.php",
+            "destination": "/driver/read.php",
+            "size": 3546,
+            "sha256": "6a3ea7c68fd11355718984421df8b068e0b0901184f2376a98308a9a66e75dbd",
+            "classification": "runtime",
+            "uploadOrder": 6,
+            "rollbackOrder": 10
+        },
+        {
+            "path": "driver/get.php",
+            "destination": "/driver/get.php",
+            "size": 2257,
+            "sha256": "3220f481ff2ee97e75a14ef7b2097e8aa94447e6a68bb75b979c181f83dc3004",
+            "classification": "runtime",
+            "uploadOrder": 7,
+            "rollbackOrder": 9
+        },
+        {
+            "path": "employee/read.php",
+            "destination": "/employee/read.php",
+            "size": 206,
+            "sha256": "9806ee6bad26e6997bd0554925000b9fa454559abaaa13cd557013700143e43c",
+            "classification": "runtime",
+            "uploadOrder": 8,
+            "rollbackOrder": 8
+        },
+        {
+            "path": "employee/get.php",
+            "destination": "/employee/get.php",
+            "size": 204,
+            "sha256": "6dee63489f7b28e1375e48dcb96a1e5c31c81536c56a14ced185fa16e96780fb",
+            "classification": "runtime",
+            "uploadOrder": 9,
+            "rollbackOrder": 7
+        },
+        {
+            "path": "employee/profile-image.php",
+            "destination": "/employee/profile-image.php",
+            "size": 513,
+            "sha256": "9cf492edfe4f41e4871a8b017214484d4e95e0c01e11955968a5f632fbc24153",
+            "classification": "runtime",
+            "uploadOrder": 10,
+            "rollbackOrder": 6
+        },
+        {
+            "path": "employee/health-check-document.php",
+            "destination": "/employee/health-check-document.php",
+            "size": 517,
+            "sha256": "0d63a11667d63ffd9939de7a2d8af129f3f043f3d390e4060fab44188d618e6c",
+            "classification": "runtime",
+            "uploadOrder": 11,
+            "rollbackOrder": 5
+        },
+        {
+            "path": "employee/driving-license-document.php",
+            "destination": "/employee/driving-license-document.php",
+            "size": 518,
+            "sha256": "7f6f40e125c78870f0869e71097735ce948123b98d2f78e89e5598bf6d80497c",
+            "classification": "runtime",
+            "uploadOrder": 12,
+            "rollbackOrder": 4
+        },
+        {
+            "path": "employee/criminal-record-document.php",
+            "destination": "/employee/criminal-record-document.php",
+            "size": 518,
+            "sha256": "375e59819942d18867e24b1930086b99c20220ee700fd91ffd3c3b8aa12fec58",
+            "classification": "runtime",
+            "uploadOrder": 13,
+            "rollbackOrder": 3
+        },
+        {
+            "path": "employee/id-card-document.php",
+            "destination": "/employee/id-card-document.php",
+            "size": 512,
+            "sha256": "b3153ce286f774a694ecd3372497dd1c65caa1845061680e17880985fbf3ce59",
+            "classification": "runtime",
+            "uploadOrder": 14,
+            "rollbackOrder": 2
+        },
+        {
+            "path": "config/api_routes.php",
+            "destination": "/config/api_routes.php",
+            "size": 8227,
+            "sha256": "26a5d67b68fe57646d632f38ed46d61e96b3a4430f639e92b24acfeb602c5b37",
+            "classification": "runtime",
+            "uploadOrder": 15,
+            "rollbackOrder": 1
+        }
+    ]
+}

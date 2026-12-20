@@ -1,0 +1,159 @@
+{
+    "application": "NEWERP Backend",
+    "release": "newerp-master-data-crud-20261220",
+    "version": "newerp-master-data-crud-20261220",
+    "target": {
+        "host": "kpattgroup.com",
+        "protocol": "ExplicitTls",
+        "port": 21,
+        "username": "dev-kpatt-backend@kpattgroup.com",
+        "remoteRoot": "/",
+        "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+    },
+    "files": [
+        {
+            "path": "objects/Permission.php",
+            "destination": "/objects/Permission.php",
+            "size": 2698,
+            "sha256": "63423e8afd59fec92e21b18036b3646330ab8d41ec03baed9443e1fa34017dd3",
+            "classification": "runtime",
+            "uploadOrder": 1,
+            "rollbackOrder": 16
+        },
+        {
+            "path": "config/authorization.php",
+            "destination": "/config/authorization.php",
+            "size": 2948,
+            "sha256": "a0492f06529f7dd316e5a206bf80c6131b931e627848953e77ee30aa0878bc1f",
+            "classification": "runtime",
+            "uploadOrder": 2,
+            "rollbackOrder": 15
+        },
+        {
+            "path": "objects/LegacyDocumentStorage.php",
+            "destination": "/objects/LegacyDocumentStorage.php",
+            "size": 6366,
+            "sha256": "029cf92f3c283c823217024e0713f4f85dfb5e3d3c9f594fdb8799b980778959",
+            "classification": "runtime",
+            "uploadOrder": 3,
+            "rollbackOrder": 14
+        },
+        {
+            "path": "objects/DriverWriteRepository.php",
+            "destination": "/objects/DriverWriteRepository.php",
+            "size": 14196,
+            "sha256": "40d82d33a4a5fbe1fbd7ed8b1835d77e22ce1f25a9b583d1efe4dc072870c9cb",
+            "classification": "runtime",
+            "uploadOrder": 4,
+            "rollbackOrder": 13
+        },
+        {
+            "path": "objects/DriverWriteEndpoint.php",
+            "destination": "/objects/DriverWriteEndpoint.php",
+            "size": 7549,
+            "sha256": "6049804f4847867edf7f4f1562d9db8361b748eb03f4c20dd0eb42f7184b5c60",
+            "classification": "runtime",
+            "uploadOrder": 5,
+            "rollbackOrder": 12
+        },
+        {
+            "path": "objects/DocumentReplaceRepository.php",
+            "destination": "/objects/DocumentReplaceRepository.php",
+            "size": 3433,
+            "sha256": "ca79fa0f83f73d7609d864683a2f2cc20c46d0a5c829b923e4852825361dc8f0",
+            "classification": "runtime",
+            "uploadOrder": 6,
+            "rollbackOrder": 11
+        },
+        {
+            "path": "objects/DocumentReplaceEndpoint.php",
+            "destination": "/objects/DocumentReplaceEndpoint.php",
+            "size": 4101,
+            "sha256": "19f6a599637f46460902a46f74435b862f60d212719cd59f111fd4ba13743e6c",
+            "classification": "runtime",
+            "uploadOrder": 7,
+            "rollbackOrder": 10
+        },
+        {
+            "path": "driver/document-replace.php",
+            "destination": "/driver/document-replace.php",
+            "size": 138,
+            "sha256": "8845fe7afb0889df5fd65117221d57f5985ec32375dceac73963f64b4d3396a2",
+            "classification": "runtime",
+            "uploadOrder": 8,
+            "rollbackOrder": 9
+        },
+        {
+            "path": "driver/options.php",
+            "destination": "/driver/options.php",
+            "size": 132,
+            "sha256": "14c1d8582ece66a7bf160a6ad258d9847e424db064eedaeca2e55d9dc3008b65",
+            "classification": "runtime",
+            "uploadOrder": 9,
+            "rollbackOrder": 8
+        },
+        {
+            "path": "employee/create.php",
+            "destination": "/employee/create.php",
+            "size": 142,
+            "sha256": "5254c09b1e6bec6e6248698507583b92b7f282798530c38a1cf6d975afc32872",
+            "classification": "runtime",
+            "uploadOrder": 10,
+            "rollbackOrder": 7
+        },
+        {
+            "path": "employee/update.php",
+            "destination": "/employee/update.php",
+            "size": 142,
+            "sha256": "0215ecf23ee57b89bdf0d90a4dc3b3df1fa47fbbe2a950240ff45b957aebb45d",
+            "classification": "runtime",
+            "uploadOrder": 11,
+            "rollbackOrder": 6
+        },
+        {
+            "path": "employee/resign.php",
+            "destination": "/employee/resign.php",
+            "size": 142,
+            "sha256": "1019079f69c64186381636a1ed3d5cea9445e06223f00b0b1d249b89c665ac04",
+            "classification": "runtime",
+            "uploadOrder": 12,
+            "rollbackOrder": 5
+        },
+        {
+            "path": "employee/document-replace.php",
+            "destination": "/employee/document-replace.php",
+            "size": 140,
+            "sha256": "44abb921d3cf299dcfb59ef64b9521517efb7ed33b286c58255d99a5db39035a",
+            "classification": "runtime",
+            "uploadOrder": 13,
+            "rollbackOrder": 4
+        },
+        {
+            "path": "employee/options.php",
+            "destination": "/employee/options.php",
+            "size": 134,
+            "sha256": "dc1571ca87a144ea714afbb13cf1f62ee7b6bb4a49d9502a70951d85f4eb2e21",
+            "classification": "runtime",
+            "uploadOrder": 14,
+            "rollbackOrder": 3
+        },
+        {
+            "path": "vehicle/document-replace.php",
+            "destination": "/vehicle/document-replace.php",
+            "size": 139,
+            "sha256": "4267ce238df8a39fbc9cf337214bd8cc3ee7068753e1eefa7a8f102dbb4937c5",
+            "classification": "runtime",
+            "uploadOrder": 15,
+            "rollbackOrder": 2
+        },
+        {
+            "path": "config/api_routes.php",
+            "destination": "/config/api_routes.php",
+            "size": 9176,
+            "sha256": "6d29c4cdc28cadf7ff6af9fe87e1c8806a7834badc65e77f76c017cd3790c71d",
+            "classification": "runtime",
+            "uploadOrder": 16,
+            "rollbackOrder": 1
+        }
+    ]
+}

@@ -349,22 +349,17 @@ foreach ($vehicleRoles as $role) {
         $expectedProductionPolicy[$role][] = Permission::VEHICLE_DOCUMENT_READ;
     }
     $expectedProductionPolicy[$role][] = Permission::VEHICLE_EXPORT;
-    if ($role === 'AdminIT') {
-        $expectedProductionPolicy[$role][] = Permission::VEHICLE_CREATE;
-        $expectedProductionPolicy[$role][] = Permission::VEHICLE_UPDATE;
-        $expectedProductionPolicy[$role][] = Permission::DRIVER_CREATE;
+    // Master Data write access (owner approved 2026-12-19): Admin, AdminHR and AdminIT
+    if (in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true)) {
+        array_push($expectedProductionPolicy[$role], Permission::VEHICLE_CREATE, Permission::VEHICLE_UPDATE,
+            Permission::VEHICLE_DELETE, Permission::DRIVER_CREATE, Permission::DRIVER_UPDATE);
+    }
+    // Driver and employee resignation (archive with reason): AdminHR and AdminIT only
+    if (in_array($role, ['AdminHR', 'AdminIT'], true)) {
+        $expectedProductionPolicy[$role][] = Permission::DRIVER_DELETE;
     }
     if (in_array($role, ['AdminIT', 'Managing Director'], true)) {
         $expectedProductionPolicy[$role][] = Permission::OP_ACCESS_MANAGE;
-    }
-    if (in_array($role, ['Admin', 'AdminHR'], true)) {
-        $expectedProductionPolicy[$role][] = Permission::VEHICLE_UPDATE;
-    }
-    if ($role === 'AdminHR') {
-        $expectedProductionPolicy[$role][] = Permission::DRIVER_UPDATE;
-    }
-    if ($role === 'Admin') {
-        $expectedProductionPolicy[$role][] = Permission::VEHICLE_DELETE;
     }
     // Vehicle Inspection (docs/vehicle-inspection-scope.md): read for five roles, write for Maintenance and AdminIT only
     if (in_array($role, ['Operation', 'Maintenance', 'AdminHR', 'Managing Director', 'AdminIT'], true)) {
@@ -381,6 +376,16 @@ foreach ($vehicleRoles as $role) {
     if (in_array($role, ['AdminHR', 'AdminIT'], true)) {
         $expectedProductionPolicy[$role][] = Permission::VEHICLE_INSPECTION_REGISTRATION_RECEIVE;
     }
+    // Company employee registry: Admin, AdminHR, AdminIT and Managing Director only
+    if (in_array($role, ['Admin', 'AdminHR', 'Managing Director', 'AdminIT'], true)) {
+        $expectedProductionPolicy[$role][] = Permission::EMPLOYEE_READ;
+    }
+    if (in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true)) {
+        array_push($expectedProductionPolicy[$role], Permission::EMPLOYEE_CREATE, Permission::EMPLOYEE_UPDATE);
+    }
+    if (in_array($role, ['AdminHR', 'AdminIT'], true)) {
+        $expectedProductionPolicy[$role][] = Permission::EMPLOYEE_DELETE;
+    }
     // Employee check-in is open to every office role
     $expectedProductionPolicy[$role][] = Permission::CHECKIN_USE;
 }
@@ -391,10 +396,14 @@ foreach ($vehicleRoles as $role) {
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_READ), 'Approved system role did not receive vehicle.read.');
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_EXPORT), 'Approved system role did not receive vehicle.export.');
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_UPDATE) === in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true), 'vehicle.update must belong to Admin, AdminHR and AdminIT only.');
-    rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_CREATE) === ($role === 'AdminIT'), 'vehicle.create is not exclusive to Admin.');
-    rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_DELETE) === ($role === 'Admin'), 'vehicle.delete is not exclusive to Admin.');
+    rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_CREATE) === in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true), 'vehicle.create must belong to Admin, AdminHR and AdminIT only.');
+    rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_DELETE) === in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true), 'vehicle.delete must belong to Admin, AdminHR and AdminIT only.');
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::DRIVER_EXPORT), 'Approved system role did not receive driver.export.');
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::DRIVER_SENSITIVE_READ) === in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true), 'Sensitive permission assignment differs from the approved role allowlist.');
+    rolePolicyAssert($productionPolicyObject->allows($role, Permission::DRIVER_DELETE) === in_array($role, ['AdminHR', 'AdminIT'], true), 'driver.delete must belong to AdminHR and AdminIT only.');
+    rolePolicyAssert($productionPolicyObject->allows($role, Permission::EMPLOYEE_DELETE) === in_array($role, ['AdminHR', 'AdminIT'], true), 'employee.delete must belong to AdminHR and AdminIT only.');
+    rolePolicyAssert($productionPolicyObject->allows($role, Permission::EMPLOYEE_UPDATE) === in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true), 'employee.update must belong to Admin, AdminHR and AdminIT only.');
+    rolePolicyAssert($productionPolicyObject->allows($role, Permission::EMPLOYEE_READ) === in_array($role, ['Admin', 'AdminHR', 'Managing Director', 'AdminIT'], true), 'employee.read differs from the approved role allowlist.');
     rolePolicyAssert($productionPolicyObject->permissionsForRole($role) === $expectedProductionPolicy[$role], 'Unexpected effective permission was exposed.');
 }
 foreach (['Safety ', 'safety', 'Unknown Role', ''] as $role) {
