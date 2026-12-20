@@ -6,13 +6,19 @@ declare(strict_types=1);
 final class CheckinInput
 {
     public const AUDIENCES = ['staff', 'driver', 'all'];
+    /** EMPLOYEE_TYPE values of drivers: own (KPN) and subcontract (SUB) */
+    public const DRIVER_EMPLOYEE_TYPES = ['KPN', 'SUB'];
+    /** The ERP's code for "no regular factory" */
+    public const NO_FACTORY = '-';
     private const MAX_FACTORIES = 100;
 
     /**
-     * { title, sessionDate, location?, remarks?, audience: staff|driver|all, customerCodes?: [] }
-     * customerCodes only filters drivers; empty or missing = every factory.
+     * { title, sessionDate, location?, remarks?, audience: staff|driver|all, customerCodes?: [], driverTypes?: [] }
+     * customerCodes and driverTypes only filter audience "driver"; "all" is everyone.
+     * customerCodes: empty = every factory, "-" = drivers without a regular factory.
+     * driverTypes: KPN and/or SUB, both or missing = no type filter (returned as []).
      * @param mixed $body
-     * @return array{title:string, sessionDate:string, location:?string, remarks:?string, audience:string, customerCodes:list<string>}
+     * @return array{title:string, sessionDate:string, location:?string, remarks:?string, audience:string, customerCodes:list<string>, driverTypes:list<string>}
      */
     public static function session($body): array
     {
@@ -32,14 +38,27 @@ final class CheckinInput
             }
             $clean[trim($code)] = true;
         }
+        $types = $body['driverTypes'] ?? self::DRIVER_EMPLOYEE_TYPES;
+        if (!is_array($types) || $types === []) {
+            throw new InvalidArgumentException('Choose at least one driver type.');
+        }
+        $chosen = [];
+        foreach ($types as $type) {
+            if (!in_array($type, self::DRIVER_EMPLOYEE_TYPES, true)) {
+                throw new InvalidArgumentException('Invalid driverTypes.');
+            }
+            $chosen[$type] = true;
+        }
+        $driversOnly = $audience === 'driver';
         return [
             'title' => self::requiredText($body['title'] ?? null, 'title', 255),
             'sessionDate' => self::date($body['sessionDate'] ?? null),
             'location' => self::optionalText($body['location'] ?? null, 'location', 255),
             'remarks' => self::optionalText($body['remarks'] ?? null, 'remarks', 2000),
             'audience' => $audience,
-            // staff have no factory, so the filter is meaningless without drivers
-            'customerCodes' => $audience === 'staff' ? [] : array_keys($clean),
+            // staff have no factory, and "all" means everyone, so filters apply to drivers only
+            'customerCodes' => $driversOnly ? array_keys($clean) : [],
+            'driverTypes' => $driversOnly && count($chosen) < count(self::DRIVER_EMPLOYEE_TYPES) ? array_keys($chosen) : [],
         ];
     }
 
