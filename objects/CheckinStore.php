@@ -19,6 +19,9 @@ final class CheckinStore
     private const CUSTOMER_TABLE = 'kpattgroup_mk.customer_data';
     private const NAME_SQL = "TRIM(CONCAT(COALESCE(TRIM(TITLE_NAME), ''), COALESCE(TRIM(FNAME), ''), ' ', COALESCE(TRIM(LNAME), '')))";
     private const RFID_SQL = "TRIM(LEADING '0' FROM TRIM(RFID))";
+    private const USER_TABLE = 'kpattgroup_user.users';
+    /** Roles that may change each other's rounds; everyone else only their own. */
+    private const SHARED_EDITOR_ROLES = ['Admin', 'AdminHR'];
 
     private PDO $db;
 
@@ -53,8 +56,9 @@ final class CheckinStore
             'SELECT s.*, COUNT(p.id) AS total, COUNT(p.checked_in_at) AS checked FROM ck_sessions s ' .
             'LEFT JOIN ck_participants p ON p.session_id = s.id GROUP BY s.id ORDER BY s.session_date DESC, s.id DESC'
         )->fetchAll();
-        return array_map(static function (array $row) use ($actor): array {
-            return self::sessionView($row, $actor);
+        $roles = $this->userRoles(array_column($rows, 'created_by_user_id'));
+        return array_map(static function (array $row) use ($actor, $roles): array {
+            return self::sessionView($row, $actor, $roles[(int) $row['created_by_user_id']] ?? null);
         }, $rows);
     }
 
@@ -118,7 +122,8 @@ final class CheckinStore
         $participants = $this->db->prepare('SELECT * FROM ck_participants WHERE session_id = ? ORDER BY customer_code, employee_code, id');
         $participants->execute([$id]);
         $factories = $this->factoryNames();
-        $view = self::sessionView($row, $actor);
+        $roles = $this->userRoles([$row['created_by_user_id']]);
+        $view = self::sessionView($row, $actor, $roles[(int) $row['created_by_user_id']] ?? null);
         $view['participants'] = array_map(static function (array $participant) use ($factories): array {
             return self::participantView($participant, $factories);
         }, $participants->fetchAll());
@@ -133,7 +138,7 @@ final class CheckinStore
      */
     public function scan(int $sessionId, string $tag, array $actor): array
     {
-        $this->assertOpen($sessionId);
+        $this->assertEditable($sessionId, $actor, true);
         $match = $this->db->prepare(
             'SELECT p.id FROM ck_participants p JOIN ' . self::EMPLOYEE_TABLE . ' e ON e.ID = p.employee_id ' .
             'WHERE p.session_id = ? AND ' . self::RFID_SQL . ' = ?'
@@ -164,7 +169,7 @@ final class CheckinStore
     public function mark(int $participantId, bool $checked, array $actor): array
     {
         $row = $this->participantRow($participantId);
-        $this->assertOpen((int) $row['session_id']);
+        $this->assertEditable((int) $row['session_id'], $actor, true);
         if ($checked) {
             $this->db->prepare(
                 'UPDATE ck_participants SET checked_in_at = ?, check_method = \'manual\', checked_by_user_id = ?, checked_by_name = ? ' .
@@ -178,18 +183,18 @@ final class CheckinStore
         return self::participantView($this->participantRow($participantId), $this->factoryNames());
     }
 
-    /** Open or close a round; only its creator may. */
+    /** Open or close a round (see canEdit). */
     public function setStatus(int $id, bool $open, array $actor): void
     {
-        $this->assertCreator($id, $actor);
+        $this->assertEditable($id, $actor, false);
         $this->db->prepare('UPDATE ck_sessions SET status = ?, closed_at = ? WHERE id = ?')
             ->execute([$open ? 'open' : 'closed', $open ? null : self::now(), $id]);
     }
 
-    /** Deletes a round and its names (ON DELETE CASCADE); only its creator may. */
+    /** Deletes a round and its names (ON DELETE CASCADE) (see canEdit). */
     public function deleteSession(int $id, array $actor): void
     {
-        $this->assertCreator($id, $actor);
+        $this->assertEditable($id, $actor, false);
         $this->db->prepare('DELETE FROM ck_sessions WHERE id = ?')->execute([$id]);
     }
 
@@ -222,30 +227,44 @@ final class CheckinStore
         }, $statement->fetchAll());
     }
 
-    private function assertOpen(int $sessionId): void
+    /** Scanning, ticking, closing and deleting all need canEdit; scanning and ticking also need an open round. */
+    private function assertEditable(int $sessionId, array $actor, bool $mustBeOpen): void
     {
-        $statement = $this->db->prepare('SELECT status FROM ck_sessions WHERE id = ?');
+        $statement = $this->db->prepare('SELECT created_by_user_id, status FROM ck_sessions WHERE id = ?');
         $statement->execute([$sessionId]);
-        $status = $statement->fetchColumn();
-        if ($status === false) {
+        $row = $statement->fetch();
+        if ($row === false) {
             throw new CheckinNotFound('Check-in round not found.');
         }
-        if ($status !== 'open') {
+        $owner = (int) $row['created_by_user_id'];
+        if (!self::canEdit($owner, $this->userRoles([$owner])[$owner] ?? null, $actor)) {
+            throw new CheckinForbidden('Only the creator of this round can change it (Admin and AdminHR share theirs).');
+        }
+        if ($mustBeOpen && $row['status'] !== 'open') {
             throw new CheckinConflict('This check-in round is closed.');
         }
     }
 
-    private function assertCreator(int $id, array $actor): void
+    /**
+     * The creator, or Admin/AdminHR on a round created by Admin/AdminHR. The creator's role is read
+     * now from kpattgroup_user.users, so a creator who leaves those roles no longer shares their rounds.
+     */
+    public static function canEdit(int $ownerId, ?string $ownerRole, array $actor): bool
     {
-        $statement = $this->db->prepare('SELECT created_by_user_id FROM ck_sessions WHERE id = ?');
-        $statement->execute([$id]);
-        $owner = $statement->fetchColumn();
-        if ($owner === false) {
-            throw new CheckinNotFound('Check-in round not found.');
+        return $ownerId === $actor['id']
+            || (in_array($actor['role'], self::SHARED_EDITOR_ROLES, true) && in_array($ownerRole, self::SHARED_EDITOR_ROLES, true));
+    }
+
+    /** @return array<int, string> users.ID => trimmed role, for the given IDs */
+    private function userRoles(array $ids): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        if ($ids === []) {
+            return [];
         }
-        if ((int) $owner !== $actor['id']) {
-            throw new CheckinForbidden('Only the creator of this round can change it.');
-        }
+        $statement = $this->db->prepare('SELECT ID, TRIM(role) FROM ' . self::USER_TABLE . ' WHERE ID IN (' . self::marks($ids) . ')');
+        $statement->execute($ids);
+        return array_map('strval', $statement->fetchAll(PDO::FETCH_KEY_PAIR));
     }
 
     /** @return array<string, mixed> */
@@ -267,7 +286,7 @@ final class CheckinStore
     }
 
     /** @return array<string, mixed> */
-    private static function sessionView(array $row, array $actor): array
+    private static function sessionView(array $row, array $actor, ?string $ownerRole): array
     {
         return [
             'id' => (int) $row['id'],
@@ -280,6 +299,7 @@ final class CheckinStore
             'status' => $row['status'],
             'createdByName' => $row['created_by_name'],
             'createdByMe' => (int) $row['created_by_user_id'] === $actor['id'],
+            'canEdit' => self::canEdit((int) $row['created_by_user_id'], $ownerRole, $actor),
             'createdAt' => $row['created_at'],
             'closedAt' => $row['closed_at'],
             'total' => (int) $row['total'],

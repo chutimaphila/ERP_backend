@@ -5,7 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../config/use_local_profile_session.php';
 require_once __DIR__ . '/../objects/CheckinEndpoint.php';
 
-// POST /api/checkin/mark { participantId, checked: bool }: manual check or undo while the round is open.
+// POST /api/checkin/mark { participantId, checked: bool }: manual check or undo while the round is open; same edit rule as sessions/status.
 $actor = CheckinEndpoint::begin('POST');
 CheckinEndpoint::run(static function () use ($actor): void {
     $body = CheckinEndpoint::body();
