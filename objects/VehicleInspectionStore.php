@@ -456,6 +456,48 @@ final class VehicleInspectionStore
         return array_values(array_filter(array_map('strval', $statement->fetchAll(PDO::FETCH_COLUMN)), 'strlen'));
     }
 
+    /**
+     * Vehicles still waiting for a correction: the latest entry per vehicle and round is PENDING_CORRECTION with a
+     * re-inspection date (past dates included, so overdue ones show). id opens the correction flow.
+     * @return list<array<string, mixed>>
+     */
+    public function correctionAgenda(?array $allowedCodes): array
+    {
+        if ($allowedCodes === []) {
+            return [];
+        }
+        $scope = $allowedCodes === null ? '' : ' AND i.customer_code IN (' . self::marks($allowedCodes) . ')';
+        $statement = $this->db->prepare(
+            'SELECT i.id, i.round_id, i.vehicle_id, i.registration_plate, i.customer_code, i.reinspection_date, ' .
+            "(SELECT COUNT(*) FROM vi_inspection_items t WHERE t.inspection_id = i.id AND t.result = 'FAIL') + " .
+            '(SELECT COUNT(*) FROM vi_inspection_additions d WHERE d.inspection_id = i.id) AS issues ' .
+            'FROM vi_inspections i JOIN (' . self::latestEntrySql() . ') l ON l.id = i.id ' .
+            "WHERE i.status = 'PENDING_CORRECTION' AND i.reinspection_date IS NOT NULL" . $scope .
+            ' ORDER BY i.reinspection_date, i.registration_plate, i.id'
+        );
+        $statement->execute(array_values($allowedCodes ?? []));
+        $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+        if ($rows === []) {
+            return [];
+        }
+        $names = $this->customerNames(array_column($rows, 'customer_code'));
+        $vehicles = $this->vehicleCodes(array_column($rows, 'vehicle_id'));
+        return array_map(static function (array $row) use ($names, $vehicles): array {
+            $code = $row['customer_code'];
+            return [
+                'id' => (int) $row['id'],
+                'roundId' => (int) $row['round_id'],
+                'registrationPlate' => $row['registration_plate'],
+                'vehicleCode' => $vehicles[(int) $row['vehicle_id']]['code'] ?? null,
+                'customerCode' => $code,
+                'customerShortName' => $names[$code]['shortName'] ?? null,
+                'customerFactory' => $names[$code]['fullName'] ?? null,
+                'date' => $row['reinspection_date'],
+                'issueCount' => (int) $row['issues'],
+            ];
+        }, $rows);
+    }
+
     /** Latest entry (first inspection or its newest correction) per vehicle and round. */
     public static function latestEntrySql(): string
     {

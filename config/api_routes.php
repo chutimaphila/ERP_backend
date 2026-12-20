@@ -65,6 +65,7 @@ return [
     '/api/vehicle-inspection/rounds' => ['file' => __DIR__ . '/../vehicle-inspection/rounds.php', 'method' => 'GET'],
     '/api/vehicle-inspection/rounds/create' => ['file' => __DIR__ . '/../vehicle-inspection/round-create.php', 'method' => 'POST'],
     '/api/vehicle-inspection/rounds/close' => ['file' => __DIR__ . '/../vehicle-inspection/round-close.php', 'method' => 'POST'],
+    '/api/vehicle-inspection/agenda' => ['file' => __DIR__ . '/../vehicle-inspection/agenda.php', 'method' => 'GET'],
     '/api/vehicle-inspection/rounds/open' => ['file' => __DIR__ . '/../vehicle-inspection/round-open.php', 'method' => 'POST'],
     '/api/vehicle-inspection/rounds/delete-preview' => ['file' => __DIR__ . '/../vehicle-inspection/round-delete-preview.php', 'method' => 'GET'],
     '/api/vehicle-inspection/rounds/delete' => ['file' => __DIR__ . '/../vehicle-inspection/round-delete.php', 'method' => 'POST'],

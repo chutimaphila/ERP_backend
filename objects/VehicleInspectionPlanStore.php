@@ -314,17 +314,17 @@ final class VehicleInspectionPlanStore
      * pendingCount = appointments where one of those factories is not acknowledged yet (the menu badge).
      * @return array{pendingCount:int, appointments:list<array<string, mixed>>}
      */
-    public function notices(?array $customerIds): array
+    public function notices(?array $customerIds, bool $openRoundsOnly = true): array
     {
         if ($customerIds === []) {
             return ['pendingCount' => 0, 'appointments' => []];
         }
         $scope = $customerIds === null ? '' : ' AND f.customer_id IN (' . self::marks($customerIds) . ')';
         $statement = $this->db->prepare(
-            'SELECT a.id, p.id AS plan_id, p.title, p.vehicle_group, p.round_id, r.year, r.round_no, r.month, a.appointment_date, a.location, a.plan_changed, ' .
+            'SELECT a.id, p.id AS plan_id, p.title, p.vehicle_group, p.round_id, r.year, r.round_no, r.month, r.status, a.appointment_date, a.location, a.plan_changed, ' .
             'f.customer_id, f.acknowledged_by_name, f.acknowledged_at FROM vi_appointments a JOIN vi_plans p ON p.id = a.plan_id ' .
             'JOIN vi_rounds r ON r.id = p.round_id JOIN vi_appointment_factories f ON f.appointment_id = a.id ' .
-            "WHERE r.status = 'open'" . $scope . ' ORDER BY a.appointment_date, a.id, f.customer_id'
+            'WHERE ' . ($openRoundsOnly ? "r.status = 'open'" : '1 = 1') . $scope . ' ORDER BY a.appointment_date, a.id, f.customer_id'
         );
         $statement->execute(array_values($customerIds ?? []));
         $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
@@ -342,6 +342,7 @@ final class VehicleInspectionPlanStore
                     'year' => (int) $row['year'],
                     'roundNumber' => (int) $row['round_no'],
                     'month' => (int) $row['month'],
+                    'roundOpen' => $row['status'] === 'open',
                     'date' => $row['appointment_date'],
                     'location' => $row['location'],
                     'planChanged' => (bool) $row['plan_changed'],

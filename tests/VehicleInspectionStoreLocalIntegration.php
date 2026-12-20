@@ -225,6 +225,11 @@ try {
     storeExpect(VehicleInspectionNotFound::class, static function () use ($plans, $a2): void { $plans->acknowledge($a2, [999999999], ['id' => 1, 'name' => 'x']); }, 'acknowledge outside scope');
     storeAssert($plans->notices([]) === ['pendingCount' => 0, 'appointments' => []], 'Empty scope sees notices.');
     $db->prepare("UPDATE vi_rounds SET status = 'closed' WHERE id = ?")->execute([$roundId]);
+    // agenda: closed-round appointments only when asked (users who see every factory), flagged roundOpen false
+    $writerAgenda = array_values(array_filter($plans->notices(null, false)['appointments'], static function (array $n) use ($a2): bool { return $n['id'] === $a2; }));
+    storeAssert(count($writerAgenda) === 1 && $writerAgenda[0]['roundOpen'] === false, 'Closed-round appointment missing from the writer agenda.');
+    storeAssert(!in_array($a2, array_column($plans->notices(null)['appointments'], 'id'), true), 'Closed-round appointment in the OP notices.');
+    $assertions += 2;
     $assertions += 7;
 
     // search: findings carry failed items and the latest correction; date range and firstOnly filter
@@ -240,6 +245,11 @@ try {
     // deleting a correction leaves the first inspection; deleting the first removes everything
     $store->deleteInspection($correction);
     storeAssert(count($store->listInspections($roundId, null)) === 1, 'Deleting a correction removed more.');
+    // correction agenda: the first inspection is the latest entry again and still pending, so it is due
+    $due = array_values(array_filter($store->correctionAgenda(null), static function (array $c) use ($first): bool { return $c['id'] === $first; }));
+    storeAssert(count($due) === 1 && $due[0]['date'] === '2099-12-09' && $due[0]['issueCount'] === 2, 'Correction agenda entry wrong (1 failed item + 1 Addition).');
+    storeAssert($store->correctionAgenda(['~none']) === [] && $store->correctionAgenda([]) === [], 'Correction agenda ignores the factory scope.');
+    $assertions += 2;
     $second = $store->createInspection(storeInput($roundId, $v1, $first, [3 => 'Still out']), $actor)['id'];
     $store->addImage($second, 3, null, str_repeat('d', 32) . '.jpg', 100);
     storeAssert($store->deleteInspection($first) === [str_repeat('d', 32) . '.jpg'], 'Delete did not return the correction image.');
