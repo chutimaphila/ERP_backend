@@ -30,22 +30,39 @@ final class CheckinStore
         $this->db = $checkinDb;
     }
 
-    /** @return list<array{code:string, shortName:?string, fullName:?string, driverCount:int}> factories for the create form */
+    /**
+     * Factories for the create form. driverCounts splits driverCount by EMPLOYEE_TYPE (KPN, SUB).
+     * @return list<array{code:string, shortName:?string, fullName:?string, driverCount:int, driverCounts:array<string,int>}>
+     */
     public function factories(): array
     {
-        $counts = $this->db->query(
-            'SELECT TRIM(M_CUSTOMER) AS code, COUNT(*) AS total FROM ' . self::EMPLOYEE_TABLE .
-            ' WHERE RESIGN IS NULL AND TRIM(POSIT) IN (' . self::driverTypes() . ') GROUP BY TRIM(M_CUSTOMER)'
-        )->fetchAll(PDO::FETCH_KEY_PAIR);
-        $rows = $this->db->query('SELECT TRIM(CODE) AS code, SHORT_NAME, FULL_NAME FROM ' . self::CUSTOMER_TABLE . ' ORDER BY CODE')->fetchAll();
-        return array_map(static function (array $row) use ($counts): array {
+        $grouped = $this->db->query(
+            'SELECT TRIM(M_CUSTOMER) AS code, TRIM(EMPLOYEE_TYPE) AS type, COUNT(*) AS total FROM ' . self::EMPLOYEE_TABLE .
+            ' WHERE RESIGN IS NULL AND TRIM(POSIT) IN (' . self::driverTypes() . ') GROUP BY TRIM(M_CUSTOMER), TRIM(EMPLOYEE_TYPE)'
+        )->fetchAll();
+        $counts = [];
+        foreach ($grouped as $row) {
+            // blank, NULL and "-" all mean "no regular factory" in the ERP
+            $code = in_array((string) $row['code'], ['', CheckinInput::NO_FACTORY], true) ? CheckinInput::NO_FACTORY : (string) $row['code'];
+            $type = in_array($row['type'], CheckinInput::DRIVER_EMPLOYEE_TYPES, true) ? $row['type'] : 'other';
+            $counts[$code][$type] = ($counts[$code][$type] ?? 0) + (int) $row['total'];
+        }
+        $entry = static function (string $code, ?string $short, ?string $full) use ($counts): array {
+            $byType = $counts[$code] ?? [];
             return [
-                'code' => (string) $row['code'],
-                'shortName' => $row['SHORT_NAME'],
-                'fullName' => $row['FULL_NAME'],
-                'driverCount' => (int) ($counts[$row['code']] ?? 0),
+                'code' => $code,
+                'shortName' => $short,
+                'fullName' => $full,
+                'driverCount' => array_sum($byType),
+                'driverCounts' => ['KPN' => $byType['KPN'] ?? 0, 'SUB' => $byType['SUB'] ?? 0],
             ];
-        }, $rows);
+        };
+        $factories = [$entry(CheckinInput::NO_FACTORY, null, null)];
+        $rows = $this->db->query('SELECT TRIM(CODE) AS code, SHORT_NAME, FULL_NAME FROM ' . self::CUSTOMER_TABLE . ' ORDER BY CODE')->fetchAll();
+        foreach ($rows as $row) {
+            $factories[] = $entry((string) $row['code'], $row['SHORT_NAME'], $row['FULL_NAME']);
+        }
+        return $factories;
     }
 
     /** @return list<array<string, mixed>> every round, newest date first, with progress counts */
@@ -66,15 +83,16 @@ final class CheckinStore
     public function createSession(array $input, array $actor): array
     {
         $codes = $input['customerCodes'];
-        if ($codes !== []) {
-            $found = $this->db->prepare('SELECT TRIM(CODE) FROM ' . self::CUSTOMER_TABLE . ' WHERE TRIM(CODE) IN (' . self::marks($codes) . ')');
-            $found->execute($codes);
-            $unknown = array_diff($codes, $found->fetchAll(PDO::FETCH_COLUMN));
+        $factoryCodes = array_values(array_diff($codes, [CheckinInput::NO_FACTORY]));
+        if ($factoryCodes !== []) {
+            $found = $this->db->prepare('SELECT TRIM(CODE) FROM ' . self::CUSTOMER_TABLE . ' WHERE TRIM(CODE) IN (' . self::marks($factoryCodes) . ')');
+            $found->execute($factoryCodes);
+            $unknown = array_diff($factoryCodes, $found->fetchAll(PDO::FETCH_COLUMN));
             if ($unknown !== []) {
                 throw new InvalidArgumentException('Unknown factory: ' . implode(', ', $unknown) . '.');
             }
         }
-        $employees = $this->employees($input['audience'], $codes);
+        $employees = $this->employees($input['audience'], $codes, $input['driverTypes']);
         if ($employees === []) {
             throw new InvalidArgumentException('No active employees match this selection.');
         }
@@ -82,11 +100,12 @@ final class CheckinStore
         $this->db->beginTransaction();
         try {
             $this->db->prepare(
-                'INSERT INTO ck_sessions (title, session_date, location, remarks, audience, customer_codes, status, created_by_user_id, created_by_name, created_at) ' .
-                'VALUES (?, ?, ?, ?, ?, ?, \'open\', ?, ?, ?)'
+                'INSERT INTO ck_sessions (title, session_date, location, remarks, audience, customer_codes, driver_types, status, created_by_user_id, created_by_name, created_at) ' .
+                'VALUES (?, ?, ?, ?, ?, ?, ?, \'open\', ?, ?, ?)'
             )->execute([
                 $input['title'], $input['sessionDate'], $input['location'], $input['remarks'], $input['audience'],
-                $codes === [] ? null : implode(',', $codes), $actor['id'], $actor['name'], self::now(),
+                $codes === [] ? null : implode(',', $codes),
+                $input['driverTypes'] === [] ? null : implode(',', $input['driverTypes']), $actor['id'], $actor['name'], self::now(),
             ]);
             $id = (int) $this->db->lastInsertId();
             foreach (array_chunk($employees, 200) as $chunk) {
@@ -199,16 +218,32 @@ final class CheckinStore
     }
 
     /** @return list<array{id:int, code:?string, name:string, position:?string, customer:?string}> */
-    private function employees(string $audience, array $codes): array
+    private function employees(string $audience, array $codes, array $types): array
     {
-        $drivers = 'TRIM(POSIT) IN (' . self::driverTypes() . ')';
-        $params = [];
-        if ($codes !== []) {
-            $drivers = '(' . $drivers . ' AND TRIM(M_CUSTOMER) IN (' . self::marks($codes) . '))';
-            $params = $codes;
-        }
         $staff = '(POSIT IS NULL OR TRIM(POSIT) NOT IN (' . self::driverTypes() . '))';
-        $where = ['staff' => $staff, 'driver' => $drivers, 'all' => '(' . $staff . ' OR ' . $drivers . ')'][$audience];
+        $params = [];
+        $drivers = ['TRIM(POSIT) IN (' . self::driverTypes() . ')'];
+        if ($types !== []) {
+            $drivers[] = 'TRIM(EMPLOYEE_TYPE) IN (' . self::marks($types) . ')';
+            $params = $types;
+        }
+        $factoryCodes = array_values(array_diff($codes, [CheckinInput::NO_FACTORY]));
+        $factory = [];
+        if ($factoryCodes !== []) {
+            $factory[] = 'TRIM(M_CUSTOMER) IN (' . self::marks($factoryCodes) . ')';
+            $params = array_merge($params, $factoryCodes);
+        }
+        if (in_array(CheckinInput::NO_FACTORY, $codes, true)) {
+            $factory[] = "(M_CUSTOMER IS NULL OR TRIM(M_CUSTOMER) IN ('', '-'))";
+        }
+        if ($factory !== []) {
+            $drivers[] = '(' . implode(' OR ', $factory) . ')';
+        }
+        $where = [
+            'staff' => $staff,
+            'driver' => '(' . implode(' AND ', $drivers) . ')',
+            'all' => '1 = 1', // everyone still employed
+        ][$audience];
         $statement = $this->db->prepare(
             'SELECT ID, TRIM(EMPLOYEE_CODE) AS code, ' . self::NAME_SQL . ' AS name, TRIM(POSIT) AS position, NULLIF(TRIM(M_CUSTOMER), \'\') AS customer ' .
             'FROM ' . self::EMPLOYEE_TABLE . ' WHERE RESIGN IS NULL AND ' . $where . ' ORDER BY M_CUSTOMER, EMPLOYEE_CODE'
@@ -296,6 +331,7 @@ final class CheckinStore
             'remarks' => $row['remarks'],
             'audience' => $row['audience'],
             'customerCodes' => $row['customer_codes'] === null ? [] : explode(',', $row['customer_codes']),
+            'driverTypes' => ($row['driver_types'] ?? null) === null ? [] : explode(',', $row['driver_types']),
             'status' => $row['status'],
             'createdByName' => $row['created_by_name'],
             'createdByMe' => (int) $row['created_by_user_id'] === $actor['id'],

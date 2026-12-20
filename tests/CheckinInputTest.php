@@ -30,14 +30,27 @@ $session = CheckinInput::session([
 ]);
 ckAssert($session === [
     'title' => 'ประชุมความปลอดภัย', 'sessionDate' => '2026-12-18', 'location' => null, 'remarks' => null,
-    'audience' => 'driver', 'customerCodes' => ['CL075', 'CL037'],
+    'audience' => 'driver', 'customerCodes' => ['CL075', 'CL037'], 'driverTypes' => [],
 ], 'Valid session not normalized: ' . json_encode($session, JSON_UNESCAPED_UNICODE));
 $assertions++;
 
-// staff have no factory: the filter is dropped
-$staff = CheckinInput::session(['title' => 'x', 'sessionDate' => '2026-12-18', 'audience' => 'staff', 'customerCodes' => ['CL075']]);
-ckAssert($staff['customerCodes'] === [], 'Staff round kept a factory filter.');
-$assertions++;
+// staff have no factory and "all" is everyone: both filters are dropped
+foreach (['staff', 'all'] as $audience) {
+    $round = CheckinInput::session([
+        'title' => 'x', 'sessionDate' => '2026-12-18', 'audience' => $audience, 'customerCodes' => ['CL075'], 'driverTypes' => ['KPN'],
+    ]);
+    ckAssert($round['customerCodes'] === [] && $round['driverTypes'] === [], "Round for {$audience} kept a driver filter.");
+    $assertions++;
+}
+
+// driver types: one type filters, both mean no filter; "-" is the no-factory choice
+$kpn = CheckinInput::session([
+    'title' => 'x', 'sessionDate' => '2026-12-18', 'audience' => 'driver', 'customerCodes' => ['-', 'CL075'], 'driverTypes' => ['KPN', 'KPN'],
+]);
+ckAssert($kpn['driverTypes'] === ['KPN'] && $kpn['customerCodes'] === ['-', 'CL075'], 'KPN or no-factory filter lost.');
+$both = CheckinInput::session(['title' => 'x', 'sessionDate' => '2026-12-18', 'audience' => 'driver', 'driverTypes' => ['SUB', 'KPN']]);
+ckAssert($both['driverTypes'] === [], 'Both driver types should mean no filter.');
+$assertions += 2;
 
 $valid = ['title' => 'x', 'sessionDate' => '2026-12-18', 'audience' => 'all'];
 foreach ([
@@ -47,6 +60,9 @@ foreach ([
     'Buddhist year' => ['sessionDate' => '2569-12-18'] + $valid,
     'codes not a list' => ['customerCodes' => 'CL075'] + $valid,
     'bad code' => ['customerCodes' => ["CL'1"]] + $valid,
+    'no driver type' => ['driverTypes' => []] + $valid,
+    'unknown driver type' => ['driverTypes' => ['EMP']] + $valid,
+    'driver types not a list' => ['driverTypes' => 'KPN'] + $valid,
     'title too long' => ['title' => str_repeat('a', 256)] + $valid,
     'control char' => ['title' => "a\x01"] + $valid,
     'list body' => [1, 2],
