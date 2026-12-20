@@ -9,7 +9,7 @@ require_once __DIR__ . '/../config/erp_database.php';
 require_once __DIR__ . '/CheckinInput.php';
 require_once __DIR__ . '/CheckinStore.php';
 
-/** Shared request plumbing for checkin/*.php endpoints. Every endpoint needs checkin.use (all office roles). */
+/** Shared request plumbing for checkin/*.php endpoints. Every endpoint needs checkin.use (Admin, AdminHR, AdminIT). */
 final class CheckinEndpoint
 {
     /** @return array{id:int, role:string, name:string} */

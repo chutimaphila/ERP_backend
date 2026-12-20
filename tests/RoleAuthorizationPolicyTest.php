@@ -390,8 +390,10 @@ foreach ($vehicleRoles as $role) {
     if (in_array($role, ['AdminHR', 'AdminIT'], true)) {
         $expectedProductionPolicy[$role][] = Permission::EMPLOYEE_DELETE;
     }
-    // Employee check-in is open to every office role
-    $expectedProductionPolicy[$role][] = Permission::CHECKIN_USE;
+    // Employee check-in: Admin, AdminHR and AdminIT only
+    if (in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true)) {
+        $expectedProductionPolicy[$role][] = Permission::CHECKIN_USE;
+    }
 }
 rolePolicyAssert($productionPolicy === $expectedProductionPolicy, 'Production role policy does not match the approved Driver privacy permissions.');
 $productionPolicyObject = RoleAuthorizationPolicy::fromArray($productionPolicy);
