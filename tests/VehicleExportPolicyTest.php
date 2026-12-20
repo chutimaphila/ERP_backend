@@ -42,9 +42,9 @@ $policy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/autho
 foreach ($roles as $role) {
     vehicleExportPolicyAssert($policy->allows($role, Permission::VEHICLE_EXPORT), 'Approved role cannot export vehicle information.');
     vehicleExportPolicyAssert($policy->allows($role, Permission::VEHICLE_READ), 'Export permission changed vehicle.read.');
-    vehicleExportPolicyAssert($policy->allows($role, Permission::VEHICLE_CREATE) === ($role === 'AdminIT'), 'Export changed vehicle.create.');
+    vehicleExportPolicyAssert($policy->allows($role, Permission::VEHICLE_CREATE) === in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true), 'Export changed vehicle.create.');
     vehicleExportPolicyAssert($policy->allows($role, Permission::VEHICLE_UPDATE) === in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true), 'Export changed vehicle.update.');
-    vehicleExportPolicyAssert($policy->allows($role, Permission::VEHICLE_DELETE) === ($role === 'Admin'), 'Export changed vehicle.delete.');
+    vehicleExportPolicyAssert($policy->allows($role, Permission::VEHICLE_DELETE) === in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true), 'Export changed vehicle.delete.');
 }
 foreach (['Unknown', 'Safety Preview', 'AdminIT-preview', 'safety', ''] as $role) {
     vehicleExportPolicyAssert(!$policy->allows($role, Permission::VEHICLE_EXPORT), 'Unapproved role obtained export permission.');

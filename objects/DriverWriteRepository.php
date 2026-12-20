@@ -36,15 +36,50 @@ final class DriverWriteRepository
         'BANK_ACCOUNT' => 50,
         'BANK_OWNER' => 50,
         'M_CUSTOMER' => 5,
+        'RFID' => 10, // employee_mt.RFID is varchar(10), e.g. 4003719965
     ];
+    public const REASON_MAX_LENGTH = 100;
+    public const DRIVER_EMPLOYEE_TYPES = ['KPN', 'SUB'];
+    /** Columns offered as combo-box choices: distinct values already used in the scope. */
+    private const OPTION_FIELDS = ['DEPT', 'POSIT', 'TITLE_NAME', 'BANK_NAME'];
+    // Archive-only columns (migration 20261219_employee_resign_reason.sql); the active table has neither.
+    private const ARCHIVE_ONLY = ['DDATE', 'REASON'];
     private PDO $db;
+    private string $scope;
 
-    public function __construct(PDO $db) { $this->db = $db; }
+    /** Scope 'driver' covers Driver::DRIVER_TYPES positions; 'employee' covers every other position. */
+    public function __construct(PDO $db, string $scope = 'driver')
+    {
+        if (!in_array($scope, ['driver', 'employee'], true)) throw new InvalidArgumentException('Unknown registry scope.');
+        $this->db = $db;
+        $this->scope = $scope;
+    }
 
-    public static function validate(array $fields, bool $creating): array
+    public static function inScope(string $scope, ?string $position): bool
+    {
+        $isDriver = in_array(trim((string) $position), Driver::DRIVER_TYPES, true);
+        return $scope === 'driver' ? $isDriver : !$isDriver;
+    }
+
+    /** Trimmed reason, 1-100 characters, no control characters. */
+    public static function validateReason($reason): string
+    {
+        if (!is_string($reason) || preg_match('//u', $reason) !== 1) throw new InvalidArgumentException('Reason is required.');
+        $reason = trim($reason);
+        if ($reason === '' || preg_match('/[\x00-\x1F\x7F]/', $reason)) throw new InvalidArgumentException('Reason is required.');
+        if (preg_match_all('/./us', $reason) > self::REASON_MAX_LENGTH) {
+            throw new InvalidArgumentException('Reason must be at most ' . self::REASON_MAX_LENGTH . ' characters.');
+        }
+        return $reason;
+    }
+
+    public static function validate(array $fields, bool $creating, string $scope = 'driver'): array
     {
         $rules = self::REQUIRED + self::OPTIONAL;
         if (!$creating) unset($rules['EMPLOYEE_TYPE']);
+        // Fixed on create, whatever the client sent: company employees are KPN, drivers belong to Operation.
+        if ($creating && $scope === 'employee') $fields['EMPLOYEE_TYPE'] = 'KPN';
+        if ($creating && $scope === 'driver') $fields['DEPT'] = 'Operation';
         if (!$fields || array_diff_key($fields, $rules) || ($creating && array_diff_key(self::REQUIRED, $fields))) {
             throw new InvalidArgumentException('Unknown, missing or immutable employee field.');
         }
@@ -62,15 +97,48 @@ final class DriverWriteRepository
             } elseif (preg_match_all('/./us', $value) > $rules[$key]) {
                 throw new InvalidArgumentException('Employee field too long: ' . $key);
             }
+            if ($key === 'RFID' && !preg_match('/\A[0-9A-Za-z]+\z/', $value)) {
+                throw new InvalidArgumentException('RFID must contain letters and digits only.');
+            }
             $fields[$key] = $value;
         }
-        if (isset($fields['POSIT']) && !in_array($fields['POSIT'], Driver::DRIVER_TYPES, true)) {
-            throw new InvalidArgumentException('Position must be a supported driver position.');
+        // Company employees do not run customer routes; null still clears an old value.
+        if ($scope === 'employee' && ($fields['M_CUSTOMER'] ?? null) !== null) {
+            throw new InvalidArgumentException('Company employees have no customer.');
+        }
+        if ($creating && $scope === 'driver' && !in_array($fields['EMPLOYEE_TYPE'], self::DRIVER_EMPLOYEE_TYPES, true)) {
+            throw new InvalidArgumentException('Employee type must be KPN or SUB.');
+        }
+        if (isset($fields['POSIT']) && !self::inScope($scope, $fields['POSIT'])) {
+            throw new InvalidArgumentException($scope === 'driver'
+                ? 'Position must be a supported driver position.'
+                : 'Driver positions belong to the driver registry.');
         }
         return $fields;
     }
 
-    public function save(string $action, ?string $code, array $fields, array $references = []): string
+    /** @return array<string, list<string>> distinct non-blank values per OPTION_FIELDS column, active rows in scope */
+    public function options(): array
+    {
+        $rows = $this->db->query('SELECT ' . implode(', ', self::OPTION_FIELDS) . ' FROM employee_mt WHERE RESIGN IS NULL')
+            ->fetchAll(PDO::FETCH_ASSOC);
+        $options = array_fill_keys(self::OPTION_FIELDS, []);
+        foreach ($rows as $row) {
+            if (!self::inScope($this->scope, $row['POSIT'])) continue;
+            foreach (self::OPTION_FIELDS as $field) {
+                $value = trim((string) $row[$field]);
+                if ($value !== '') $options[$field][$value] = true;
+            }
+        }
+        foreach ($options as $field => $values) {
+            $values = array_map('strval', array_keys($values));
+            sort($values, SORT_STRING);
+            $options[$field] = $values;
+        }
+        return $options;
+    }
+
+    public function save(string $action, ?string $code, array $fields, array $references = [], ?string $reason = null): string
     {
         $now = (new DateTimeImmutable('now', new DateTimeZone('Asia/Bangkok')))->format('Y-m-d H:i:s');
         $lock = $action === 'create';
@@ -80,24 +148,26 @@ final class DriverWriteRepository
         try {
             $this->db->beginTransaction();
             if ($action === 'create') {
-                $fields = self::validate($fields, true);
+                $fields = self::validate($fields, true, $this->scope);
                 foreach ($references as $column => $ref) {
                     if (!LegacyDocumentStorage::validReference('employee', $column, $ref)) throw new InvalidArgumentException('Invalid stored document.');
                     $fields[$column] = $ref;
                 }
+                $this->assertRfidFree($fields['RFID'] ?? null, 0);
                 $code = $this->insertEmployee($fields, $now);
             } else {
                 $lookup = $this->db->prepare('SELECT ID, POSIT, RESIGN FROM employee_mt WHERE CODE = ? FOR UPDATE');
                 $lookup->execute([$code]);
                 $rows = $lookup->fetchAll(PDO::FETCH_ASSOC);
                 if (count($rows) > 1) throw new DomainException('Ambiguous employee code.');
-                if (!$rows || $rows[0]['RESIGN'] !== null || !in_array(trim($rows[0]['POSIT']), Driver::DRIVER_TYPES, true)) {
-                    throw new OutOfBoundsException('Missing active driver.');
+                if (!$rows || $rows[0]['RESIGN'] !== null || !self::inScope($this->scope, $rows[0]['POSIT'])) {
+                    throw new OutOfBoundsException('Missing active employee.');
                 }
                 if ($action === 'resign') {
-                    $this->archiveEmployee($code, $now);
+                    $this->archiveEmployee($code, $now, self::validateReason($reason));
                 } elseif ($action === 'update') {
-                    $fields = self::validate($fields, false);
+                    $fields = self::validate($fields, false, $this->scope);
+                    $this->assertRfidFree($fields['RFID'] ?? null, (int) $rows[0]['ID']);
                     $fields['UDATE'] = $now;
                     $assignments = array_map(static function ($name) { return $name . ' = ?'; }, array_keys($fields));
                     $this->db->prepare('UPDATE employee_mt SET ' . implode(', ', $assignments) . ' WHERE CODE = ? AND ID = ?')
@@ -116,13 +186,25 @@ final class DriverWriteRepository
         }
     }
 
-    private function archiveEmployee(string $code, string $now): void
+    // One card per active employee: the check-in scanner resolves a card to exactly one person.
+    private function assertRfidFree(?string $rfid, int $ownId): void
     {
-        // Both approved tables have matching employee columns. Check for schema drift
+        if ($rfid === null) return;
+        $taken = $this->db->prepare('SELECT 1 FROM employee_mt WHERE RFID = ? AND ID <> ? AND RESIGN IS NULL LIMIT 1');
+        $taken->execute([$rfid, $ownId]);
+        if ($taken->fetchColumn() !== false) throw new DomainException('RFID is assigned to another employee.');
+    }
+
+    private function archiveEmployee(string $code, string $now, string $reason): void
+    {
+        // The archive holds every employee column plus DDATE and REASON. Check for schema drift
         // before copying so new source fields can never silently disappear.
         $source = $this->db->query('SHOW COLUMNS FROM employee_mt')->fetchAll(PDO::FETCH_COLUMN);
         $archive = $this->db->query('SHOW COLUMNS FROM employee_mt_resign')->fetchAll(PDO::FETCH_COLUMN);
-        if (array_diff($source, $archive) || array_diff($archive, $source) || !in_array('RESIGN', $source, true)) {
+        $extra = array_values(array_diff($archive, $source));
+        sort($extra);
+        if (array_diff($source, $archive) || $extra !== self::ARCHIVE_ONLY
+            || array_intersect(self::ARCHIVE_ONLY, $source) || !in_array('RESIGN', $source, true)) {
             throw new DomainException('Incompatible archive schema.');
         }
         $columns = [];
@@ -132,9 +214,13 @@ final class DriverWriteRepository
             $columns[] = '`' . $name . '`';
             $select[] = $name === 'RESIGN' ? '?' : '`' . $name . '`';
         }
+        $columns[] = '`DDATE`';
+        $columns[] = '`REASON`';
+        $select[] = '?';
+        $select[] = '?';
         $copy = $this->db->prepare('INSERT INTO employee_mt_resign (' . implode(', ', $columns) . ') SELECT '
             . implode(', ', $select) . ' FROM employee_mt WHERE CODE = ? AND RESIGN IS NULL');
-        $copy->execute([substr($now, 0, 10), $code]);
+        $copy->execute([substr($now, 0, 10), $now, $reason, $code]);
         if ($copy->rowCount() !== 1) throw new DomainException('Archive copy failed.');
         $remove = $this->db->prepare('DELETE FROM employee_mt WHERE CODE = ? AND RESIGN IS NULL');
         $remove->execute([$code]);

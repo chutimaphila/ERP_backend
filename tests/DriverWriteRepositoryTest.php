@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../objects/DriverWriteRepository.php';
+require_once __DIR__ . '/../objects/DocumentReplaceRepository.php';
 
 function assertDriverWrite(bool $passed): void
 {
@@ -17,9 +18,64 @@ foreach ([[], ['SUB999'], ['ABC12', 'DEF14'], ['XX']] as $invalid) {
         throw new RuntimeException('Invalid series accepted.');
     } catch (DomainException $expected) {}
 }
+// Reason: required, trimmed, at most 100 characters (Thai counts per character), no control characters.
+assertDriverWrite(DriverWriteRepository::validateReason('  ขาดงานเกิน 3 วัน  ') === 'ขาดงานเกิน 3 วัน');
+assertDriverWrite(DriverWriteRepository::validateReason(str_repeat('ก', 100)) === str_repeat('ก', 100));
+foreach ([null, '', '   ', str_repeat('ก', 101), "line\nbreak", 5] as $invalidReason) {
+    try {
+        DriverWriteRepository::validateReason($invalidReason);
+        throw new RuntimeException('Invalid reason accepted.');
+    } catch (InvalidArgumentException $expected) {}
+}
+// Scope: driver positions belong to the driver registry, every other position to the employee registry.
+assertDriverWrite(DriverWriteRepository::inScope('driver', ' Driver Subcontract '));
+assertDriverWrite(!DriverWriteRepository::inScope('driver', 'Accountant'));
+assertDriverWrite(DriverWriteRepository::inScope('employee', 'Accountant'));
+assertDriverWrite(DriverWriteRepository::inScope('employee', null));
+assertDriverWrite(!DriverWriteRepository::inScope('employee', 'Driver'));
+try {
+    DriverWriteRepository::validate(['POSIT' => 'Driver'], false, 'employee');
+    throw new RuntimeException('Employee scope accepted a driver position.');
+} catch (InvalidArgumentException $expected) {}
+assertDriverWrite(DriverWriteRepository::validate(['POSIT' => 'Accountant'], false, 'employee') === ['POSIT' => 'Accountant']);
+try {
+    new DriverWriteRepository(new PDO('sqlite::memory:'), 'vehicle');
+    throw new RuntimeException('Unknown scope accepted.');
+} catch (InvalidArgumentException $expected) {
+} catch (PDOException $noSqlite) {}
+// RFID: optional, letters/digits only, null clears it.
+assertDriverWrite(DriverWriteRepository::validate(['RFID' => ' 0012345678 '], false) === ['RFID' => '0012345678']);
+assertDriverWrite(DriverWriteRepository::validate(['RFID' => null], false) === ['RFID' => null]);
+foreach (['12-34', str_repeat('1', 11)] as $badRfid) {
+    try {
+        DriverWriteRepository::validate(['RFID' => $badRfid], false);
+        throw new RuntimeException('Invalid RFID accepted.');
+    } catch (InvalidArgumentException $expected) {}
+}
+// Create: company employees are always KPN, drivers always Operation with type KPN or SUB.
+$createFields = [
+    'EMPLOYEE_TYPE'=>'SUB', 'TITLE_NAME'=>'T', 'FNAME'=>'Test', 'LNAME'=>'Fixture', 'DEPT'=>'Test',
+    'POSIT'=>'Accountant', 'BDATE'=>'2000-01-01', 'REGISTOR'=>'2026-01-01', 'IDENNO'=>'0000000000000',
+    'TEL'=>'000', 'ADDRESS'=>'Test', 'DISTRICTS'=>'Test', 'AMPHURES'=>'Test', 'PROVINCES'=>'Test', 'ZIPCODE'=>'00000'
+];
+$employee = DriverWriteRepository::validate($createFields, true, 'employee');
+assertDriverWrite($employee['EMPLOYEE_TYPE'] === 'KPN' && $employee['DEPT'] === 'Test');
+$driver = DriverWriteRepository::validate(['POSIT' => 'Driver'] + $createFields, true, 'driver');
+assertDriverWrite($driver['EMPLOYEE_TYPE'] === 'SUB' && $driver['DEPT'] === 'Operation');
+try {
+    DriverWriteRepository::validate(['POSIT' => 'Driver', 'EMPLOYEE_TYPE' => 'ABC'] + $createFields, true, 'driver');
+    throw new RuntimeException('Driver employee type outside KPN/SUB accepted.');
+} catch (InvalidArgumentException $expected) {}
+assertDriverWrite(DriverWriteRepository::validate(['DEPT' => 'Sales'], false, 'employee') === ['DEPT' => 'Sales']);
+try {
+    DriverWriteRepository::validate(['M_CUSTOMER' => 'CL001'], false, 'employee');
+    throw new RuntimeException('Employee scope accepted a customer.');
+} catch (InvalidArgumentException $expected) {}
+assertDriverWrite(DriverWriteRepository::validate(['M_CUSTOMER' => null], false, 'employee') === ['M_CUSTOMER' => null]);
+assertDriverWrite(DriverWriteRepository::validate(['M_CUSTOMER' => 'CL001'], false) === ['M_CUSTOMER' => 'CL001']);
 $port = getenv('NEWERP_SYNTHETIC_MARIADB_PORT');
 if (!$port) {
-    echo "Driver allocator checks passed. Set NEWERP_SYNTHETIC_MARIADB_PORT for transaction fixtures.\n";
+    echo "Driver allocator, reason and scope checks passed. Set NEWERP_SYNTHETIC_MARIADB_PORT for transaction fixtures.\n";
     exit;
 }
 if (!ctype_digit($port) || (int) $port < 10000 || (int) $port > 65535) throw new RuntimeException('Invalid fixture port.');
@@ -31,33 +87,79 @@ $db->exec("CREATE TEMPORARY TABLE employee_mt (
     TITLE_NAME VARCHAR(6), FNAME VARCHAR(50), LNAME VARCHAR(50), DEPT VARCHAR(50), POSIT VARCHAR(50),
     BDATE DATE, REGISTOR DATE, RESIGN DATE, IDENNO VARCHAR(13), TEL VARCHAR(11), ADDRESS VARCHAR(100),
     DISTRICTS VARCHAR(20), AMPHURES VARCHAR(20), PROVINCES VARCHAR(20), ZIPCODE VARCHAR(20),
-    UDATE DATETIME, CDATE DATETIME, EMAIL VARCHAR(200), VACCINE_COVID19 CHAR(1) DEFAULT 'N'
+    BANK_NAME VARCHAR(50), UDATE DATETIME, CDATE DATETIME, EMAIL VARCHAR(200), VACCINE_COVID19 CHAR(1) DEFAULT 'N'
 ) ENGINE=InnoDB");
 $db->exec('CREATE TEMPORARY TABLE employee_mt_resign LIKE employee_mt');
+$repository = new DriverWriteRepository($db);
 $db->exec("INSERT INTO employee_mt_resign (ID, EMPLOYEE_TYPE, EMPLOYEE_CODE) VALUES (10, 'SUB', 'SUB626')");
 $fields = [
     'EMPLOYEE_TYPE'=>'SUB', 'TITLE_NAME'=>'T', 'FNAME'=>'Test', 'LNAME'=>'Fixture', 'DEPT'=>'Test',
     'POSIT'=>'Driver', 'BDATE'=>'2000-01-01', 'REGISTOR'=>'2026-01-01', 'IDENNO'=>'0000000000000',
     'TEL'=>'000', 'ADDRESS'=>'Test', 'DISTRICTS'=>'Test', 'AMPHURES'=>'Test', 'PROVINCES'=>'Test', 'ZIPCODE'=>'00000'
 ];
-$repository = new DriverWriteRepository($db);
 $code = $repository->save('create', null, $fields);
 assertDriverWrite((bool) preg_match('/^[a-f0-9]{32}$/D', $code));
 assertDriverWrite($db->query('SELECT EMPLOYEE_CODE FROM employee_mt')->fetchColumn() === 'SUB627');
 $repository->save('update', $code, ['FNAME'=>'Updated']);
+$db->exec("INSERT INTO employee_mt (CODE, TITLE_NAME, DEPT, POSIT, BANK_NAME) VALUES ('opt1', 'Ms', ' Sales ', 'Accountant', ''), ('opt2', 'Mr', 'Sales', 'Clerk', 'Bank B')");
+$driverOptions = $repository->options();
+assertDriverWrite($driverOptions['DEPT'] === ['Operation'] && $driverOptions['POSIT'] === ['Driver']);
+$employeeOptions = (new DriverWriteRepository($db, 'employee'))->options();
+assertDriverWrite($employeeOptions === ['DEPT' => ['Sales'], 'POSIT' => ['Accountant', 'Clerk'], 'TITLE_NAME' => ['Mr', 'Ms'], 'BANK_NAME' => ['Bank B']]);
+$db->exec("DELETE FROM employee_mt WHERE CODE IN ('opt1', 'opt2')");
 $db->exec("UPDATE employee_mt SET EMAIL='fixture@example.invalid'");
 $db->exec("INSERT INTO employee_mt_resign (ID) SELECT ID FROM employee_mt");
 try {
-    $repository->save('resign', $code, []);
+    $repository->save('resign', $code, [], [], 'Synthetic reason');
+    throw new RuntimeException('Archive without DDATE/REASON accepted.');
+} catch (DomainException $expected) {}
+$db->exec('ALTER TABLE employee_mt_resign ADD COLUMN DDATE DATETIME NULL, ADD COLUMN REASON VARCHAR(100) NULL');
+try {
+    $repository->save('resign', $code, [], [], 'Synthetic reason');
     throw new RuntimeException('Archive collision accepted.');
 } catch (PDOException $expected) {}
+try {
+    (new DriverWriteRepository($db, 'employee'))->save('resign', $code, [], [], 'Synthetic reason');
+    throw new RuntimeException('Employee scope archived a driver.');
+} catch (OutOfBoundsException $expected) {}
 assertDriverWrite((int) $db->query('SELECT COUNT(*) FROM employee_mt')->fetchColumn() === 1);
 $db->exec('DELETE FROM employee_mt_resign WHERE EMPLOYEE_TYPE IS NULL');
-$repository->save('resign', $code, []);
+$repository->save('resign', $code, [], [], '  Synthetic reason  ');
 assertDriverWrite((int) $db->query('SELECT COUNT(*) FROM employee_mt')->fetchColumn() === 0);
-assertDriverWrite((int) $db->query("SELECT COUNT(*) FROM employee_mt_resign WHERE RESIGN IS NOT NULL AND FNAME='Updated' AND EMAIL='fixture@example.invalid'")->fetchColumn() === 1);
+assertDriverWrite((int) $db->query("SELECT COUNT(*) FROM employee_mt_resign WHERE RESIGN IS NOT NULL AND DDATE IS NOT NULL AND REASON='Synthetic reason' AND FNAME='Updated' AND EMAIL='fixture@example.invalid'")->fetchColumn() === 1);
 try {
-    $repository->save('resign', $code, []);
+    $repository->save('resign', $code, [], [], 'Synthetic reason');
     throw new RuntimeException('Repeat archive succeeded.');
 } catch (OutOfBoundsException $expected) {}
+// Document replacement: new reference committed, a file still used by another row is reported as shared.
+$db->exec('ALTER TABLE employee_mt ADD COLUMN IDCARD_NAME VARCHAR(255) NULL');
+$db->exec('ALTER TABLE employee_mt_resign ADD COLUMN IDCARD_NAME VARCHAR(255) NULL');
+$docCode = $repository->save('create', null, $fields);
+$documents = new DocumentReplaceRepository($db, 'driver');
+$first = $documents->replace($docCode, 'IDCARD_NAME', 'MTcwMDAwMDAwMV9pZGNhcmQucGRm', '2026-12-19 10:00:00');
+assertDriverWrite($first === ['previous' => null, 'stillUsed' => false]);
+$db->exec("UPDATE employee_mt_resign SET IDCARD_NAME='MTcwMDAwMDAwMV9pZGNhcmQucGRm'");
+$second = $documents->replace($docCode, 'IDCARD_NAME', 'MTcwMDAwMDAwMl9pZGNhcmQucGRm', '2026-12-19 10:01:00');
+assertDriverWrite($second === ['previous' => 'MTcwMDAwMDAwMV9pZGNhcmQucGRm', 'stillUsed' => true]);
+assertDriverWrite($db->query('SELECT IDCARD_NAME FROM employee_mt')->fetchColumn() === 'MTcwMDAwMDAwMl9pZGNhcmQucGRm');
+try {
+    (new DocumentReplaceRepository($db, 'employee'))->replace($docCode, 'IDCARD_NAME', 'x', '2026-12-19 10:02:00');
+    throw new RuntimeException('Employee scope replaced a driver document.');
+} catch (OutOfBoundsException $expected) {}
+try {
+    $documents->replace($docCode, 'IDCARD_NAME; DROP', 'x', '2026-12-19 10:02:00');
+    throw new RuntimeException('Unsafe column accepted.');
+} catch (InvalidArgumentException $expected) {}
+$db->exec('ALTER TABLE employee_mt ADD COLUMN RFID VARCHAR(10) NULL');
+$db->exec('ALTER TABLE employee_mt_resign ADD COLUMN RFID VARCHAR(10) NULL');
+$rfidCode = $repository->save('create', null, $fields);
+$repository->save('update', $docCode, ['RFID' => '0012345678']);
+try {
+    $repository->save('update', $rfidCode, ['RFID' => '0012345678']);
+    throw new RuntimeException('Duplicate RFID accepted.');
+} catch (DomainException $expected) {}
+$repository->save('update', $docCode, ['RFID' => '0012345678']);
+$repository->save('update', $docCode, ['RFID' => null]);
+$repository->save('update', $rfidCode, ['RFID' => '0012345678']);
+assertDriverWrite((int) $db->query("SELECT COUNT(*) FROM employee_mt WHERE RFID='0012345678'")->fetchColumn() === 1);
 echo "Driver create, update, archive rollback, full-row copy and repeat archive checks passed.\n";
