@@ -117,6 +117,14 @@ function Get-BackendReadFailureCategory {
 
 function Assert-BackendManifest {
     param([Parameter(Mandatory = $true)]$Manifest)
+    if ($Manifest.release -ceq 'newerp-employee-checkin-20261220') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-employee-checkin-20261220.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine 'F4FB235A3E8EA4861EC9346E0C3AB46E24E5CB0E82E732BD4D5F062C008CF3AB') { throw 'Pinned employee check-in manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Employee check-in manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-master-data-crud-20261220') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-master-data-crud-20261220.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '7B843A228D3A2F20223014E1D2768FF7B5E737BB9E9308B7B2CEECA3EE00826C') { throw 'Pinned master data CRUD manifest rejected.' }

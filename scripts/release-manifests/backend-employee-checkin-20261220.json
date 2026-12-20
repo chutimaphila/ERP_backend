@@ -1,0 +1,159 @@
+{
+    "application": "NEWERP Backend",
+    "release": "newerp-employee-checkin-20261220",
+    "version": "newerp-employee-checkin-20261220",
+    "target": {
+        "host": "kpattgroup.com",
+        "protocol": "ExplicitTls",
+        "port": 21,
+        "username": "dev-kpatt-backend@kpattgroup.com",
+        "remoteRoot": "/",
+        "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+    },
+    "files": [
+        {
+            "path": "objects/Permission.php",
+            "destination": "/objects/Permission.php",
+            "size": 2777,
+            "sha256": "60ab3f7e6bf92c2285517470836191a5c4509b77960161b3e9890ced95e68092",
+            "classification": "runtime",
+            "uploadOrder": 1,
+            "rollbackOrder": 16
+        },
+        {
+            "path": "objects/CheckinInput.php",
+            "destination": "/objects/CheckinInput.php",
+            "size": 5179,
+            "sha256": "401a475b915ea0e74b500f3579369bec17516c75705258dd31cfe2772bbcac45",
+            "classification": "runtime",
+            "uploadOrder": 2,
+            "rollbackOrder": 15
+        },
+        {
+            "path": "objects/CheckinStore.php",
+            "destination": "/objects/CheckinStore.php",
+            "size": 16853,
+            "sha256": "ab5f2821c4dba9d824b84fa88f3eca63b678e91068db2a3504641a656982e953",
+            "classification": "runtime",
+            "uploadOrder": 3,
+            "rollbackOrder": 14
+        },
+        {
+            "path": "objects/CheckinEndpoint.php",
+            "destination": "/objects/CheckinEndpoint.php",
+            "size": 2786,
+            "sha256": "145ef60f6a1332804715daa397d4deedccecd317a3cb16035d3c3aa153271d99",
+            "classification": "runtime",
+            "uploadOrder": 4,
+            "rollbackOrder": 13
+        },
+        {
+            "path": "middleware/require_vehicle_inspection_permission.php",
+            "destination": "/middleware/require_vehicle_inspection_permission.php",
+            "size": 7073,
+            "sha256": "fbb3f359ba7aadba31dccecd02e6c7e6090cb4028b1c9b52eabcb1e41c47d0b1",
+            "classification": "runtime",
+            "uploadOrder": 5,
+            "rollbackOrder": 12
+        },
+        {
+            "path": "config/erp_database.php",
+            "destination": "/config/erp_database.php",
+            "size": 5766,
+            "sha256": "305ca39a29829df6910d01e375b6f9e9708228369233b3fa4643587785c7a90b",
+            "classification": "runtime",
+            "uploadOrder": 6,
+            "rollbackOrder": 11
+        },
+        {
+            "path": "config/authorization.php",
+            "destination": "/config/authorization.php",
+            "size": 3173,
+            "sha256": "8891f71c8af3fd717c718ca49761ebdc39a8df82d25cb271e5df6a254634d072",
+            "classification": "runtime",
+            "uploadOrder": 7,
+            "rollbackOrder": 10
+        },
+        {
+            "path": "checkin/factories.php",
+            "destination": "/checkin/factories.php",
+            "size": 440,
+            "sha256": "79300ed6826fb8baadd20925f614cf5674f1274f30b2c49277739ac0025c9e2c",
+            "classification": "runtime",
+            "uploadOrder": 8,
+            "rollbackOrder": 9
+        },
+        {
+            "path": "checkin/sessions.php",
+            "destination": "/checkin/sessions.php",
+            "size": 463,
+            "sha256": "df1bdd6246c10f06eeac08dd4018ef59ff623c7ba1bdcc714ce0baafd7cb4ca5",
+            "classification": "runtime",
+            "uploadOrder": 9,
+            "rollbackOrder": 8
+        },
+        {
+            "path": "checkin/session.php",
+            "destination": "/checkin/session.php",
+            "size": 491,
+            "sha256": "526960c1f2cb63846bbee4e8b7809545dd1e5bf92a4d210f77f7e3565220bfc4",
+            "classification": "runtime",
+            "uploadOrder": 10,
+            "rollbackOrder": 7
+        },
+        {
+            "path": "checkin/session-create.php",
+            "destination": "/checkin/session-create.php",
+            "size": 575,
+            "sha256": "d5960975783eb8ebe3363689806e2ad0b2554e628b5bb17edbc9c988b310d9ae",
+            "classification": "runtime",
+            "uploadOrder": 11,
+            "rollbackOrder": 6
+        },
+        {
+            "path": "checkin/session-status.php",
+            "destination": "/checkin/session-status.php",
+            "size": 676,
+            "sha256": "06715e5eaa4d64d06583424d1c2b9a26e97ce7deba93e92e705bed276c93ce4a",
+            "classification": "runtime",
+            "uploadOrder": 12,
+            "rollbackOrder": 5
+        },
+        {
+            "path": "checkin/session-delete.php",
+            "destination": "/checkin/session-delete.php",
+            "size": 602,
+            "sha256": "6ad24eadbd9bc13b799afce79e8612058e52bb509a0c25552d2eefc48258845f",
+            "classification": "runtime",
+            "uploadOrder": 13,
+            "rollbackOrder": 4
+        },
+        {
+            "path": "checkin/scan.php",
+            "destination": "/checkin/scan.php",
+            "size": 759,
+            "sha256": "36fc554c75a61d447505576c365f6ee2b7b1012a90ac27fd03f01a66a3620b63",
+            "classification": "runtime",
+            "uploadOrder": 14,
+            "rollbackOrder": 3
+        },
+        {
+            "path": "checkin/mark.php",
+            "destination": "/checkin/mark.php",
+            "size": 746,
+            "sha256": "a371857deb28aade27e97413f6d09f2099852ca6a7ba2c7198c74adebcc827f4",
+            "classification": "runtime",
+            "uploadOrder": 15,
+            "rollbackOrder": 2
+        },
+        {
+            "path": "config/api_routes.php",
+            "destination": "/config/api_routes.php",
+            "size": 10012,
+            "sha256": "1df7825df27c61cfda7536abc364aa8fafda2ce3cdf088174eb86701f454b903",
+            "classification": "runtime",
+            "uploadOrder": 16,
+            "rollbackOrder": 1
+        }
+    ]
+}
