@@ -100,7 +100,7 @@ Files live outside the web root in `VEHICLE_INSPECTION_IMAGE_PATH` (absolute, ne
 
 | Method | Path | Permission | Body / query | Result |
 |---|---|---|---|---|
-| POST | `/api/vehicle-inspection/images/upload` | write | `{ inspectionId, itemNo \| additionId, image }` (`image` is base64 JPEG, an optional `data:image/jpeg;base64,` prefix is allowed, max 1 MB decoded, request body max 1.5 MB) | 201 `{ id, size }`. 400 for a PASS item or a non-JPEG, 404 for an unknown entry/Addition, 409 after 10 images on one item/Addition |
+| POST | `/api/vehicle-inspection/images/upload` | write | `{ inspectionId, itemNo \| additionId, image }` (`image` is base64 JPEG, an optional `data:image/jpeg;base64,` prefix is allowed, max 1 MB decoded, request body max 1.5 MB) | 201 `{ id, size }`. 400 for a PASS item of a first inspection (a correction takes evidence on any item) or a non-JPEG, 404 for an unknown entry/Addition, 409 after 10 images on one item/Addition |
 | GET | `/api/vehicle-inspection/image?id=` | read | | `image/jpeg` bytes, `Cache-Control: private, no-store`. 404 outside an Operation user's factories |
 | POST | `/api/vehicle-inspection/images/delete` | write | `{ id }` | 200. The row goes first, then the file |
 

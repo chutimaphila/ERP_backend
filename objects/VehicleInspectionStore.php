@@ -293,15 +293,16 @@ final class VehicleInspectionStore
 
     /**
      * Replaces the editable fields. Additions sent with an "id" of this inspection are kept (so their images stay),
-     * those without an id are added and the rest are deleted. Images of deleted Additions and of items that are
-     * no longer FAIL are deleted too.
+     * those without an id are added and the rest are deleted. Images of deleted Additions and, on a first inspection,
+     * of items that are no longer FAIL are deleted too (a correction keeps evidence photos of items that now pass).
      * @return array{additionIds:list<int>, removedImages:list<string>} removedImages: files to delete after the commit
      */
     public function updateInspection(array $input, array $actor): array
     {
         $this->db->beginTransaction();
         try {
-            if ($this->inspectionRow($input['id'], true) === null) {
+            $row = $this->inspectionRow($input['id'], true);
+            if ($row === null) {
                 throw new VehicleInspectionNotFound('Inspection not found.');
             }
             $this->db->prepare(
@@ -334,7 +335,7 @@ final class VehicleInspectionStore
             $removedAdditions = array_values(array_diff($existingIds, $keptIds));
             $failedItems = [];
             foreach ($input['items'] as $item) {
-                if ($item['result'] === 'FAIL') {
+                if ($item['result'] === 'FAIL' || $row['parent_id'] !== null) {
                     $failedItems[] = $item['itemNo'];
                 }
             }
@@ -385,18 +386,23 @@ final class VehicleInspectionStore
         }
     }
 
-    /** Links an already stored file to a FAIL item or an Addition of the entry; at most 10 images per item/Addition. */
+    /**
+     * Links an already stored file to a FAIL item (any item of a correction: evidence of the fix) or an Addition of the
+     * entry; at most 10 images per item/Addition.
+     */
     public function addImage(int $inspectionId, ?int $itemNo, ?int $additionId, string $filename, int $size): int
     {
         $this->db->beginTransaction();
         try {
-            if ($this->inspectionRow($inspectionId, true) === null) {
+            $row = $this->inspectionRow($inspectionId, true);
+            if ($row === null) {
                 throw new VehicleInspectionNotFound('Inspection not found.');
             }
             if ($itemNo !== null) {
                 $target = $this->db->prepare('SELECT result FROM vi_inspection_items WHERE inspection_id = ? AND item_no = ?');
                 $target->execute([$inspectionId, $itemNo]);
-                if ($target->fetchColumn() !== 'FAIL') {
+                $result = $target->fetchColumn();
+                if ($result === false || ($result !== 'FAIL' && $row['parent_id'] === null)) {
                     throw new InvalidArgumentException('Images can only be attached to a failed item.');
                 }
                 $count = $this->db->prepare('SELECT COUNT(*) FROM vi_inspection_images WHERE inspection_id = ? AND item_no = ?');

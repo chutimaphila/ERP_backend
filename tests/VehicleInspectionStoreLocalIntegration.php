@@ -130,7 +130,12 @@ try {
     $correction = $store->createInspection(storeInput($roundId, $v1, $first), $actor)['id'];
     $round = array_values(array_filter($store->listRounds(null), static function (array $r) use ($roundId): bool { return $r['id'] === $roundId; }))[0];
     storeAssert($round['status'] === 'closed' && $round['inspectedVehicles'] === 1 && $round['pendingCorrectionVehicles'] === 0, 'Round counts ignore the latest correction.');
-    $assertions += 2;
+    // a correction takes evidence photos on items that pass now, and an edit keeps them
+    $store->addImage($correction, 3, null, str_repeat('f', 32) . '.jpg', 100);
+    $correctionEdit = storeInput($roundId, $v1, $first);
+    $correctionEdit['id'] = $correction;
+    storeAssert($store->updateInspection($correctionEdit, $actor)['removedImages'] === [] && count($store->getInspection($correction, null)['images']) === 1, 'Correction evidence photo dropped.');
+    $assertions += 3;
 
     // Operation scope: a factory outside the list sees nothing
     storeAssert($store->listInspections($roundId, ['~none']) === [] && count($store->listInspections($roundId, null)) === 2, 'Scope filter wrong.');
