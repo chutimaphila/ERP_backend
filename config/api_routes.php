@@ -74,6 +74,14 @@ return [
     '/api/booking/customers' => ['file' => __DIR__ . '/../booking/customers.php', 'method' => 'GET'],
     '/api/op-access/users' => ['file' => __DIR__ . '/../op-access/users.php', 'method' => 'GET'],
     '/api/op-access/user' => ['file' => __DIR__ . '/../op-access/user.php', 'method' => 'PUT'],
+    '/api/checkin/factories' => ['file' => __DIR__ . '/../checkin/factories.php', 'method' => 'GET'],
+    '/api/checkin/sessions' => ['file' => __DIR__ . '/../checkin/sessions.php', 'method' => 'GET'],
+    '/api/checkin/session' => ['file' => __DIR__ . '/../checkin/session.php', 'method' => 'GET'],
+    '/api/checkin/sessions/create' => ['file' => __DIR__ . '/../checkin/session-create.php', 'method' => 'POST'],
+    '/api/checkin/sessions/status' => ['file' => __DIR__ . '/../checkin/session-status.php', 'method' => 'POST'],
+    '/api/checkin/sessions/delete' => ['file' => __DIR__ . '/../checkin/session-delete.php', 'method' => 'POST'],
+    '/api/checkin/scan' => ['file' => __DIR__ . '/../checkin/scan.php', 'method' => 'POST'],
+    '/api/checkin/mark' => ['file' => __DIR__ . '/../checkin/mark.php', 'method' => 'POST'],
 
     // Existing paths remain available for callers during migration.
     '/account/profile.php' => ['file' => __DIR__ . '/../account/profile.php', 'method' => 'GET'],
