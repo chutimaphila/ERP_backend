@@ -117,6 +117,14 @@ function Get-BackendReadFailureCategory {
 
 function Assert-BackendManifest {
     param([Parameter(Mandatory = $true)]$Manifest)
+    if ($Manifest.release -ceq 'newerp-checkin-driver-filters-20261220') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-checkin-driver-filters-20261220.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine 'E38AD9EDD54A11797F02C813CC6507911A3488E7BDC60F0DFA585C9B312943BB') { throw 'Pinned check-in driver filters manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Check-in driver filters manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-employee-checkin-20261220') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-employee-checkin-20261220.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine 'F4FB235A3E8EA4861EC9346E0C3AB46E24E5CB0E82E732BD4D5F062C008CF3AB') { throw 'Pinned employee check-in manifest rejected.' }

@@ -1,0 +1,33 @@
+{
+    "application": "NEWERP Backend",
+    "release": "newerp-checkin-driver-filters-20261220",
+    "version": "newerp-checkin-driver-filters-20261220",
+    "target": {
+        "host": "kpattgroup.com",
+        "protocol": "ExplicitTls",
+        "port": 21,
+        "username": "dev-kpatt-backend@kpattgroup.com",
+        "remoteRoot": "/",
+        "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+    },
+    "files": [
+        {
+            "path": "objects/CheckinInput.php",
+            "destination": "/objects/CheckinInput.php",
+            "size": 6299,
+            "sha256": "19cfda3084e06689590bd79fd856cba180d0b9d93d1ee93b71063aeb534a6922",
+            "classification": "runtime",
+            "uploadOrder": 1,
+            "rollbackOrder": 2
+        },
+        {
+            "path": "objects/CheckinStore.php",
+            "destination": "/objects/CheckinStore.php",
+            "size": 18847,
+            "sha256": "598d4f47731d43bed99e945298b18ad6533ec752bd600a8af81e9f20715d80c6",
+            "classification": "runtime",
+            "uploadOrder": 2,
+            "rollbackOrder": 1
+        }
+    ]
+}
