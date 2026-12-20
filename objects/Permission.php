@@ -36,6 +36,8 @@ final class Permission
     public const VEHICLE_INSPECTION_WRITE = 'vehicle_inspection.write';
     public const VEHICLE_INSPECTION_ACKNOWLEDGE = 'vehicle_inspection.acknowledge';
     public const VEHICLE_INSPECTION_REGISTRATION_RECEIVE = 'vehicle_inspection.registration_receive';
+    // Supervisor-level Maintenance (RoleAuthorizationPolicy::permissionsFor) and AdminIT confirm a new subcontract vehicle
+    public const VEHICLE_INSPECTION_REGISTRATION_APPROVE = 'vehicle_inspection.registration_approve';
     public const CHECKIN_USE = 'checkin.use';
 
     /** @param mixed $permission */
@@ -72,6 +74,7 @@ final class Permission
             self::VEHICLE_INSPECTION_WRITE,
             self::VEHICLE_INSPECTION_ACKNOWLEDGE,
             self::VEHICLE_INSPECTION_REGISTRATION_RECEIVE,
+            self::VEHICLE_INSPECTION_REGISTRATION_APPROVE,
             self::CHECKIN_USE,
         ], true);
     }

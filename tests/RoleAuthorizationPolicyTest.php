@@ -376,6 +376,10 @@ foreach ($vehicleRoles as $role) {
     if (in_array($role, ['AdminHR', 'AdminIT'], true)) {
         $expectedProductionPolicy[$role][] = Permission::VEHICLE_INSPECTION_REGISTRATION_RECEIVE;
     }
+    // AdminIT always confirms new subcontract vehicles; Maintenance only by position (permissionsFor)
+    if ($role === 'AdminIT') {
+        $expectedProductionPolicy[$role][] = Permission::VEHICLE_INSPECTION_REGISTRATION_APPROVE;
+    }
     // Company employee registry: Admin, AdminHR, AdminIT and Managing Director only
     if (in_array($role, ['Admin', 'AdminHR', 'Managing Director', 'AdminIT'], true)) {
         $expectedProductionPolicy[$role][] = Permission::EMPLOYEE_READ;
@@ -406,6 +410,16 @@ foreach ($vehicleRoles as $role) {
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::EMPLOYEE_READ) === in_array($role, ['Admin', 'AdminHR', 'Managing Director', 'AdminIT'], true), 'employee.read differs from the approved role allowlist.');
     rolePolicyAssert($productionPolicyObject->permissionsForRole($role) === $expectedProductionPolicy[$role], 'Unexpected effective permission was exposed.');
 }
+$approve = Permission::VEHICLE_INSPECTION_REGISTRATION_APPROVE;
+foreach (['Supervisor', 'Assist Manager', 'Manager', ' Manager '] as $posit) {
+    rolePolicyAssert(in_array($approve, $productionPolicyObject->permissionsFor('Maintenance', $posit), true), 'Supervisor-level Maintenance must approve registrations.');
+}
+foreach (['Staff', 'General Manager', '', null, ['Manager']] as $posit) {
+    rolePolicyAssert(!in_array($approve, $productionPolicyObject->permissionsFor('Maintenance', $posit), true), 'Non-supervisor Maintenance must not approve registrations.');
+}
+rolePolicyAssert(!in_array($approve, $productionPolicyObject->permissionsFor('Operation', 'Manager'), true), 'A role without inspection write must not approve registrations.');
+rolePolicyAssert($productionPolicyObject->permissionsFor('AdminIT', 'Manager') === $expectedProductionPolicy['AdminIT'], 'AdminIT approve must not be duplicated.');
+rolePolicyAssert($productionPolicyObject->permissionsFor('Maintenance', 'Staff') === $expectedProductionPolicy['Maintenance'], 'Position must not change other permissions.');
 foreach (['Safety ', 'safety', 'Unknown Role', ''] as $role) {
     rolePolicyAssert(!$productionPolicyObject->allows($role, Permission::DRIVER_READ), 'Noncanonical or unapproved role obtained driver.read.');
     rolePolicyAssert($productionPolicyObject->permissionsForRole($role) === [], 'Unauthorized role received effective permissions.');

@@ -577,7 +577,7 @@ final class VehicleInspectionStore
     {
         $ids = array_keys($entries);
         foreach ($entries as $id => $entry) {
-            $entries[$id] += ['failedItems' => [], 'additions' => [], 'latestCorrection' => null];
+            $entries[$id] += ['failedItems' => [], 'additions' => [], 'latestCorrection' => null, 'correctionCount' => 0];
         }
         $items = $this->db->prepare(
             "SELECT inspection_id, item_no, problem_type, description FROM vi_inspection_items WHERE result = 'FAIL' AND inspection_id IN (" .
@@ -599,6 +599,7 @@ final class VehicleInspectionStore
         );
         $corrections->execute($ids);
         foreach ($corrections->fetchAll(PDO::FETCH_ASSOC) as $correction) { // ordered, so the last one wins
+            $entries[(int) $correction['parent_id']]['correctionCount'] = ($entries[(int) $correction['parent_id']]['correctionCount'] ?? 0) + 1;
             $entries[(int) $correction['parent_id']]['latestCorrection'] = [
                 'id' => (int) $correction['id'],
                 'inspectionDate' => $correction['inspection_date'],

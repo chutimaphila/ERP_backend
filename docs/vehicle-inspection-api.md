@@ -84,13 +84,13 @@ All endpoints need a logged-in user (no anonymous Local access): standalone sess
 | POST `/api/vehicle-inspection/rounds/open` | write | `{id}` | reopens a closed round |
 | GET `/api/vehicle-inspection/rounds/delete-preview?id=` | write | | `{plans, inspections, images}` that a delete would remove |
 | POST `/api/vehicle-inspection/rounds/delete` | write | `{id}` | hard delete of the round, its plans (both vehicle groups), appointments, inspections, corrections and image files |
-| GET `/api/vehicle-inspection/inspections?roundId=` or `?dateFrom=&dateTo=` (≤ 366 days), optional `customerCode`, `status`, `firstOnly=1`, `findings=1` | read | | entries without checklist details, by inspection date then plate (max 2000). Each has `vehicleCode`, `vehicleType` (current `vehicles_data`); `findings=1` adds `failedItems [{ itemNo, problemType, description }]`, `additions [{ name, description }]`, `latestCorrection { id, inspectionDate, status, reinspectionDate } \| null`. Used by history, corrections and the F-MA-008 export |
+| GET `/api/vehicle-inspection/inspections?roundId=`, `?customerCode=` (every round of one factory) or `?dateFrom=&dateTo=` (≤ 366 days), optional `customerCode`, `status`, `firstOnly=1`, `findings=1` | read | | entries without checklist details, by inspection date then plate (max 2000). Each has `vehicleCode`, `vehicleType` (current `vehicles_data`); `findings=1` adds `failedItems [{ itemNo, problemType, description }]`, `additions [{ name, description }]`, `latestCorrection { id, inspectionDate, status, reinspectionDate } \| null`, `correctionCount` (corrections so far). Used by history, corrections and the F-MA-008 export |
 | GET `/api/vehicle-inspection/inspection?id=` | read | | entry with `items` (32), `additions`, `correctionIds` |
 | POST `/api/vehicle-inspection/inspections/create` | write | see below plus `roundId, vehicleId, parentId` (null = first inspection) | 201 `{id, status}`; 409 vehicle already inspected in round, or round closed |
 | POST `/api/vehicle-inspection/inspections/update` | write | see below plus `id` | stores last updated at/by only |
 | POST `/api/vehicle-inspection/inspections/delete` | write | `{id}` | hard delete; a first inspection takes its corrections |
 
-Inspection fields: `formType` BUS/VAN/MINIBUS, `mileage?`, `inspectionDate` YYYY-MM-DD (Gregorian), `items` exactly 32 `{itemNo, result PASS|FAIL, problemType, description}` (both required for FAIL, dropped for PASS), `additions` `[{id?, name, description}]` (`id` keeps an existing Addition on update), `reinspectionDate` (required and >= inspectionDate unless PASSED), `remarks?`. The server derives `status` (PASSED only when all 32 pass and there is no Addition) and records the logged-in user's `users.fullname`. A correction entry must name the round's first inspection of the same vehicle.
+Inspection fields: `formType` BUS/VAN/MINIBUS, `mileage?`, `inspectionDate` YYYY-MM-DD (Gregorian), `items` exactly 32 `{itemNo, result PASS|FAIL, problemType, description}` (both required for FAIL; PASS drops `problemType` and keeps an optional `description` as a re-check note), `additions` `[{id?, name, description}]` (`id` keeps an existing Addition on update), `reinspectionDate` (required and >= inspectionDate unless PASSED), `remarks?`. The server derives `status` (PASSED only when all 32 pass and there is no Addition) and records the logged-in user's `users.fullname`. A correction entry must name the round's first inspection of the same vehicle.
 
 Tests: `tests/VehicleInspectionInputTest.php` (default suite) and opt-in `tests/VehicleInspectionStoreLocalIntegration.php` (Local 127.0.0.1:3307, synthetic year-2099 rows, cleaned up).
 
@@ -137,7 +137,7 @@ Frontend: central menu group "การแจ้งเตือน" → "แผ�
 
 ## New subcontract vehicle registration
 
-A vehicle is checked (32 items) before the company takes it on. `pending` → `accepted` | `rejected` by the inspection team (write). An accepted one waits for AdminHR, who enters it into `vehicles_data` by hand (master data stays read-only here) and marks it received (`vehicle_inspection.registration_receive`: AdminHR, AdminIT). Only pending ones can be edited or deleted (409 otherwise). Tables `vi_registrations`, `vi_registration_items`.
+A vehicle is checked (32 items) before the company takes it on. `pending` → `accepted` (only when all 32 items passed) | `rejected` by a Supervisor-level inspector (`registration_approve`: Maintenance posit Supervisor, Assist Manager or Manager, and AdminIT). An accepted one waits for AdminHR, who enters it into `vehicles_data` by hand (master data stays read-only here) and marks it received (`vehicle_inspection.registration_receive`: AdminHR, AdminIT). Only pending ones can be edited or deleted (409 otherwise). Tables `vi_registrations`, `vi_registration_items`.
 
 | Method | Path | Permission | Body / query | Result |
 |---|---|---|---|---|
@@ -146,5 +146,5 @@ A vehicle is checked (32 items) before the company takes it on. `pending` → `a
 | POST | `/api/vehicle-inspection/registrations/create` | write | `{ registrationPlate, province?, driverName, formType, inspectionDate, items (32), remarks? }` | 201 `{ id }`; `result` is derived from the items |
 | POST | `/api/vehicle-inspection/registrations/update` | write | `{ id, ...same }` | 200; 409 once decided |
 | POST | `/api/vehicle-inspection/registrations/delete` | write | `{ id }` | 200; 409 once decided |
-| POST | `/api/vehicle-inspection/registrations/decide` | write | `{ id, decision: accepted\|rejected }` | 200; 409 once decided |
+| POST | `/api/vehicle-inspection/registrations/decide` | registration_approve | `{ id, decision: accepted\|rejected }` | 200; 409 once decided or when accepting one that did not pass |
 | POST | `/api/vehicle-inspection/registrations/receive` | registration_receive | `{ id }` | 200; 409 unless accepted and not yet received |

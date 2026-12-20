@@ -101,18 +101,21 @@ final class VehicleInspectionRegistrationStore
         }
     }
 
-    /** pending -> accepted | rejected; 409 once decided. */
+    /** pending -> accepted (only when all 32 items passed) | rejected; 409 otherwise. */
     public function decide(int $id, string $decision, array $actor): void
     {
         if (!in_array($decision, self::DECISIONS, true)) {
             throw new InvalidArgumentException('decision must be accepted or rejected.');
         }
         $statement = $this->db->prepare(
-            "UPDATE vi_registrations SET decision = ?, decided_by_name = ?, decided_at = ? WHERE id = ? AND decision = 'pending'"
+            "UPDATE vi_registrations SET decision = ?, decided_by_name = ?, decided_at = ? WHERE id = ? AND decision = 'pending'" .
+            ($decision === 'accepted' ? " AND result = 'PASSED'" : '')
         );
         $statement->execute([$decision, $actor['name'], self::now(), $id]);
         if ($statement->rowCount() === 0) {
-            $this->assertPending($this->row($id));
+            $row = $this->row($id);
+            $this->assertPending($row);
+            throw new VehicleInspectionConflict('Only a registration that passed all 32 items can be accepted.');
         }
     }
 

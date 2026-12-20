@@ -76,6 +76,26 @@ final class RoleAuthorizationPolicy
     }
 
     /** @param mixed $role */
+    /** Positions that, in a role writing vehicle inspections, also confirm new subcontract vehicles. */
+    public const REGISTRATION_APPROVER_POSITS = ['Supervisor', 'Assist Manager', 'Manager'];
+
+    /**
+     * permissionsForRole plus the one position-based permission: vehicle_inspection.registration_approve
+     * for a Supervisor-level user of a role that holds vehicle_inspection.write.
+     * @param mixed $role
+     * @param mixed $posit
+     */
+    public function permissionsFor($role, $posit): array
+    {
+        $permissions = $this->permissionsForRole($role);
+        if (is_string($posit) && in_array(trim($posit), self::REGISTRATION_APPROVER_POSITS, true)
+            && in_array(Permission::VEHICLE_INSPECTION_WRITE, $permissions, true)
+            && !in_array(Permission::VEHICLE_INSPECTION_REGISTRATION_APPROVE, $permissions, true)) {
+            $permissions[] = Permission::VEHICLE_INSPECTION_REGISTRATION_APPROVE;
+        }
+        return $permissions;
+    }
+
     private static function isValidRole($role): bool
     {
         if (!is_string($role) || $role === '' || preg_match('//u', $role) !== 1) {

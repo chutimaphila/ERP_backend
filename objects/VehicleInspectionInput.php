@@ -58,13 +58,13 @@ final class VehicleInspectionInput
         $roundId = ($query['roundId'] ?? '') === '' ? null : self::id($query['roundId'], 'roundId');
         $from = ($query['dateFrom'] ?? '') === '' ? null : self::date($query['dateFrom'], 'dateFrom');
         $to = ($query['dateTo'] ?? '') === '' ? null : self::date($query['dateTo'], 'dateTo');
-        if (($from === null) !== ($to === null) || ($roundId === null && $from === null)) {
-            throw new InvalidArgumentException('Send roundId, or both dateFrom and dateTo.');
+        $code = $query['customerCode'] ?? '';
+        if (($from === null) !== ($to === null) || ($roundId === null && $from === null && (!is_string($code) || trim($code) === ''))) {
+            throw new InvalidArgumentException('Send roundId, customerCode, or both dateFrom and dateTo.');
         }
         if ($from !== null && ($to < $from || (new DateTimeImmutable($from))->diff(new DateTimeImmutable($to))->days > 366)) {
             throw new InvalidArgumentException('dateTo must be 0-366 days after dateFrom.');
         }
-        $code = $query['customerCode'] ?? '';
         if (!is_string($code) || ($code !== '' && preg_match('/\A[^\x00-\x1f]{1,5}\z/u', trim($code)) !== 1)) {
             throw new InvalidArgumentException('Invalid customerCode.');
         }
@@ -255,9 +255,11 @@ final class VehicleInspectionInput
             }
             $problemType = null;
             $description = null;
-            if ($result === 'FAIL') { // PASS keeps no stale failure details
+            if ($result === 'FAIL') {
                 $problemType = self::requiredText($raw['problemType'] ?? null, 'problemType', 100);
                 $description = self::requiredText($raw['description'] ?? null, 'description', self::MAX_TEXT);
+            } else { // PASS keeps no problem type; an optional note is the re-check remark of a correction
+                $description = self::optionalText($raw['description'] ?? null, 'description', self::MAX_TEXT);
             }
             $items[$no] = ['itemNo' => $no, 'result' => $result, 'problemType' => $problemType, 'description' => $description];
         }

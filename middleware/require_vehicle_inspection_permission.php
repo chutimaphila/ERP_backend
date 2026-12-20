@@ -14,7 +14,7 @@ require_once __DIR__ . '/../objects/RoleAuthorizationPolicy.php';
  * Production: standalone session. Local: loopback only, local Microsoft profile or standalone session.
  * State-changing requests also need a trusted Origin and the session's CSRF token.
  *
- * @return array{id:int, role:string, name:string}
+ * @return array{id:int, role:string, name:string, posit:?string}
  */
 function requireVehicleInspectionPermission(string $permission): array
 {
@@ -48,7 +48,7 @@ function requireVehicleInspectionPermission(string $permission): array
         vehicleInspectionError(503, 'VEHICLE_INSPECTION_UNAVAILABLE', 'Vehicle inspection is unavailable.');
     }
 
-    if (!$policy->allows($actor['role'], $permission)) {
+    if (!in_array($permission, $policy->permissionsFor($actor['role'], $actor['posit']), true)) {
         vehicleInspectionError(403, 'PERMISSION_DENIED', 'Permission denied.');
     }
 
@@ -67,7 +67,7 @@ function requireVehicleInspectionPermission(string $permission): array
     return $actor;
 }
 
-/** @return array{id:int, role:string, name:string} */
+/** @return array{id:int, role:string, name:string, posit:?string} */
 function vehicleInspectionStandaloneActor(PDO $userDb, string $environment): array
 {
     require_once __DIR__ . '/../config/standalone_auth.php';
@@ -86,10 +86,10 @@ function vehicleInspectionStandaloneActor(PDO $userDb, string $environment): arr
         MicrosoftAuthConfig::fromEnvironment()->tenantId(),
         StandaloneAuthConfig::createEligibilityPolicy()
     )->resolve()->sessionUser();
-    return vehicleInspectionActor($user['id'] ?? null, $user['role'] ?? null, $user['displayName'] ?? null);
+    return vehicleInspectionActor($user['id'] ?? null, $user['role'] ?? null, $user['displayName'] ?? null, $user['posit'] ?? null);
 }
 
-/** @return array{id:int, role:string, name:string} */
+/** @return array{id:int, role:string, name:string, posit:?string} */
 function vehicleInspectionLocalProfileActor(PDO $userDb): array
 {
     require_once __DIR__ . '/../objects/LocalMicrosoftProfileSession.php';
@@ -106,16 +106,17 @@ function vehicleInspectionLocalProfileActor(PDO $userDb): array
     if (count($ids) !== 1) {
         throw new AccountProfileAmbiguousException('Account profile mapping is not unique.');
     }
-    return vehicleInspectionActor($ids[0], $profile['role'], $profile['fullname']);
+    return vehicleInspectionActor($ids[0], $profile['role'], $profile['fullname'], $profile['posit'] ?? null);
 }
 
 /**
  * @param mixed $id
  * @param mixed $role
  * @param mixed $name
- * @return array{id:int, role:string, name:string}
+ * @param mixed $posit
+ * @return array{id:int, role:string, name:string, posit:?string}
  */
-function vehicleInspectionActor($id, $role, $name): array
+function vehicleInspectionActor($id, $role, $name, $posit = null): array
 {
     if (!is_scalar($id) || !ctype_digit((string) $id) || (int) $id < 1 || !is_string($role) || trim($role) === '') {
         throw new UnexpectedValueException('Invalid ERP principal.');
@@ -125,6 +126,7 @@ function vehicleInspectionActor($id, $role, $name): array
         'id' => (int) $id,
         'role' => trim($role),
         'name' => mb_substr($name === '' ? 'ERP user ' . $id : $name, 0, 300),
+        'posit' => is_string($posit) ? $posit : null,
     ];
 }
 

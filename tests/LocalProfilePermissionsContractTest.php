@@ -15,7 +15,7 @@ function localProfilePermissionsAssert(bool $condition, string $message): void
 $source = file_get_contents(__DIR__ . '/../account/profile.php');
 localProfilePermissionsAssert(is_string($source), 'Account profile endpoint source is missing.');
 $lookupPosition = strpos($source, '->findForTrustedIdentity(');
-$permissionsPosition = strpos($source, '$profile[\'permissions\'] = $rolePolicy->permissionsForRole($profile[\'role\']);');
+$permissionsPosition = strpos($source, '$profile[\'permissions\'] = $rolePolicy->permissionsFor($profile[\'role\'], $profile[\'posit\'] ?? null);');
 $responsePosition = strpos($source, 'sendResponse(200, \'success\', \'Account profile retrieved successfully.\', $profile);');
 localProfilePermissionsAssert(
     $lookupPosition !== false && $permissionsPosition !== false && $responsePosition !== false &&
@@ -26,7 +26,7 @@ localProfilePermissionsAssert(
 $exchangeSource = file_get_contents(__DIR__ . '/../auth/microsoft-profile-exchange.php');
 localProfilePermissionsAssert(is_string($exchangeSource), 'Microsoft profile exchange endpoint source is missing.');
 $exchangePolicyPosition = strpos($exchangeSource, 'RoleAuthorizationPolicy::fromArray');
-$exchangePermissionsPosition = strpos($exchangeSource, '$profile[\'permissions\'] = $rolePolicy->permissionsForRole');
+$exchangePermissionsPosition = strpos($exchangeSource, '$profile[\'permissions\'] = $rolePolicy->permissionsFor(');
 $exchangeResponsePosition = strpos($exchangeSource, 'sendResponse(200, \'success\', \'Account profile retrieved successfully.\', $profile);');
 localProfilePermissionsAssert(
     $exchangePolicyPosition !== false && $exchangePermissionsPosition !== false &&

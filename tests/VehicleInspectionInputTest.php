@@ -50,11 +50,11 @@ foreach ([['year' => 2569, 'roundNo' => 1, 'month' => 1], ['year' => 2026, 'roun
     $assertions++;
 }
 
-// all pass, no Addition: PASSED, reinspection date dropped, PASS rows keep no failure details
+// all pass, no Addition: PASSED, reinspection date dropped, PASS rows keep no problem type (a note is kept)
 $passed = VehicleInspectionInput::inspection(viBody(['reinspectionDate' => '2026-12-01']), true);
 viAssert($passed['status'] === 'PASSED' && $passed['reinspectionDate'] === null, 'All-pass inspection is not PASSED.');
 viAssert($passed['mileage'] === 12000 && $passed['remarks'] === 'ok', 'Mileage or remarks not normalized.');
-viAssert($passed['items'][0]['problemType'] === null && $passed['items'][0]['description'] === null, 'PASS kept stale failure details.');
+viAssert($passed['items'][0]['problemType'] === null && $passed['items'][0]['description'] === 'stale', 'PASS kept a problem type or lost its note.');
 $assertions += 3;
 
 // a failed item needs details and a reinspection date on or after the inspection date
@@ -155,9 +155,11 @@ foreach (['no plate' => ['registrationPlate' => ''], 'no driver' => ['driverName
 $filters = VehicleInspectionInput::inspectionFilters(['dateFrom' => '2026-12-01', 'dateTo' => '2026-12-31', 'firstOnly' => '1', 'status' => 'PENDING_CORRECTION']);
 viAssert($filters['roundId'] === null && $filters['firstOnly'] && !$filters['findings'] && $filters['status'] === 'PENDING_CORRECTION', 'Filter shape is wrong.');
 viAssert(VehicleInspectionInput::inspectionFilters(['roundId' => '3'])['roundId'] === 3, 'Round filter is wrong.');
-$assertions += 2;
+viAssert(VehicleInspectionInput::inspectionFilters(['customerCode' => ' A01 '])['customerCode'] === 'A01', 'Factory-only filter is wrong.');
+$assertions += 3;
 foreach ([
     'nothing' => [],
+    'blank factory only' => ['customerCode' => '  '],
     'only from' => ['dateFrom' => '2026-12-01'],
     'reversed' => ['dateFrom' => '2026-12-31', 'dateTo' => '2026-12-01'],
     'over a year' => ['dateFrom' => '2025-01-01', 'dateTo' => '2026-12-31'],

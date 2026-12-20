@@ -65,7 +65,7 @@ try {
             'role' => $principal->role(),
             'posit' => $principal->posit(),
             'csrfToken' => AuthSession::csrfToken(),
-            'permissions' => $rolePolicy->permissionsForRole($principal->role()),
+            'permissions' => $rolePolicy->permissionsFor($principal->role(), $principal->posit()),
         ]);
     }
     $identity = LocalMicrosoftProfileSession::identity();
@@ -80,7 +80,7 @@ try {
         ->findForTrustedIdentity($identity['email'], $identity['oid']);
     $profile['csrfToken'] = LocalMicrosoftProfileSession::csrfToken();
     $rolePolicy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/authorization.php');
-    $profile['permissions'] = $rolePolicy->permissionsForRole($profile['role']);
+    $profile['permissions'] = $rolePolicy->permissionsFor($profile['role'], $profile['posit'] ?? null);
     sendResponse(200, 'success', 'Account profile retrieved successfully.', $profile);
 } catch (AccountProfileNotFoundException $compatException) {
     if (!$localProfileMode) {

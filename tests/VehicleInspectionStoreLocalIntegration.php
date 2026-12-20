@@ -237,9 +237,12 @@ try {
         'status' => null, 'firstOnly' => true, 'findings' => true], null);
     storeAssert(count($found) === 1 && $found[0]['vehicleCode'] !== null && $found[0]['failedItems'][0]['itemNo'] === 3 && array_key_exists('vehicleCode', $found[0]) && array_key_exists('latestCorrection', $found[0]), 'Search shape wrong.');
     $withCorrection = array_values(array_filter($found, static function (array $e) use ($first): bool { return $e['id'] === $first; }))[0];
-    storeAssert($withCorrection['latestCorrection'] !== null && $withCorrection['latestCorrection']['id'] === $correction, 'Latest correction wrong.');
+    storeAssert($withCorrection['latestCorrection'] !== null && $withCorrection['latestCorrection']['id'] === $correction && $withCorrection['correctionCount'] === 1, 'Latest correction wrong.');
     storeAssert($store->searchInspections(['roundId' => null, 'dateFrom' => '2098-01-01', 'dateTo' => '2098-12-31', 'customerCode' => null,
         'status' => null, 'firstOnly' => false, 'findings' => false], null) === [], 'Date filter leaks.');
+    $byFactory = $store->searchInspections(['roundId' => null, 'dateFrom' => null, 'dateTo' => null, 'customerCode' => $found[0]['customerCode'],
+        'status' => null, 'firstOnly' => true, 'findings' => false], null);
+    storeAssert($found[0]['customerCode'] === null || in_array($found[0]['id'], array_column($byFactory, 'id'), true), 'Factory-only search misses the entry.');
     $assertions += 3;
 
     // deleting a correction leaves the first inspection; deleting the first removes everything
@@ -274,7 +277,7 @@ try {
     $left->execute([$fresh['roundId'], $fresh['roundId'], $fresh['roundId']]);
     storeAssert((int) $left->fetchColumn() === 0, 'Round delete left rows behind.');
     storeExpect(VehicleInspectionNotFound::class, static function () use ($store, $fresh): void { $store->deleteRound($fresh['roundId']); }, 'deleting a round twice');
-    $assertions += 6;
+    $assertions += 7;
     // registrations: pending is editable; accepted waits for AdminHR; decided ones are locked
     $registrations = new VehicleInspectionRegistrationStore($db);
     $regItems = array_map(static function (int $no): array { return ['itemNo' => $no, 'result' => $no === 5 ? 'FAIL' : 'PASS', 'problemType' => 'Test', 'description' => 'Synthetic']; }, range(1, 32));
@@ -286,6 +289,9 @@ try {
     storeAssert($reg['driverName'] === 'Synthetic Driver 2' && $reg['result'] === 'PENDING_CORRECTION' && $reg['items'][4]['result'] === 'FAIL'
         && $reg['decision'] === 'pending' && $reg['updatedBy'] === 'Synthetic Tester', 'Registration create/update wrong.');
     storeExpect(VehicleInspectionConflict::class, static function () use ($registrations, $regId, $actor): void { $registrations->receive($regId, $actor); }, 'receive before accept');
+    storeExpect(VehicleInspectionConflict::class, static function () use ($registrations, $regId, $actor): void { $registrations->decide($regId, 'accepted', $actor); }, 'accept a failed registration');
+    $passedItems = array_map(static function (int $no): array { return ['itemNo' => $no, 'result' => 'PASS']; }, range(1, 32));
+    $registrations->update(['id' => $regId, 'driverName' => 'Synthetic Driver 2'] + VehicleInspectionInput::registration(['items' => $passedItems] + $regInput, true), $actor);
     $registrations->decide($regId, 'accepted', $actor);
     storeAssert(in_array($regId, array_column($registrations->list(true), 'id'), true), 'Accepted registration not waiting for HR.');
     storeExpect(VehicleInspectionConflict::class, static function () use ($registrations, $regId, $actor): void { $registrations->decide($regId, 'rejected', $actor); }, 'decide twice');
@@ -295,7 +301,7 @@ try {
     $pendingId = $registrations->create($regInput, $actor);
     $registrations->delete($pendingId);
     storeExpect(VehicleInspectionNotFound::class, static function () use ($registrations, $pendingId): void { $registrations->get($pendingId); }, 'deleted registration');
-    $assertions += 7;
+    $assertions += 8;
 } finally {
     $db->exec("DELETE FROM vi_registrations WHERE registration_plate = 'SYN-2099'");
     $cleanup();

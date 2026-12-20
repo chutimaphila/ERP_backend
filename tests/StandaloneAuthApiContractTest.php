@@ -27,7 +27,7 @@ standaloneContractAssert(str_contains($resolver, 'AuthSession::authenticationTyp
 standaloneContractAssert(str_contains($resolver, 'findForStandaloneSessionIdentity'), 'Reusable session resolver does not recheck the current ERP mapping.');
 standaloneContractAssert(str_contains($profile, 'StandaloneAuthConfig::createEligibilityPolicy()'), 'Profile restore does not re-evaluate the shared eligibility policy.');
 standaloneContractAssert(str_contains($driverAuthorization, 'StandaloneAuthConfig::createEligibilityPolicy()'), 'Protected Driver requests do not use the shared eligibility policy.');
-standaloneContractAssert(str_contains($profile, "'permissions' => \$rolePolicy->permissionsForRole"), 'Profile response does not expose Backend-calculated effective permissions.');
+standaloneContractAssert(str_contains($profile, "'permissions' => \$rolePolicy->permissionsFor("), 'Profile response does not expose Backend-calculated effective permissions.');
 standaloneContractAssert(str_contains($logout, 'AuthSession::verifyCsrfToken'), 'Standalone logout does not validate CSRF.');
 standaloneContractAssert(str_contains($logout, "AuthSession::authenticationType() !== 'standalone'"), 'Standalone logout could destroy an upstream ERP session.');
 

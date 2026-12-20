@@ -78,7 +78,7 @@ try {
         }
     );
     $profile = $exchange->exchange($payload['id_token']);
-    $profile['permissions'] = $rolePolicy->permissionsForRole($profile['role'] ?? null);
+    $profile['permissions'] = $rolePolicy->permissionsFor($profile['role'] ?? null, $profile['posit'] ?? null);
     $profile['csrfToken'] = LocalMicrosoftProfileSession::csrfToken();
     sendResponse(200, 'success', 'Account profile retrieved successfully.', $profile);
 } catch (MicrosoftProfileAuthenticationException $exception) {
