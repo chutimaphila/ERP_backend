@@ -44,6 +44,12 @@ final class DriverWriteRepository
     private const OPTION_FIELDS = ['DEPT', 'POSIT', 'TITLE_NAME', 'BANK_NAME'];
     // Archive-only columns (migration 20261219_employee_resign_reason.sql); the active table has neither.
     private const ARCHIVE_ONLY = ['DDATE', 'REASON'];
+    /**
+     * KPN codes of people who resigned before this date may be issued again (owner decision 2026-12-21).
+     * From this date on, a code belongs to one person forever. SUB codes are never reused.
+     */
+    private const KPN_CODE_KEPT_FROM = '2026-12-22';
+    private const KEPT_ARCHIVE_SQL = "(COALESCE(EMPLOYEE_TYPE, '') <> 'KPN' OR RESIGN >= '" . self::KPN_CODE_KEPT_FROM . "')";
     private PDO $db;
     private string $scope;
 
@@ -230,12 +236,12 @@ final class DriverWriteRepository
     private function insertEmployee(array $fields, string $now): string
     {
         $query = $this->db->prepare('SELECT EMPLOYEE_CODE FROM employee_mt WHERE EMPLOYEE_TYPE = ?
-            UNION SELECT EMPLOYEE_CODE FROM employee_mt_resign WHERE EMPLOYEE_TYPE = ?');
+            UNION SELECT EMPLOYEE_CODE FROM employee_mt_resign WHERE EMPLOYEE_TYPE = ? AND ' . self::KEPT_ARCHIVE_SQL);
         $query->execute([$fields['EMPLOYEE_TYPE'], $fields['EMPLOYEE_TYPE']]);
         $previous = $query->fetchAll(PDO::FETCH_COLUMN);
         $next = self::nextEmployeeCode($previous);
         $exists = $this->db->prepare('SELECT 1 FROM employee_mt WHERE EMPLOYEE_CODE = ?
-            UNION ALL SELECT 1 FROM employee_mt_resign WHERE EMPLOYEE_CODE = ? LIMIT 1');
+            UNION ALL SELECT 1 FROM employee_mt_resign WHERE EMPLOYEE_CODE = ? AND ' . self::KEPT_ARCHIVE_SQL . ' LIMIT 1');
         $exists->execute([$next, $next]);
         if ($exists->fetchColumn() !== false) throw new DomainException('Employee code is already assigned.');
 

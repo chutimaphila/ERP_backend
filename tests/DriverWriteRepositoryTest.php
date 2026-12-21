@@ -162,4 +162,15 @@ $repository->save('update', $docCode, ['RFID' => '0012345678']);
 $repository->save('update', $docCode, ['RFID' => null]);
 $repository->save('update', $rfidCode, ['RFID' => '0012345678']);
 assertDriverWrite((int) $db->query("SELECT COUNT(*) FROM employee_mt WHERE RFID='0012345678'")->fetchColumn() === 1);
+// KPN codes: resigned before 2026-12-22 are reusable, resigned from that date on stay taken.
+$db->exec("INSERT INTO employee_mt (CODE, EMPLOYEE_TYPE, EMPLOYEE_CODE) VALUES ('kpn-active', 'KPN', 'KPN127')");
+$db->exec("INSERT INTO employee_mt_resign (ID, EMPLOYEE_TYPE, EMPLOYEE_CODE, RESIGN) VALUES
+    (9001, 'KPN', 'KPN128', '2026-04-09'), (9002, 'KPN', 'KPN392', '2026-12-21')");
+$kpnFields = ['EMPLOYEE_TYPE' => 'KPN'] + $fields;
+$employeeCode = $db->prepare('SELECT EMPLOYEE_CODE FROM employee_mt WHERE CODE = ?');
+$employeeCode->execute([$repository->save('create', null, $kpnFields)]);
+assertDriverWrite($employeeCode->fetchColumn() === 'KPN128');
+$db->exec("INSERT INTO employee_mt_resign (ID, EMPLOYEE_TYPE, EMPLOYEE_CODE, RESIGN) VALUES (9003, 'KPN', 'KPN129', '2026-12-22')");
+$employeeCode->execute([$repository->save('create', null, $kpnFields)]);
+assertDriverWrite($employeeCode->fetchColumn() === 'KPN130');
 echo "Driver create, update, archive rollback, full-row copy and repeat archive checks passed.\n";
