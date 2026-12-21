@@ -117,6 +117,14 @@ function Get-BackendReadFailureCategory {
 
 function Assert-BackendManifest {
     param([Parameter(Mandatory = $true)]$Manifest)
+    if ($Manifest.release -ceq 'newerp-employee-photo-20261221') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-employee-photo-20261221.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '1A03A4EFA6A1538FC08E3F5EE99D30A1FA1D9C39FF8514FE7C074EED6DB80025') { throw 'Pinned employee photo manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Employee photo manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-vehicle-write-fixes-20261221') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-vehicle-write-fixes-20261221.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '8FEE655FC1D5F20DB1934B6C524B6C3B582E200FF826A28CB2B1B208893B8012') { throw 'Pinned vehicle write fixes manifest rejected.' }

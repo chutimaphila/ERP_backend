@@ -1,0 +1,33 @@
+{
+    "application": "NEWERP Backend",
+    "release": "newerp-employee-photo-20261221",
+    "version": "newerp-employee-photo-20261221",
+    "target": {
+        "host": "kpattgroup.com",
+        "protocol": "ExplicitTls",
+        "port": 21,
+        "username": "dev-kpatt-backend@kpattgroup.com",
+        "remoteRoot": "/",
+        "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+    },
+    "files": [
+        {
+            "path": "objects/LegacyDocumentStorage.php",
+            "destination": "/objects/LegacyDocumentStorage.php",
+            "size": 7167,
+            "sha256": "3c44fb64f6c36d00f3a0be3e19a8806a62ad7a9462dd883fb5acd1dea0133b71",
+            "classification": "runtime",
+            "uploadOrder": 1,
+            "rollbackOrder": 2
+        },
+        {
+            "path": "objects/ErpFileClient.php",
+            "destination": "/objects/ErpFileClient.php",
+            "size": 17125,
+            "sha256": "779b4a8269094315b5540f22559a67f74c42f0115540e58be09afd3eb98efffd",
+            "classification": "runtime",
+            "uploadOrder": 2,
+            "rollbackOrder": 1
+        }
+    ]
+}
