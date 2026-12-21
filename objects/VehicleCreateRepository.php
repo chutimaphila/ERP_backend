@@ -42,6 +42,8 @@ final class VehicleCreateRepository
             }
             $fields[$column] = $reference;
         }
+        // NOT NULL without a default in vehicles_data; the legacy ERP stores '' when there is no file.
+        $fields += ['VH_REGIS_FILENAME' => ''];
         if (!$this->writeConnection->beginTransaction()) {
             throw new RuntimeException('Unable to begin vehicle creation transaction.');
         }

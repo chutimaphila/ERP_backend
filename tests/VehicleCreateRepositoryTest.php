@@ -128,9 +128,13 @@ vehicleCreateAssert($id === 321, 'Generated ID was not returned.');
 vehicleCreateAssert($write->committed && !$write->rolledBack, 'Successful create did not commit exactly once.');
 vehicleCreateAssert($write->lastInsertedRow['CDATE'] === '2026-12-11 12:00:00' && $write->lastInsertedRow['UDATE'] === '2026-12-11 12:00:00', 'Backend timestamps were not set.');
 vehicleCreateAssert($write->lastInsertedRow['M_CUSTOMER'] === 'C0001', 'Customer CODE was not canonicalized.');
-vehicleCreateAssert(!isset($write->lastInsertedRow['ID'], $write->lastInsertedRow['DRIVER_CODE'], $write->lastInsertedRow['INPUT_BY'], $write->lastInsertedRow['VH_REGIS_FILENAME']), 'Protected or document fields were inserted.');
+vehicleCreateAssert(!isset($write->lastInsertedRow['ID'], $write->lastInsertedRow['DRIVER_CODE'], $write->lastInsertedRow['INPUT_BY']), 'Protected fields were inserted.');
 vehicleCreateAssert(strpos($write->queries[0]['sql'], 'INSERT INTO kpattgroup_admin.vehicles_data') === 0, 'Write query targets the wrong table.');
-vehicleCreateAssert(!array_key_exists('VH_REGIS_FILENAME', $write->lastInsertedRow), 'Document filename was fabricated.');
+vehicleCreateAssert($write->lastInsertedRow['VH_REGIS_FILENAME'] === '', 'A vehicle without a registration file must store an empty reference (NOT NULL column).');
+$withFileWrite = new VehicleCreateFixturePdo();
+$fileReference = base64_encode('1700000000_registor.pdf');
+(new VehicleCreateRepository($withFileWrite, null))->create($required, ['VH_REGIS_FILENAME' => $fileReference]);
+vehicleCreateAssert($withFileWrite->lastInsertedRow['VH_REGIS_FILENAME'] === $fileReference, 'Stored registration file reference was lost.');
 
 $withoutCustomerWrite = new VehicleCreateFixturePdo();
 $withoutCustomerId = (new VehicleCreateRepository($withoutCustomerWrite, new VehicleCreateFixturePdo()))->create($required);
