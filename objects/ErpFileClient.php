@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/PhpCompatibility.php';
+require_once __DIR__ . '/LegacyDocumentStorage.php';
 
 /** Binary-only client for fixed ERP employee file endpoints. */
 final class ErpFileClient
@@ -42,7 +43,7 @@ final class ErpFileClient
             '/api/download/employee_profile',
             'profile',
             ['image/jpeg', 'image/png', 'image/webp'],
-            5 * 1024 * 1024,
+            10 * 1024 * 1024, // same limit as the upload form
             15,
             null,
             null,
@@ -169,7 +170,7 @@ final class ErpFileClient
 
         try {
             $result = $this->transport === null
-                ? $this->request($url, $options)
+                ? (self::localUpload($reference) ?? $this->request($url, $options))
                 : ($this->transport)($url, $options);
         } catch (ErpFileException $exception) {
             throw $exception;
@@ -237,6 +238,16 @@ final class ErpFileClient
             : self::profileFilename($signatureMimeType));
 
         return new ErpFileResponse($result['body'], $signatureMimeType, $filename, $disposition);
+    }
+
+    /** Local uploads stay on this machine, so the remote ERP cannot serve them. */
+    private static function localUpload(string $reference): ?array
+    {
+        if (($_ENV['APP_ENV'] ?? 'production') !== 'local') return null;
+        $path = LegacyDocumentStorage::uploadedPath($reference);
+        $body = $path === null ? false : file_get_contents($path);
+        if ($body === false) return null;
+        return ['status' => 200, 'content_type' => self::detectMimeType($body) ?? '', 'body' => $body];
     }
 
     private static function validateReference(string $reference): void

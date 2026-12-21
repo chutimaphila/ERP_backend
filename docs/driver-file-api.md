@@ -73,8 +73,10 @@ Error ใช้ `Cache-Control: private, no-store` ไม่ส่ง body, head
 | ไฟล์ | MIME ที่อนุญาต | ขนาดสูงสุด | Timeout |
 |---|---|---:|---:|
 | PDF | `application/pdf` | 20 MiB | 30 วินาที |
-| รูป | `image/jpeg`, `image/png`, `image/webp` | 5 MiB | 15 วินาที |
+| รูป | `image/jpeg`, `image/png`, `image/webp` | 10 MiB (เท่ากับที่ฟอร์มอัปโหลดรับ) | 15 วินาที |
 | ทุกคำขอ | ตรวจ TLS; ไม่ follow redirect | — | Connect timeout 5 วินาที |
+
+เฉพาะ `APP_ENV=local`: ไฟล์ที่อัปโหลดจากเครื่องนี้ (เก็บใน `ERP_DOCUMENT_ROOT`) จะอ่านจากดิสก์ก่อน เพราะ ERP ระยะไกลไม่มีไฟล์นั้น ถ้าไม่พบจึงเรียก ERP ตามเดิม ใช้ร่วมกันทั้งเอกสารพนักงานและเอกสารยานพาหนะ; Production เรียก ERP เสมอ
 
 เป็นข้อจำกัดของ SAFE-OP ไม่ใช่ข้อจำกัด ERP ที่ยืนยันแล้ว ระบบจำกัด buffer และตรวจ MIME กับ file signature ปฏิเสธ HTML, JSON, SVG, executable และ format ที่ไม่รองรับ ไม่บันทึกไฟล์ลง storage ตรวจ marker ของ PDF active actions บางรูปแบบ แต่ไม่ใช่ structural PDF sanitizer และไม่รับประกันการตรวจ compressed/obfuscated content
 

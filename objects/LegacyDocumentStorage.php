@@ -47,6 +47,24 @@ final class LegacyDocumentStorage
         return false;
     }
 
+    /** Path of a file saved by store() on this machine, or null when it is not here. */
+    public static function uploadedPath(string $reference): ?string
+    {
+        foreach (self::TYPES as $group => $types) {
+            foreach ($types as [$folder, , $column]) {
+                if (!self::validReference($group, $column, $reference)) continue;
+                try {
+                    $root = (new self($group))->root;
+                } catch (RuntimeException $unavailable) {
+                    return null;
+                }
+                $path = $root . '/' . self::DIRECTORIES[$group] . '/' . $folder . '/' . base64_decode($reference, true);
+                return is_file($path) && !is_link($path) ? $path : null;
+            }
+        }
+        return null;
+    }
+
     public function store(array $uploads): array
     {
         $refs = [];

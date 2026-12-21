@@ -58,7 +58,7 @@ foreach ($images as [$mime, $bytes, $filename]) {
     erpFileAssert($image->contentType() === $mime && $image->filename() === $filename, 'Supported synthetic image was rejected or filename was unsafe.');
     erpFileAssert($image->disposition() === 'inline', 'Profile image disposition changed.');
     erpFileAssert($imageRequest['url'] === 'https://www.kpattgroup.com/api/download/employee_profile?profile=profile%2F%2B%20ref', 'Profile endpoint, confirmed host, or query encoding changed.');
-    erpFileAssert($imageRequest['options']['timeout'] === 15 && $imageRequest['options']['max_response_bytes'] === 5 * 1024 * 1024, 'Profile image transfer limits changed.');
+    erpFileAssert($imageRequest['options']['timeout'] === 15 && $imageRequest['options']['max_response_bytes'] === 10 * 1024 * 1024, 'Profile image transfer limits changed.');
 }
 
 $documentMappings = [
@@ -189,7 +189,7 @@ erpFileFails('file_too_large', static function (): void {
     (new ErpFileClient(static fn() => ['status' => 200, 'content_type' => 'application/pdf', 'body' => $large]))->healthCheckDocument('safe-ref');
 });
 erpFileFails('file_too_large', static function (): void {
-    $large = "\x89PNG\r\n\x1a\n" . str_repeat('x', 5 * 1024 * 1024);
+    $large = "\x89PNG\r\n\x1a\n" . str_repeat('x', 10 * 1024 * 1024);
     (new ErpFileClient(static fn() => ['status' => 200, 'content_type' => 'image/png', 'body' => $large]))->profileImage('safe-ref');
 });
 erpFileFails('file_not_found', static function (): void {
@@ -209,5 +209,31 @@ erpFileAssert((new ErpFileException('upstream_unavailable', null, null, -1))->tr
 erpFileFails('invalid_reference', static function (): void {
     (new ErpFileClient(static fn() => []))->profileImage("bad\nreference");
 });
+
+// Local uploads are read from disk; Production and missing files still go to the ERP (closed port here).
+$root = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'newerp-read-' . bin2hex(random_bytes(6));
+foreach (['employee/profile', 'venhicles/tax'] as $folder) mkdir($root . '/' . $folder, 0700, true);
+$jpeg = "\xFF\xD8\xFFsynthetic";
+file_put_contents($root . '/employee/profile/1700000000_profile.jpg', $jpeg);
+file_put_contents($root . '/employee/profile/1700000001_profile.jpg', '<html>');
+file_put_contents($root . '/venhicles/tax/1700000000_tax.pdf', $pdf);
+$previousEnvironment = $_ENV;
+$_ENV['ERP_DOCUMENT_ROOT'] = $root;
+$_ENV['APP_ENV'] = 'local';
+try {
+    $diskClient = new ErpFileClient(null, 'https://127.0.0.1:1');
+    $profileReference = base64_encode('1700000000_profile.jpg');
+    erpFileAssert($diskClient->profileImage($profileReference)->body() === $jpeg, 'Local profile upload was not served from disk.');
+    erpFileAssert($diskClient->vehicleTaxDocument(base64_encode('1700000000_tax.pdf'))->body() === $pdf, 'Local vehicle upload was not served from disk.');
+    erpFileFails('unsupported_content_type', static fn() => $diskClient->profileImage(base64_encode('1700000001_profile.jpg')));
+    erpFileFails('upstream_unavailable', static fn() => $diskClient->profileImage(base64_encode('1700000002_profile.jpg')));
+    erpFileFails('upstream_unavailable', static fn() => $diskClient->profileImage(base64_encode('../profile/1700000000_profile.jpg')));
+    $_ENV['APP_ENV'] = 'production';
+    erpFileFails('upstream_unavailable', static fn() => $diskClient->profileImage($profileReference));
+} finally {
+    $_ENV = $previousEnvironment;
+    foreach (['employee/profile/1700000000_profile.jpg', 'employee/profile/1700000001_profile.jpg', 'venhicles/tax/1700000000_tax.pdf'] as $file) unlink($root . '/' . $file);
+    foreach (['employee/profile', 'employee', 'venhicles/tax', 'venhicles', ''] as $folder) rmdir($root . '/' . $folder);
+}
 
 echo "ERP file client tests passed.\n";
