@@ -1,0 +1,24 @@
+{
+    "application": "NEWERP Backend",
+    "release": "newerp-kpn-code-reuse-20261221",
+    "version": "newerp-kpn-code-reuse-20261221",
+    "target": {
+        "host": "kpattgroup.com",
+        "protocol": "ExplicitTls",
+        "port": 21,
+        "username": "dev-kpatt-backend@kpattgroup.com",
+        "remoteRoot": "/",
+        "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+    },
+    "files": [
+        {
+            "path": "objects/DriverWriteRepository.php",
+            "destination": "/objects/DriverWriteRepository.php",
+            "size": 14661,
+            "sha256": "c4f568189fbe9c9e974fe43f66dbfe467e482a5fd097c30397e9a58c43ff34df",
+            "classification": "runtime",
+            "uploadOrder": 1,
+            "rollbackOrder": 1
+        }
+    ]
+}

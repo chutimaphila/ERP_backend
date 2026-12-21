@@ -117,6 +117,14 @@ function Get-BackendReadFailureCategory {
 
 function Assert-BackendManifest {
     param([Parameter(Mandatory = $true)]$Manifest)
+    if ($Manifest.release -ceq 'newerp-kpn-code-reuse-20261221') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-kpn-code-reuse-20261221.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '2D88BC25A5BF87F38CA2AFF7B8110B5EFC0779B959AC04EB25557752B7490D29') { throw 'Pinned KPN code reuse manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'KPN code reuse manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-employee-photo-20261221') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-employee-photo-20261221.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '1A03A4EFA6A1538FC08E3F5EE99D30A1FA1D9C39FF8514FE7C074EED6DB80025') { throw 'Pinned employee photo manifest rejected.' }
