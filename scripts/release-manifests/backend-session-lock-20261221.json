@@ -1,0 +1,96 @@
+{
+    "application": "NEWERP Backend",
+    "release": "newerp-session-lock-20261221",
+    "version": "newerp-session-lock-20261221",
+    "target": {
+        "host": "kpattgroup.com",
+        "protocol": "ExplicitTls",
+        "port": 21,
+        "username": "dev-kpatt-backend@kpattgroup.com",
+        "remoteRoot": "/",
+        "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+    },
+    "files": [
+        {
+            "path": "driver/export.php",
+            "destination": "/driver/export.php",
+            "size": 5439,
+            "sha256": "867c46dc3b445ebb2da2533553d720d1aceac1b5cbae98e113aae69fe4ff174a",
+            "classification": "runtime",
+            "uploadOrder": 1,
+            "rollbackOrder": 9
+        },
+        {
+            "path": "driver/get.php",
+            "destination": "/driver/get.php",
+            "size": 2377,
+            "sha256": "932cf620087e1194636e7b7b09e210accf1f7a3cbbe15d9123e021a195131e62",
+            "classification": "runtime",
+            "uploadOrder": 2,
+            "rollbackOrder": 8
+        },
+        {
+            "path": "driver/read.php",
+            "destination": "/driver/read.php",
+            "size": 3666,
+            "sha256": "75fee0b6aa040c1817ecc17a4bb5c125e251ec269e8659c210f526ced66397e2",
+            "classification": "runtime",
+            "uploadOrder": 3,
+            "rollbackOrder": 7
+        },
+        {
+            "path": "objects/DriverFileEndpoint.php",
+            "destination": "/objects/DriverFileEndpoint.php",
+            "size": 8391,
+            "sha256": "40d5f24f5b6b214563ebbd2eb678c638c850fd7faad3177303d7423e3bcf92fe",
+            "classification": "runtime",
+            "uploadOrder": 4,
+            "rollbackOrder": 6
+        },
+        {
+            "path": "vehicle/customers.php",
+            "destination": "/vehicle/customers.php",
+            "size": 956,
+            "sha256": "9ff98989270f9b621799390174f60e1f9da35acfe74a4dcb5bdffc4304d3e14e",
+            "classification": "runtime",
+            "uploadOrder": 5,
+            "rollbackOrder": 5
+        },
+        {
+            "path": "vehicle/document.php",
+            "destination": "/vehicle/document.php",
+            "size": 4587,
+            "sha256": "8a161a28004fd577b624e1736ded41538f1c813b6f1f66876b50d385fde2bb99",
+            "classification": "runtime",
+            "uploadOrder": 6,
+            "rollbackOrder": 4
+        },
+        {
+            "path": "vehicle/filters.php",
+            "destination": "/vehicle/filters.php",
+            "size": 1172,
+            "sha256": "c6b512cbf0d120c41f737e1045753d7250f6918eb7ee515fd1eacfd954eac058",
+            "classification": "runtime",
+            "uploadOrder": 7,
+            "rollbackOrder": 3
+        },
+        {
+            "path": "vehicle/get.php",
+            "destination": "/vehicle/get.php",
+            "size": 1494,
+            "sha256": "5b4a7b9985b4cbdc5ceaae2a6eb69b02fdb3aa7bcca53e115561953c7058a777",
+            "classification": "runtime",
+            "uploadOrder": 8,
+            "rollbackOrder": 2
+        },
+        {
+            "path": "vehicle/read.php",
+            "destination": "/vehicle/read.php",
+            "size": 1691,
+            "sha256": "cf435dea6601de904135b079a36ac7c60baf0c7d6ec2dd4ebc133a04c9f28234",
+            "classification": "runtime",
+            "uploadOrder": 9,
+            "rollbackOrder": 1
+        }
+    ]
+}

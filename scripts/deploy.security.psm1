@@ -117,6 +117,14 @@ function Get-BackendReadFailureCategory {
 
 function Assert-BackendManifest {
     param([Parameter(Mandatory = $true)]$Manifest)
+    if ($Manifest.release -ceq 'newerp-session-lock-20261221') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-session-lock-20261221.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '90D4F4F6720F4FBD48502F53181A65A524BDA8A17C4AE1E4E10B12D8D878A4A5') { throw 'Pinned session lock manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Session lock manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-kpn-code-reuse-20261221') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-kpn-code-reuse-20261221.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '37A5D51E3ADE64CF905EAF92BE9123441EF3386535328806AF6F810684676BF4') { throw 'Pinned KPN code reuse manifest rejected.' }
