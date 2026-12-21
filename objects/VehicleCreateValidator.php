@@ -28,6 +28,7 @@ final class VehicleCreateValidator
         'TAX_PAY_DATE' => ['type' => 'date', 'nullable' => true],
         'TAX_EXP_DATE' => ['type' => 'date', 'nullable' => true],
         'TAX_REF_NO' => ['type' => 'string', 'length' => 50, 'nullable' => true],
+        'DRIVER_CODE' => ['type' => 'string', 'length' => 6, 'nullable' => true],
         'DRIVER_CODE_OLD' => ['type' => 'string', 'length' => 100, 'nullable' => true],
         'DRIVER_NAME' => ['type' => 'string', 'length' => 100, 'nullable' => true],
         'OWNER_NAME' => ['type' => 'string', 'length' => 100, 'nullable' => true],
@@ -41,7 +42,7 @@ final class VehicleCreateValidator
     ];
 
     private const PROTECTED_FIELDS = [
-        'ID', 'UDATE', 'CDATE', 'INPUT_BY', 'DRIVER_CODE',
+        'ID', 'UDATE', 'CDATE', 'INPUT_BY',
         'VH_REGIS_FILENAME', 'VH_CHECKUP_FILENAME', 'INRC_FILENAME', 'ACT_FILENAME', 'TAX_FILENAME',
     ];
 
@@ -99,7 +100,8 @@ final class VehicleCreateValidator
             if (!is_string($value) || preg_match('//u', $value) !== 1) {
                 throw new VehicleCreateValidationException('String field contains an invalid value: ' . $field . '.');
             }
-            if (!empty($rule['required']) && trim($value) === '') {
+            // VH_CODE must be sent but may be blank.
+            if (!empty($rule['required']) && $field !== 'VH_CODE' && trim($value) === '') {
                 throw new VehicleCreateValidationException('Field cannot be empty: ' . $field . '.');
             }
             if ($field === 'M_CUSTOMER' && trim($value) === '') {

@@ -103,12 +103,14 @@ foreach (['{', '[]', '{"id":1,"fields":{}}', '{"fields":[]}'] as $invalidJson) {
     catch (InvalidArgumentException $exception) { continue; }
     throw new RuntimeException('Invalid create JSON shape was accepted.');
 }
+$blankCode = array_replace($required, ['VH_CODE' => '']);
+vehicleCreateAssert(VehicleCreateValidator::validateFields($blankCode) === $blankCode, 'Blank vehicle code was rejected.');
 $nullable = $required + ['VH_REGIS_FILENAME' => null];
 vehicleCreateReject($nullable);
 foreach ([
     ['VH_CODE' => 'SYN'],
     $required + ['ID' => 77],
-    $required + ['DRIVER_CODE' => 'SYN-DRIVER'],
+    $required + ['DRIVER_CODE' => 'TOOLONG'],
     $required + ['INPUT_BY' => 'client'],
     $required + ['CDATE' => '2026-12-11 10:00:00'],
     $required + ['VH_REGIS_FILENAME' => 'fake.pdf'],

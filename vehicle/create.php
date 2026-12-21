@@ -89,7 +89,9 @@ $storage = null;
 try {
     $repository = new VehicleCreateRepository(
         Database::connectVehicleWrite(),
-        isset($fields['M_CUSTOMER']) ? Database::connect('kpattgroup_mk') : null
+        isset($fields['M_CUSTOMER']) ? Database::connect('kpattgroup_mk') : null,
+        null,
+        isset($fields['DRIVER_CODE']) ? Database::connect('kpattgroup_admin') : null
     );
     if ($multipart) {
         $storage = new LegacyDocumentStorage('vehicles');

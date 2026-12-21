@@ -26,6 +26,7 @@ final class VehicleUpdateValidator
         'TAX_PAY_DATE' => ['type' => 'date', 'nullable' => true],
         'TAX_EXP_DATE' => ['type' => 'date', 'nullable' => true],
         'TAX_REF_NO' => ['type' => 'string', 'length' => 50, 'nullable' => true],
+        'DRIVER_CODE' => ['type' => 'string', 'length' => 6, 'nullable' => true],
         'DRIVER_CODE_OLD' => ['type' => 'string', 'length' => 100, 'nullable' => true],
         'DRIVER_NAME' => ['type' => 'string', 'length' => 100, 'nullable' => true],
         'OWNER_NAME' => ['type' => 'string', 'length' => 100, 'nullable' => true],
@@ -39,7 +40,7 @@ final class VehicleUpdateValidator
     ];
 
     private const PROTECTED_FIELDS = [
-        'ID', 'VH_REGIS_PLATE', 'VH_REGIS_PROVINCE', 'DRIVER_CODE',
+        'ID', 'VH_REGIS_PLATE', 'VH_REGIS_PROVINCE',
         'VH_REGIS_FILENAME', 'VH_CHECKUP_FILENAME', 'INRC_FILENAME', 'ACT_FILENAME', 'TAX_FILENAME',
         'UDATE', 'CDATE', 'INPUT_BY',
     ];

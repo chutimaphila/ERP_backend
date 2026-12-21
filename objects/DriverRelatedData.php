@@ -127,11 +127,13 @@ final class DriverRelatedData
             return [];
         }
 
-        $employeeName = $firstName . ' ' . $lastName;
+        // Stored names may carry a title and doubled spaces ("นาย  ชื่อ  นามสกุล").
+        $namePattern = '/\A(?:(?:นางสาว|นาย|นาง|น\.ส\.|Mr\.|Mrs\.|Ms\.|Miss )\s*)?' .
+            preg_quote($firstName, '/') . '\s+' . preg_quote($lastName, '/') . '\z/u';
         $matchedVehicles = [];
         foreach ($vehicles as $vehicle) {
             $vehicleDriverName = trim((string) ($vehicle['DRIVER_NAME'] ?? ''));
-            if ($vehicleDriverName === '' || $employeeName !== $vehicleDriverName) {
+            if (preg_match($namePattern, $vehicleDriverName) !== 1) {
                 continue;
             }
 

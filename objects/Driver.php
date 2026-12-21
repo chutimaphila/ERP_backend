@@ -128,6 +128,24 @@ class Driver
         return $stmt->fetch();
     }
 
+    /** "FNAME LNAME" (the format vehicles_data.DRIVER_NAME is matched on) of a working driver, else null. */
+    public function getVehicleDriverName(string $employeeCode): ?string
+    {
+        $statement = $this->conn->prepare(
+            "SELECT FNAME, LNAME FROM {$this->employeeTable} " .
+            $this->getBaseWhereClause() .
+            ' AND EMPLOYEE_CODE = :employee_code LIMIT 2'
+        );
+        $statement->bindValue(':employee_code', $employeeCode, PDO::PARAM_STR);
+        $statement->execute();
+        $rows = $statement->fetchAll(PDO::FETCH_ASSOC);
+        if (count($rows) !== 1) {
+            return null;
+        }
+        $name = trim(trim((string) $rows[0]['FNAME']) . ' ' . trim((string) $rows[0]['LNAME']));
+        return $name === '' ? null : $name;
+    }
+
     /** Read one document reference only for a currently eligible driver. */
     public function getDocumentReferenceByEmployeeCode(string $employeeCode, string $documentType): ?string
     {

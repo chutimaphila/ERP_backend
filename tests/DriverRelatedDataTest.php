@@ -112,6 +112,14 @@ relatedAssert(count($customerDb->queries) === 1 && count($vehicleDb->queries) ==
 relatedAssert(str_contains($customerDb->queries[0], 'CODE IN (') && str_contains($vehicleDb->queries[0], 'DRIVER_CODE IN ('), 'Relationship reads must use batched IN queries.');
 relatedAssert(str_contains($vehicleDb->queries[0], 'SELECT DRIVER_CODE, DRIVER_NAME, VH_CODE'), 'Vehicle query omitted the internal DRIVER_NAME candidate field.');
 relatedAssert(str_contains($vehicleDb->queries[0], 'ORDER BY DRIVER_CODE, VH_CODE, VH_REGIS_PLATE, VH_REGIS_PROVINCE, VH_TYPE'), 'Vehicle query ordering changed.');
+$titled = [];
+foreach (['นาย  สมมติ  ทดสอบ', 'นายสมมติ ทดสอบ', 'นาย อื่น ทดสอบ', 'ดร. สมมติ ทดสอบ'] as $index => $storedName) {
+    $titled[] = ['DRIVER_CODE' => '0020', 'DRIVER_NAME' => $storedName, 'VH_CODE' => 'T' . $index, 'VH_REGIS_PLATE' => 'P', 'VH_REGIS_PROVINCE' => 'X', 'VH_TYPE' => 'BUS'];
+}
+$titledRows = (new DriverRelatedData($customerDb, new RelatedFixturePdo([], $titled)))
+    ->enrich([['EMPLOYEE_CODE' => '0020', 'FNAME' => 'สมมติ', 'LNAME' => 'ทดสอบ']]);
+relatedAssert(array_column($titledRows[0]['vehicles'], 'VH_CODE') === ['T0', 'T1'], 'A title or doubled space changed which vehicles match.');
+
 $apiRow = DriverFieldPolicy::toApiResponse($enriched[0]);
 relatedAssert(array_keys($apiRow['vehicles'][0]) === ['VH_CODE', 'VH_REGIS_PLATE', 'VH_REGIS_PROVINCE', 'VH_TYPE'], 'Internal vehicle driver name leaked into API response.');
 $csv = DriverFieldPolicy::toCsvRow($enriched[0] + ['EMPLOYEE_TYPE' => 'Driver']);

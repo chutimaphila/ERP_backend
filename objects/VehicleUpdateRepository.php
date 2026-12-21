@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/Driver.php';
 require_once __DIR__ . '/VehicleCustomerLookup.php';
 require_once __DIR__ . '/VehicleUpdateValidator.php';
 
@@ -11,9 +12,11 @@ final class VehicleUpdateRepository
     private PDO $writeConnection;
     private VehicleCustomerLookup $customerLookup;
     private $clock;
+    private ?PDO $employeeConnection;
 
-    public function __construct(PDO $writeConnection, PDO $customerConnection, ?callable $clock = null)
+    public function __construct(PDO $writeConnection, PDO $customerConnection, ?callable $clock = null, ?PDO $employeeConnection = null)
     {
+        $this->employeeConnection = $employeeConnection;
         $this->writeConnection = $writeConnection;
         $this->customerLookup = new VehicleCustomerLookup($customerConnection);
         $this->clock = $clock ?? static function (): string {
@@ -51,6 +54,18 @@ final class VehicleUpdateRepository
                 }
                 // Persist the canonical value returned by the master table, not client casing.
                 $fields['M_CUSTOMER'] = $customer['CODE'];
+            }
+
+            if (array_key_exists('DRIVER_CODE', $fields)) {
+                // The name always follows the code; a client-supplied name is ignored.
+                $name = null;
+                if ($fields['DRIVER_CODE'] !== null) {
+                    $name = (new Driver($this->employeeConnection))->getVehicleDriverName($fields['DRIVER_CODE']);
+                    if ($name === null) {
+                        throw new VehicleFieldValidationException('Driver CODE is not a working driver.');
+                    }
+                }
+                $fields['DRIVER_NAME'] = $name;
             }
 
             $assignments = [];

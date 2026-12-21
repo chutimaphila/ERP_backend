@@ -23,6 +23,32 @@ function vehicleUpdateReject(array $fields): void
     throw new RuntimeException('Invalid Vehicle Update fields were accepted.');
 }
 
+/** employee_mt stand-in: only EMP-1 is a working driver. */
+final class VehicleUpdateEmployeeStatement extends PDOStatement
+{
+    private string $code = '';
+    #[\ReturnTypeWillChange]
+    public function bindValue($param, $value, $type = PDO::PARAM_STR) { $this->code = $value; return true; }
+    #[\ReturnTypeWillChange]
+    public function execute($params = null) { return true; }
+    #[\ReturnTypeWillChange]
+    public function fetchAll($mode = null, $className = null, $constructorArguments = null, ...$args)
+    {
+        return $this->code === 'EMP-1' ? [['FNAME' => ' Synthetic ', 'LNAME' => 'Driver']] : [];
+    }
+}
+
+final class VehicleUpdateEmployeePdo extends PDO
+{
+    public function __construct() {}
+    #[\ReturnTypeWillChange]
+    public function prepare($query, $options = [])
+    {
+        if (strpos($query, 'RESIGN IS NULL') === false) throw new RuntimeException('Resigned drivers are not excluded.');
+        return new VehicleUpdateEmployeeStatement();
+    }
+}
+
 final class VehicleUpdateFixtureStatement extends PDOStatement
 {
     private VehicleUpdateFixturePdo $connection;
@@ -158,7 +184,7 @@ $expectedEditableFields = [
     'INRC_NAME', 'INRC_POLICY_NO', 'INRC_EXP_DATE', 'ACT_NAME', 'ACT_POLICY_NO', 'ACT_EXP_DATE',
     'TAX_NUMBER', 'TAX_PAY_DATE', 'TAX_EXP_DATE', 'TAX_REF_NO', 'DRIVER_CODE_OLD', 'DRIVER_NAME',
     'OWNER_NAME', 'OWNER_ADDRESS', 'OWNER_DISTRICTS', 'OWNER_AMPHURES', 'OWNER_PROVINCES',
-    'OWNER_ZIPCODE', 'OWNER_TEL', 'M_CUSTOMER',
+    'OWNER_ZIPCODE', 'OWNER_TEL', 'M_CUSTOMER', 'DRIVER_CODE',
 ];
 $actualEditableFields = array_merge(
     array_keys(VehicleUpdateValidator::editableFieldLengths()),
@@ -179,7 +205,7 @@ VehicleUpdateValidator::validateFields($validFields);
 vehicleUpdateReject(['ID' => 42]);
 vehicleUpdateReject(['VH_REGIS_PLATE' => 'NEW-PLATE']);
 vehicleUpdateReject(['VH_REGIS_PROVINCE' => 'New Province']);
-vehicleUpdateReject(['DRIVER_CODE' => 'EMP-1']);
+vehicleUpdateReject(['DRIVER_CODE' => 'TOOLONG']);
 vehicleUpdateReject(['VH_REGIS_FILENAME' => 'synthetic.pdf']);
 vehicleUpdateReject(['VH_CHECKUP_FILENAME' => null]);
 vehicleUpdateReject(['UDATE' => '2026-12-11 10:00:00']);
@@ -269,6 +295,19 @@ try {
 } catch (VehicleFieldValidationException $exception) {
     vehicleUpdateAssert(!$ambiguousCustomerDb->inTransaction(), 'Ambiguous customer failure did not roll back.');
 }
+
+$driverDb = new VehicleUpdateFixturePdo([42 => $fixtureRow]);
+$driverRepository = new VehicleUpdateRepository($driverDb, $customerDb, null, new VehicleUpdateEmployeePdo());
+$driverRepository->update(42, ['DRIVER_CODE' => 'EMP-1', 'DRIVER_NAME' => 'Client Name']);
+vehicleUpdateAssert($driverDb->vehicles[42]['DRIVER_CODE'] === 'EMP-1' && $driverDb->vehicles[42]['DRIVER_NAME'] === 'Synthetic Driver', 'Driver name did not follow the driver code.');
+try {
+    $driverRepository->update(42, ['DRIVER_CODE' => 'EMP-9']);
+    throw new RuntimeException('Resigned or unknown driver was accepted.');
+} catch (VehicleFieldValidationException $exception) {
+    vehicleUpdateAssert($driverDb->vehicles[42]['DRIVER_CODE'] === 'EMP-1', 'Rejected driver changed vehicle data.');
+}
+$driverRepository->update(42, ['DRIVER_CODE' => null]);
+vehicleUpdateAssert($driverDb->vehicles[42]['DRIVER_CODE'] === null && $driverDb->vehicles[42]['DRIVER_NAME'] === null, 'Removing the driver kept a name.');
 
 $missingDb = new VehicleUpdateFixturePdo([]);
 vehicleUpdateAssert(!(new VehicleUpdateRepository($missingDb, $customerDb))->update(404, ['VH_GPS' => 'GPS']), 'Missing vehicle was reported as updated.');

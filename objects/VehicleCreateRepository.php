@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/Driver.php';
 require_once __DIR__ . '/VehicleCustomerLookup.php';
 require_once __DIR__ . '/VehicleDocumentStorage.php';
 require_once __DIR__ . '/LegacyDocumentStorage.php';
@@ -13,9 +14,11 @@ final class VehicleCreateRepository
     private PDO $writeConnection;
     private ?VehicleCustomerLookup $customerLookup;
     private $clock;
+    private ?PDO $employeeConnection;
 
-    public function __construct(PDO $writeConnection, ?PDO $customerConnection, ?callable $clock = null)
+    public function __construct(PDO $writeConnection, ?PDO $customerConnection, ?callable $clock = null, ?PDO $employeeConnection = null)
     {
+        $this->employeeConnection = $employeeConnection;
         $this->writeConnection = $writeConnection;
         $this->customerLookup = $customerConnection ? new VehicleCustomerLookup($customerConnection) : null;
         $this->clock = $clock ?? static function (): string {
@@ -33,6 +36,14 @@ final class VehicleCreateRepository
                 throw new VehicleCreateValidationException('Customer CODE is unknown or ambiguous.');
             }
             $fields['M_CUSTOMER'] = $customer['CODE'];
+        }
+
+        if (isset($fields['DRIVER_CODE'])) {
+            // The name always follows the code; a client-supplied name is ignored.
+            $fields['DRIVER_NAME'] = (new Driver($this->employeeConnection))->getVehicleDriverName($fields['DRIVER_CODE']);
+            if ($fields['DRIVER_NAME'] === null) {
+                throw new VehicleCreateValidationException('Driver CODE is not a working driver.');
+            }
         }
 
         foreach ($references as $column => $reference) {

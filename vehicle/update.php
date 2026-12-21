@@ -74,7 +74,9 @@ try {
 try {
     $repository = new VehicleUpdateRepository(
         Database::connectVehicleWrite(),
-        Database::connect('kpattgroup_mk')
+        Database::connect('kpattgroup_mk'),
+        null,
+        isset($request['fields']['DRIVER_CODE']) ? Database::connect('kpattgroup_admin') : null
     );
     if (!$repository->update($request['id'], $request['fields'])) {
         sendResponse(404, 'error', 'Vehicle not found.');
