@@ -125,6 +125,14 @@ function Assert-BackendManifest {
         $script:Allowed = @($candidate.files.path)
         $script:Release = $candidate.release
     }
+    if ($Manifest.release -ceq 'newerp-pdf-scan-check-20261221') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-pdf-scan-check-20261221.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine 'F01179F5DC16E239C51115C96F835B1949A5B1AC3788352E3B8D692C12501BE6') { throw 'Pinned PDF scan check manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'PDF scan check manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-session-lock-20261221') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-session-lock-20261221.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '90D4F4F6720F4FBD48502F53181A65A524BDA8A17C4AE1E4E10B12D8D878A4A5') { throw 'Pinned session lock manifest rejected.' }
