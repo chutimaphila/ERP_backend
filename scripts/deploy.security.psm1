@@ -117,6 +117,14 @@ function Get-BackendReadFailureCategory {
 
 function Assert-BackendManifest {
     param([Parameter(Mandatory = $true)]$Manifest)
+    if ($Manifest.release -ceq 'newerp-vehicle-driver-code-20261221') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-vehicle-driver-code-20261221.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '59D32B1424C95BC8F25734649303CA142C9D0C8F21076B0E4198166ADF8703F0') { throw 'Pinned vehicle driver code manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Vehicle driver code manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-session-lock-20261221') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-session-lock-20261221.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '90D4F4F6720F4FBD48502F53181A65A524BDA8A17C4AE1E4E10B12D8D878A4A5') { throw 'Pinned session lock manifest rejected.' }

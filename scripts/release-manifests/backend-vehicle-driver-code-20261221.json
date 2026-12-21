@@ -1,0 +1,87 @@
+{
+    "application": "NEWERP Backend",
+    "release": "newerp-vehicle-driver-code-20261221",
+    "version": "newerp-vehicle-driver-code-20261221",
+    "target": {
+        "host": "kpattgroup.com",
+        "protocol": "ExplicitTls",
+        "port": 21,
+        "username": "dev-kpatt-backend@kpattgroup.com",
+        "remoteRoot": "/",
+        "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+    },
+    "files": [
+        {
+            "path": "objects/Driver.php",
+            "destination": "/objects/Driver.php",
+            "size": 11693,
+            "sha256": "49388557aafb5e942b60409ba815feda962da58d0aa278f2c959a27c049878a4",
+            "classification": "runtime",
+            "uploadOrder": 1,
+            "rollbackOrder": 8
+        },
+        {
+            "path": "objects/DriverRelatedData.php",
+            "destination": "/objects/DriverRelatedData.php",
+            "size": 6634,
+            "sha256": "8c7a75ce0623177954bf71439182899efe672198ec9c5d7637ffa289a33dfe71",
+            "classification": "runtime",
+            "uploadOrder": 2,
+            "rollbackOrder": 7
+        },
+        {
+            "path": "objects/VehicleCreateValidator.php",
+            "destination": "/objects/VehicleCreateValidator.php",
+            "size": 6579,
+            "sha256": "34a839b17f5186329e3fcb38f55edc2c8102f59f2788be75b3c28edf0c3b9b2f",
+            "classification": "runtime",
+            "uploadOrder": 3,
+            "rollbackOrder": 6
+        },
+        {
+            "path": "objects/VehicleUpdateValidator.php",
+            "destination": "/objects/VehicleUpdateValidator.php",
+            "size": 7667,
+            "sha256": "72ca2a76d4c9410dfbc89d559512413dc0d5b9da539c10a1016f1d5965e52bc3",
+            "classification": "runtime",
+            "uploadOrder": 4,
+            "rollbackOrder": 5
+        },
+        {
+            "path": "objects/VehicleCreateRepository.php",
+            "destination": "/objects/VehicleCreateRepository.php",
+            "size": 4926,
+            "sha256": "589f8fc2e37cde2224ed3e0b8e52ecddf30d60ec9ab244e68815119a2af90e34",
+            "classification": "runtime",
+            "uploadOrder": 5,
+            "rollbackOrder": 4
+        },
+        {
+            "path": "objects/VehicleUpdateRepository.php",
+            "destination": "/objects/VehicleUpdateRepository.php",
+            "size": 4751,
+            "sha256": "e78ac5d444b473e6c7520c6fdd91143d4baedeb2099264e8895bd67bb975e50e",
+            "classification": "runtime",
+            "uploadOrder": 6,
+            "rollbackOrder": 3
+        },
+        {
+            "path": "vehicle/create.php",
+            "destination": "/vehicle/create.php",
+            "size": 5870,
+            "sha256": "404856e825989d0cdeb0d447fac172ba1e59fc757833ee4a5d8a542cd16221ec",
+            "classification": "runtime",
+            "uploadOrder": 7,
+            "rollbackOrder": 2
+        },
+        {
+            "path": "vehicle/update.php",
+            "destination": "/vehicle/update.php",
+            "size": 4461,
+            "sha256": "921912808c8c64f099d1285a196661a008365c1a987706bd062d99d63faf08b4",
+            "classification": "runtime",
+            "uploadOrder": 8,
+            "rollbackOrder": 1
+        }
+    ]
+}
