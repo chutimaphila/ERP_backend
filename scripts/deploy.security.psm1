@@ -119,7 +119,7 @@ function Assert-BackendManifest {
     param([Parameter(Mandatory = $true)]$Manifest)
     if ($Manifest.release -ceq 'newerp-kpn-code-reuse-20261221') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-kpn-code-reuse-20261221.json'
-        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '2D88BC25A5BF87F38CA2AFF7B8110B5EFC0779B959AC04EB25557752B7490D29') { throw 'Pinned KPN code reuse manifest rejected.' }
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '37A5D51E3ADE64CF905EAF92BE9123441EF3386535328806AF6F810684676BF4') { throw 'Pinned KPN code reuse manifest rejected.' }
         $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
         if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'KPN code reuse manifest rejected.' }
         $script:Allowed = @($candidate.files.path)
