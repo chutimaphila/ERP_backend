@@ -13,6 +13,8 @@ require_once __DIR__ . '/../middleware/require_driver_read_permission.php';
 $driverPermissions = $companyEmployees
     ? requireDriverPermission(Permission::EMPLOYEE_READ)
     : requireDriverReadPermission();
+// Authorization is done: release the session lock so this user's other requests do not queue.
+session_write_close();
 
 require_once __DIR__ . '/../config/erp_database.php';
 require_once __DIR__ . '/../objects/Driver.php';

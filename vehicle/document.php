@@ -46,6 +46,8 @@ if (ErpApiConfig::getAppEnvironment() === 'local'
         vehicleAuthorizationError(403, 'PERMISSION_DENIED', 'Permission denied.');
     }
 }
+// Authorization is done: release the session lock so this user's other requests do not queue.
+session_write_close();
 
 try {
     require_once __DIR__ . '/../config/erp_database.php';

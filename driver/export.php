@@ -18,6 +18,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 require_once __DIR__ . '/../config/core.php';
 require_once __DIR__ . '/../middleware/require_driver_read_permission.php';
 requireDriverPermission(Permission::DRIVER_EXPORT);
+// Authorization is done: release the session lock so this user's other requests do not queue.
+session_write_close();
 
 require_once __DIR__ . '/../objects/DriverApiErrorLogger.php';
 

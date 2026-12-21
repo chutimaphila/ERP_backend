@@ -77,6 +77,8 @@ final class DriverFileEndpoint
             // Company employee files also need the employee registry permission.
             requireDriverPermission(Permission::EMPLOYEE_READ, true);
         }
+        // Authorization is done: release the session lock so this user's other requests do not queue.
+        session_write_close();
 
         try {
             if ($referenceResolver !== null) {

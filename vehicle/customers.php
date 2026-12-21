@@ -9,6 +9,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') {
 }
 require_once __DIR__ . '/../middleware/require_vehicle_read_permission.php';
 requireVehicleReadPermission();
+// Authorization is done: release the session lock so this user's other requests do not queue.
+session_write_close();
 
 require_once __DIR__ . '/../config/erp_database.php';
 require_once __DIR__ . '/../objects/VehicleCustomerLookup.php';
