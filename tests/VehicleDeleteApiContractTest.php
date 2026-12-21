@@ -26,7 +26,7 @@ vehicleDeleteApiAssert(Permission::isKnown(Permission::VEHICLE_EXPORT), 'Vehicle
 $endpoint = file_get_contents(__DIR__ . '/../vehicle/delete.php');
 $repository = file_get_contents(__DIR__ . '/../objects/VehicleDeleteRepository.php');
 $validator = file_get_contents(__DIR__ . '/../objects/VehicleDeleteValidator.php');
-foreach (['requireVehicleReadPermission()', 'Permission::VEHICLE_DELETE', 'AuthRequestSecurity::hasTrustedOrigin()', 'AuthRequestSecurity::hasJsonContentType()', 'AuthSession::verifyCsrfToken', 'Database::connectVehicleWrite()', 'sendResponse(404,', 'sendResponse(409,'] as $control) {
+foreach (['requireVehicleReadPermission()', 'Permission::VEHICLE_DELETE', 'requireLocalDriverProfilePermission(Permission::VEHICLE_DELETE)', 'LocalMicrosoftProfileSession::verifyCsrfToken', 'AuthRequestSecurity::hasTrustedOrigin()', 'AuthRequestSecurity::hasJsonContentType()', 'AuthSession::verifyCsrfToken', 'Database::connectVehicleWrite()', 'sendResponse(404,', 'sendResponse(409,'] as $control) {
     vehicleDeleteApiAssert(strpos($endpoint, $control) !== false, 'DELETE handler is missing a required security or error control.');
 }
 vehicleDeleteApiAssert(strpos($endpoint, 'HTTP_X_ROLE') === false && strpos($endpoint, '$_GET[\'role\']') === false && strpos($endpoint, 'Role Preview') === false, 'DELETE trusts client role state.');
