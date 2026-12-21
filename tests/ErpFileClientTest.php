@@ -181,6 +181,12 @@ foreach ([
         (new ErpFileClient(static fn() => ['status' => 200, 'content_type' => 'application/pdf', 'body' => $activePdf]))->criminalRecordDocument('safe-ref');
     });
 }
+// Random bytes of a scanned image are not a JavaScript action.
+$scannedPdf = "%PDF-1.3\n1 0 obj << /Filter /DCTDecode >> stream\n\x8f/js \x02\nendstream endobj\n%%EOF";
+$scannedResponse = (new ErpFileClient(static function () use ($scannedPdf): array {
+    return ['status' => 200, 'content_type' => 'application/pdf', 'body' => $scannedPdf];
+}))->idCardDocument('synthetic-reference');
+erpFileAssert($scannedResponse->body() === $scannedPdf, 'A scanned PDF with random lowercase bytes was rejected.');
 $viewOnlyPdf = "%PDF-1.4\n1 0 obj << /Type /Catalog /OpenAction [3 0 R /Fit] /AA << >> >> endobj\n%%EOF";
 $viewOnlyResponse = (new ErpFileClient(static fn() => ['status' => 200, 'content_type' => 'application/pdf', 'body' => $viewOnlyPdf]))->criminalRecordDocument('safe-ref');
 erpFileAssert($viewOnlyResponse->body() === $viewOnlyPdf, 'A view-only /OpenAction PDF was rejected.');
