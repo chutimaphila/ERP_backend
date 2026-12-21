@@ -1,0 +1,465 @@
+{
+    "application": "NEWERP Backend",
+    "release": "newerp-vehicle-inspection-20261221",
+    "version": "newerp-vehicle-inspection-20261221",
+    "target": {
+        "host": "kpattgroup.com",
+        "protocol": "ExplicitTls",
+        "port": 21,
+        "username": "dev-kpatt-backend@kpattgroup.com",
+        "remoteRoot": "/",
+        "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+    },
+    "files": [
+        {
+            "path": "objects/Permission.php",
+            "destination": "/objects/Permission.php",
+            "size": 3597,
+            "sha256": "a4b38b06e2fb94ae968329dcffa34c8f3226900938d9faa5a9459fa0c6111a22",
+            "classification": "runtime",
+            "uploadOrder": 1,
+            "rollbackOrder": 50
+        },
+        {
+            "path": "objects/RoleAuthorizationPolicy.php",
+            "destination": "/objects/RoleAuthorizationPolicy.php",
+            "size": 4006,
+            "sha256": "a15593b4308dbe6a73b152f5b44f9550bd009a22498f932f7cd2578294466c22",
+            "classification": "runtime",
+            "uploadOrder": 2,
+            "rollbackOrder": 49
+        },
+        {
+            "path": "objects/VehicleInspectionRequest.php",
+            "destination": "/objects/VehicleInspectionRequest.php",
+            "size": 4413,
+            "sha256": "be17b92206d1b38fc4503172cc5675a6c2ebbf37cfe999deeb8d80bb7465c514",
+            "classification": "runtime",
+            "uploadOrder": 3,
+            "rollbackOrder": 48
+        },
+        {
+            "path": "objects/VehicleInspectionInput.php",
+            "destination": "/objects/VehicleInspectionInput.php",
+            "size": 16238,
+            "sha256": "adb01e794b6d13713db791c045dd9c8fceff3f536fb561049d7a1b66ca3eb1ba",
+            "classification": "runtime",
+            "uploadOrder": 4,
+            "rollbackOrder": 47
+        },
+        {
+            "path": "objects/VehicleInspectionImageStorage.php",
+            "destination": "/objects/VehicleInspectionImageStorage.php",
+            "size": 3751,
+            "sha256": "f5c792bda566d3bde1a02278f2b424c9a39bb664a4e36ee5f3391ea564da8ecd",
+            "classification": "runtime",
+            "uploadOrder": 5,
+            "rollbackOrder": 46
+        },
+        {
+            "path": "objects/VehicleInspectionRepository.php",
+            "destination": "/objects/VehicleInspectionRepository.php",
+            "size": 11540,
+            "sha256": "50bb280a7c169c11a29552c2c81815fae117e268a7dec0aff304905dce3d85f0",
+            "classification": "runtime",
+            "uploadOrder": 6,
+            "rollbackOrder": 45
+        },
+        {
+            "path": "objects/VehicleInspectionStore.php",
+            "destination": "/objects/VehicleInspectionStore.php",
+            "size": 34915,
+            "sha256": "e0fcc7755b35fdb122347a1d90758d1f3314470c9cab2f531ef51b3004e19455",
+            "classification": "runtime",
+            "uploadOrder": 7,
+            "rollbackOrder": 44
+        },
+        {
+            "path": "objects/VehicleInspectionPlanStore.php",
+            "destination": "/objects/VehicleInspectionPlanStore.php",
+            "size": 26352,
+            "sha256": "5a7a362d4ab0a56ec887133cf5820f3bbdf5362048bb8227b756fcaebfabd11c",
+            "classification": "runtime",
+            "uploadOrder": 8,
+            "rollbackOrder": 43
+        },
+        {
+            "path": "objects/VehicleInspectionRegistrationStore.php",
+            "destination": "/objects/VehicleInspectionRegistrationStore.php",
+            "size": 8245,
+            "sha256": "87bc000877628aa3b0ec69a4e5b3e6a10c82279450d94bce4f834ba2370bda23",
+            "classification": "runtime",
+            "uploadOrder": 9,
+            "rollbackOrder": 42
+        },
+        {
+            "path": "objects/VehicleInspectionEndpoint.php",
+            "destination": "/objects/VehicleInspectionEndpoint.php",
+            "size": 4529,
+            "sha256": "deae7d5c8306c7d92b0d5b3ce34eec0811a4bd8a33fd2309a7f3b92ecba3d826",
+            "classification": "runtime",
+            "uploadOrder": 10,
+            "rollbackOrder": 41
+        },
+        {
+            "path": "objects/CheckinEndpoint.php",
+            "destination": "/objects/CheckinEndpoint.php",
+            "size": 2793,
+            "sha256": "22b6008ba613e46d186e850d5fff14f10ffc6ae69eb6e8ffdb5083ca4115c8a5",
+            "classification": "runtime",
+            "uploadOrder": 11,
+            "rollbackOrder": 40
+        },
+        {
+            "path": "middleware/require_vehicle_inspection_permission.php",
+            "destination": "/middleware/require_vehicle_inspection_permission.php",
+            "size": 7319,
+            "sha256": "43d5ddcbd299ca91f06aa9d13539377e424ac9c7d55ecd67b8b2369989278625",
+            "classification": "runtime",
+            "uploadOrder": 12,
+            "rollbackOrder": 39
+        },
+        {
+            "path": "account/profile.php",
+            "destination": "/account/profile.php",
+            "size": 5344,
+            "sha256": "a51166bad00a3107bca29c8fa0138342861fedf3b6a36fd3c707d6bb581d2295",
+            "classification": "runtime",
+            "uploadOrder": 13,
+            "rollbackOrder": 38
+        },
+        {
+            "path": "auth/microsoft-profile-exchange.php",
+            "destination": "/auth/microsoft-profile-exchange.php",
+            "size": 5618,
+            "sha256": "ec291fceef6ca07322672f0861f716a25a89d8b451a5f798a37406b6b9d92b13",
+            "classification": "runtime",
+            "uploadOrder": 14,
+            "rollbackOrder": 37
+        },
+        {
+            "path": "config/authorization.php",
+            "destination": "/config/authorization.php",
+            "size": 3487,
+            "sha256": "01ae95a5e5eb9cddc3d6be86731881c2ed7bfb54bd145eb1bc5a5a256e9acef3",
+            "classification": "runtime",
+            "uploadOrder": 15,
+            "rollbackOrder": 36
+        },
+        {
+            "path": "vehicle-inspection/agenda.php",
+            "destination": "/vehicle-inspection/agenda.php",
+            "size": 1000,
+            "sha256": "613363110fd2d84b8aede49decb85d5491ccb0c03a4d3820927b23b0b502ea75",
+            "classification": "runtime",
+            "uploadOrder": 16,
+            "rollbackOrder": 35
+        },
+        {
+            "path": "vehicle-inspection/appointment-create.php",
+            "destination": "/vehicle-inspection/appointment-create.php",
+            "size": 647,
+            "sha256": "38c2603f5c2e96293ba6207b9f6549b06617bee29db3409f152eb0c5a2c9b768",
+            "classification": "runtime",
+            "uploadOrder": 17,
+            "rollbackOrder": 34
+        },
+        {
+            "path": "vehicle-inspection/appointment-delete.php",
+            "destination": "/vehicle-inspection/appointment-delete.php",
+            "size": 633,
+            "sha256": "d05c2c686840064e7f6a5fc80107c93f3b4f6fb508bf35c10a1673c2eb35c8f5",
+            "classification": "runtime",
+            "uploadOrder": 18,
+            "rollbackOrder": 33
+        },
+        {
+            "path": "vehicle-inspection/appointment-update.php",
+            "destination": "/vehicle-inspection/appointment-update.php",
+            "size": 797,
+            "sha256": "55af91661506b08fb91153540fd84a100a4d169d282978a426cc96070556af8f",
+            "classification": "runtime",
+            "uploadOrder": 19,
+            "rollbackOrder": 32
+        },
+        {
+            "path": "vehicle-inspection/factory-operators.php",
+            "destination": "/vehicle-inspection/factory-operators.php",
+            "size": 556,
+            "sha256": "99706aed176ab297abac5f1d8ea2bfedcc01d15c0a99c181d9554e160ee30918",
+            "classification": "runtime",
+            "uploadOrder": 20,
+            "rollbackOrder": 31
+        },
+        {
+            "path": "vehicle-inspection/image-delete.php",
+            "destination": "/vehicle-inspection/image-delete.php",
+            "size": 717,
+            "sha256": "8cf1e8ad32330548fc90ea4372dd1223dc119e92d31bc6e69e0616b9a8c0d4d8",
+            "classification": "runtime",
+            "uploadOrder": 21,
+            "rollbackOrder": 30
+        },
+        {
+            "path": "vehicle-inspection/image-upload.php",
+            "destination": "/vehicle-inspection/image-upload.php",
+            "size": 1128,
+            "sha256": "835ae2d6e0232f45ede2a642805def483a589848bcdf38ee030c644851a0e501",
+            "classification": "runtime",
+            "uploadOrder": 22,
+            "rollbackOrder": 29
+        },
+        {
+            "path": "vehicle-inspection/image.php",
+            "destination": "/vehicle-inspection/image.php",
+            "size": 1008,
+            "sha256": "7fed3d22fe4754012a5b41e987651e65223508f08ff07f4bb796728cefeab8ae",
+            "classification": "runtime",
+            "uploadOrder": 23,
+            "rollbackOrder": 28
+        },
+        {
+            "path": "vehicle-inspection/inspection-create.php",
+            "destination": "/vehicle-inspection/inspection-create.php",
+            "size": 861,
+            "sha256": "137d894735ce255c58a2a35f9c8f72c4699da89a5f2c3f91d49c9ea52d8c6584",
+            "classification": "runtime",
+            "uploadOrder": 24,
+            "rollbackOrder": 27
+        },
+        {
+            "path": "vehicle-inspection/inspection-delete.php",
+            "destination": "/vehicle-inspection/inspection-delete.php",
+            "size": 788,
+            "sha256": "a0b527aac3eb28ac5d69decd52093907ce6b54ecd4e8dc0010ed87118a752ad1",
+            "classification": "runtime",
+            "uploadOrder": 25,
+            "rollbackOrder": 26
+        },
+        {
+            "path": "vehicle-inspection/inspection-update.php",
+            "destination": "/vehicle-inspection/inspection-update.php",
+            "size": 860,
+            "sha256": "5b5390947d3b21af1c1ddc7cc4fa557b7e2b35d8b1b0d83fb7d2d111c7b876c6",
+            "classification": "runtime",
+            "uploadOrder": 26,
+            "rollbackOrder": 25
+        },
+        {
+            "path": "vehicle-inspection/inspection.php",
+            "destination": "/vehicle-inspection/inspection.php",
+            "size": 725,
+            "sha256": "fc15b46fbc3366d22d000a07b9e5ce2768fcee94b92c722a7f7d2e427485e02c",
+            "classification": "runtime",
+            "uploadOrder": 27,
+            "rollbackOrder": 24
+        },
+        {
+            "path": "vehicle-inspection/inspections.php",
+            "destination": "/vehicle-inspection/inspections.php",
+            "size": 838,
+            "sha256": "c2ad7877600ac596a4ab9432d765a238b32d4317f0e7fbfefab56baa6cafe003",
+            "classification": "runtime",
+            "uploadOrder": 28,
+            "rollbackOrder": 23
+        },
+        {
+            "path": "vehicle-inspection/notice-acknowledge.php",
+            "destination": "/vehicle-inspection/notice-acknowledge.php",
+            "size": 831,
+            "sha256": "2ab4af6cd6974a8ddc7abce9222b953f001516f178558f77b5091ec64cd85e93",
+            "classification": "runtime",
+            "uploadOrder": 29,
+            "rollbackOrder": 22
+        },
+        {
+            "path": "vehicle-inspection/notices.php",
+            "destination": "/vehicle-inspection/notices.php",
+            "size": 621,
+            "sha256": "43da2e75df34bfe6f0db6c3f3a4f39fc540240674ae3c1c5dc33c1147175f53b",
+            "classification": "runtime",
+            "uploadOrder": 30,
+            "rollbackOrder": 21
+        },
+        {
+            "path": "vehicle-inspection/plan-create.php",
+            "destination": "/vehicle-inspection/plan-create.php",
+            "size": 766,
+            "sha256": "82efb022a6d673defbd661c9195a7f9e3eb364c8e215a014e3472389bef8b8c5",
+            "classification": "runtime",
+            "uploadOrder": 31,
+            "rollbackOrder": 20
+        },
+        {
+            "path": "vehicle-inspection/plan-delete.php",
+            "destination": "/vehicle-inspection/plan-delete.php",
+            "size": 679,
+            "sha256": "a1f51c601bfbe0bcdd143e1ce0ccb7526e426b65cff9268f6f2cf38dd02ed113",
+            "classification": "runtime",
+            "uploadOrder": 32,
+            "rollbackOrder": 19
+        },
+        {
+            "path": "vehicle-inspection/plan.php",
+            "destination": "/vehicle-inspection/plan.php",
+            "size": 844,
+            "sha256": "71a452bbbba1e213ed9ca6ec4503161aca34d3a60ab5a3edae44dd130a9bc30a",
+            "classification": "runtime",
+            "uploadOrder": 33,
+            "rollbackOrder": 18
+        },
+        {
+            "path": "vehicle-inspection/plans.php",
+            "destination": "/vehicle-inspection/plans.php",
+            "size": 614,
+            "sha256": "0496488cc594adb4cc7f12108a7e5f3a6f3c2a5c14ae4eda33649926e61689da",
+            "classification": "runtime",
+            "uploadOrder": 34,
+            "rollbackOrder": 17
+        },
+        {
+            "path": "vehicle-inspection/registration-create.php",
+            "destination": "/vehicle-inspection/registration-create.php",
+            "size": 731,
+            "sha256": "2b80ecf9cdaf9f66f3d638b6a27297a2641c6e9621e8e9b06650e26be124bfbb",
+            "classification": "runtime",
+            "uploadOrder": 35,
+            "rollbackOrder": 16
+        },
+        {
+            "path": "vehicle-inspection/registration-decide.php",
+            "destination": "/vehicle-inspection/registration-decide.php",
+            "size": 875,
+            "sha256": "fd68ffb15c5a3278b988b38382c2d837128064055d4bd0e29612165fc6e7b0f8",
+            "classification": "runtime",
+            "uploadOrder": 36,
+            "rollbackOrder": 15
+        },
+        {
+            "path": "vehicle-inspection/registration-delete.php",
+            "destination": "/vehicle-inspection/registration-delete.php",
+            "size": 667,
+            "sha256": "36b0adf23c43eb369cffcf064a573d38d964896ae880e8b45cabab3577c10175",
+            "classification": "runtime",
+            "uploadOrder": 37,
+            "rollbackOrder": 14
+        },
+        {
+            "path": "vehicle-inspection/registration-receive.php",
+            "destination": "/vehicle-inspection/registration-receive.php",
+            "size": 743,
+            "sha256": "4ca7a24455d5fee8ddea0cfbd1eff9f3d82e5a24dffe22d3935c86ffaa51d5d1",
+            "classification": "runtime",
+            "uploadOrder": 38,
+            "rollbackOrder": 13
+        },
+        {
+            "path": "vehicle-inspection/registration-update.php",
+            "destination": "/vehicle-inspection/registration-update.php",
+            "size": 704,
+            "sha256": "974e2d99ca3e0af09271dd8e130b306da26ab20e92da0bc83b41c858ba8d99d1",
+            "classification": "runtime",
+            "uploadOrder": 39,
+            "rollbackOrder": 12
+        },
+        {
+            "path": "vehicle-inspection/registration.php",
+            "destination": "/vehicle-inspection/registration.php",
+            "size": 592,
+            "sha256": "55b76d79c49256b91d4b670e0919fee78d4c41f6462e1ffd722f0871af563637",
+            "classification": "runtime",
+            "uploadOrder": 40,
+            "rollbackOrder": 11
+        },
+        {
+            "path": "vehicle-inspection/registrations.php",
+            "destination": "/vehicle-inspection/registrations.php",
+            "size": 618,
+            "sha256": "d22a8ae111a85350752ed15531031b389df565b7457e083deafa08281ea45d6d",
+            "classification": "runtime",
+            "uploadOrder": 41,
+            "rollbackOrder": 10
+        },
+        {
+            "path": "vehicle-inspection/round-close.php",
+            "destination": "/vehicle-inspection/round-close.php",
+            "size": 648,
+            "sha256": "6dc4945654a464c2759e0298a75bc03e10f9b3738eab16bc99c10415a44684f8",
+            "classification": "runtime",
+            "uploadOrder": 42,
+            "rollbackOrder": 9
+        },
+        {
+            "path": "vehicle-inspection/round-create.php",
+            "destination": "/vehicle-inspection/round-create.php",
+            "size": 679,
+            "sha256": "aaf660f07d4f3a1d5181afad34a4a15cfbf24533f4385385f1c322325f7c055d",
+            "classification": "runtime",
+            "uploadOrder": 43,
+            "rollbackOrder": 8
+        },
+        {
+            "path": "vehicle-inspection/round-delete-preview.php",
+            "destination": "/vehicle-inspection/round-delete-preview.php",
+            "size": 595,
+            "sha256": "b93093568dd13bb762d8d49ab06399165968189d79dd89a6cef38ea3b570bac4",
+            "classification": "runtime",
+            "uploadOrder": 44,
+            "rollbackOrder": 7
+        },
+        {
+            "path": "vehicle-inspection/round-delete.php",
+            "destination": "/vehicle-inspection/round-delete.php",
+            "size": 743,
+            "sha256": "896062b58eb4fd3517eead07c916d32191ce0f6c6274a021e3c134140cb63879",
+            "classification": "runtime",
+            "uploadOrder": 45,
+            "rollbackOrder": 6
+        },
+        {
+            "path": "vehicle-inspection/round-open.php",
+            "destination": "/vehicle-inspection/round-open.php",
+            "size": 626,
+            "sha256": "4049e6a318c5855284c880f4e99ad3c207f62603efbef6535157fb4eb9384f64",
+            "classification": "runtime",
+            "uploadOrder": 46,
+            "rollbackOrder": 5
+        },
+        {
+            "path": "vehicle-inspection/rounds.php",
+            "destination": "/vehicle-inspection/rounds.php",
+            "size": 643,
+            "sha256": "ece9a28986bc0426f4aaba7ac56d21e488fb5bafb40b58173996d09f1d12c60a",
+            "classification": "runtime",
+            "uploadOrder": 47,
+            "rollbackOrder": 4
+        },
+        {
+            "path": "vehicle-inspection/search.php",
+            "destination": "/vehicle-inspection/search.php",
+            "size": 1947,
+            "sha256": "0856bab50dc2a55592c53246fee56fe3d5162fa52f778027212619304a62f8ef",
+            "classification": "runtime",
+            "uploadOrder": 48,
+            "rollbackOrder": 3
+        },
+        {
+            "path": "vehicle-inspection/vehicle.php",
+            "destination": "/vehicle-inspection/vehicle.php",
+            "size": 1560,
+            "sha256": "8ffd6a3406107c5be8e151c6caff0b586ac639e7c1e2ce58d59fe64c21a570a5",
+            "classification": "runtime",
+            "uploadOrder": 49,
+            "rollbackOrder": 2
+        },
+        {
+            "path": "config/api_routes.php",
+            "destination": "/config/api_routes.php",
+            "size": 14589,
+            "sha256": "16eb99d133126a131c6e4bc58105232258789c8af0588753cd0c7f657a949680",
+            "classification": "runtime",
+            "uploadOrder": 50,
+            "rollbackOrder": 1
+        }
+    ]
+}
