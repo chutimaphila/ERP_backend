@@ -1,0 +1,33 @@
+{
+    "application":  "NEWERP Backend",
+    "release":  "newerp-vehicle-customer-clear-20261222",
+    "version":  "newerp-vehicle-customer-clear-20261222",
+    "target":  {
+                   "host":  "kpattgroup.com",
+                   "protocol":  "ExplicitTls",
+                   "port":  21,
+                   "username":  "dev-kpatt-backend@kpattgroup.com",
+                   "remoteRoot":  "/",
+                   "physicalRoot":  "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+               },
+    "files":  [
+                  {
+                      "path":  "objects/VehicleUpdateValidator.php",
+                      "destination":  "/objects/VehicleUpdateValidator.php",
+                      "size":  7666,
+                      "sha256":  "2e697ba38cb14777bd2664545fece9f7fdae5ab30c7367f76f2bcfcc17328e3f",
+                      "classification":  "runtime",
+                      "uploadOrder":  1,
+                      "rollbackOrder":  2
+                  },
+                  {
+                      "path":  "objects/VehicleUpdateRepository.php",
+                      "destination":  "/objects/VehicleUpdateRepository.php",
+                      "size":  4886,
+                      "sha256":  "d9801f85dc1904454ff1983cddba28394a7470f4ee014d2de163ccae7d61e177",
+                      "classification":  "runtime",
+                      "uploadOrder":  2,
+                      "rollbackOrder":  1
+                  }
+              ]
+}

@@ -125,6 +125,14 @@ function Assert-BackendManifest {
         $script:Allowed = @($candidate.files.path)
         $script:Release = $candidate.release
     }
+    if ($Manifest.release -ceq 'newerp-vehicle-customer-clear-20261222') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-vehicle-customer-clear-20261222.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine 'C0633D3B0B0D92237D9F8A6A43B129B13B6C065127843ABB4054C068B146DB74') { throw 'Pinned vehicle customer clear manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Vehicle customer clear manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-pdf-scan-check-20261221') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-pdf-scan-check-20261221.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine 'F01179F5DC16E239C51115C96F835B1949A5B1AC3788352E3B8D692C12501BE6') { throw 'Pinned PDF scan check manifest rejected.' }
