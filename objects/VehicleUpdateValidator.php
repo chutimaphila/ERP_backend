@@ -36,7 +36,7 @@ final class VehicleUpdateValidator
         'OWNER_PROVINCES' => ['type' => 'string', 'length' => 50, 'nullable' => true],
         'OWNER_ZIPCODE' => ['type' => 'string', 'length' => 10, 'nullable' => true],
         'OWNER_TEL' => ['type' => 'string', 'length' => 50, 'nullable' => true],
-        'M_CUSTOMER' => ['type' => 'customer_code', 'length' => 5, 'nullable' => false],
+        'M_CUSTOMER' => ['type' => 'customer_code', 'length' => 5, 'nullable' => true],
     ];
 
     private const PROTECTED_FIELDS = [

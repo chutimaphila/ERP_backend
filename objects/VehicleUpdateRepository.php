@@ -47,7 +47,8 @@ final class VehicleUpdateRepository
                 return false;
             }
 
-            if (array_key_exists('M_CUSTOMER', $fields)) {
+            // null clears the regular customer; a given CODE must still resolve to one master row.
+            if (array_key_exists('M_CUSTOMER', $fields) && $fields['M_CUSTOMER'] !== null) {
                 $customer = $this->customerLookup->detail($fields['M_CUSTOMER']);
                 if ($customer === null) {
                     throw new VehicleFieldValidationException('Customer CODE is unknown or ambiguous.');
