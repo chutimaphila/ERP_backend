@@ -11,9 +11,9 @@ final class VehicleCreateValidator
 {
     private const FIELDS = [
         'VH_CODE' => ['type' => 'string', 'length' => 15, 'nullable' => false, 'required' => true],
-        'VH_TYPE' => ['type' => 'string', 'length' => 50, 'nullable' => false, 'required' => true],
+        'VH_TYPE' => ['type' => 'string', 'length' => 50, 'nullable' => false],
         'VH_REGIS_PLATE' => ['type' => 'string', 'length' => 50, 'nullable' => false, 'required' => true],
-        'VH_REGIS_PROVINCE' => ['type' => 'string', 'length' => 50, 'nullable' => false, 'required' => true],
+        'VH_REGIS_PROVINCE' => ['type' => 'string', 'length' => 50, 'nullable' => false],
         'VH_REGIS_DATE' => ['type' => 'date', 'nullable' => true],
         'VH_GPS' => ['type' => 'string', 'length' => 50, 'nullable' => true],
         'VH_CHECKUP_DATE' => ['type' => 'date', 'nullable' => true],

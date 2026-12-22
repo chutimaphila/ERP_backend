@@ -9,14 +9,17 @@ final class DriverWriteRepository
 {
     private const REQUIRED = [
         'EMPLOYEE_TYPE' => 5,
-        'TITLE_NAME' => 6,
         'FNAME' => 50,
         'LNAME' => 50,
-        'DEPT' => 50,
         'POSIT' => 50,
         'BDATE' => 0,
         'REGISTOR' => 0,
         'IDENNO' => 13,
+    ];
+    /** NOT NULL text columns that may be left blank: a blank (or null) is stored as ''. BDATE and REGISTOR are NOT NULL dates, so they stay required. */
+    private const BLANKABLE = [
+        'TITLE_NAME' => 6,
+        'DEPT' => 50,
         'TEL' => 11,
         'ADDRESS' => 100,
         'DISTRICTS' => 20,
@@ -81,15 +84,20 @@ final class DriverWriteRepository
 
     public static function validate(array $fields, bool $creating, string $scope = 'driver'): array
     {
-        $rules = self::REQUIRED + self::OPTIONAL;
+        $rules = self::REQUIRED + self::BLANKABLE + self::OPTIONAL;
         if (!$creating) unset($rules['EMPLOYEE_TYPE']);
         // Fixed on create, whatever the client sent: company employees are KPN, drivers belong to Operation.
         if ($creating && $scope === 'employee') $fields['EMPLOYEE_TYPE'] = 'KPN';
         if ($creating && $scope === 'driver') $fields['DEPT'] = 'Operation';
+        if ($creating) $fields += array_fill_keys(array_keys(self::BLANKABLE), '');
         if (!$fields || array_diff_key($fields, $rules) || ($creating && array_diff_key(self::REQUIRED, $fields))) {
             throw new InvalidArgumentException('Unknown, missing or immutable employee field.');
         }
         foreach ($fields as $key => $value) {
+            if (array_key_exists($key, self::BLANKABLE) && ($value === null || (is_string($value) && trim($value) === ''))) {
+                $fields[$key] = '';
+                continue;
+            }
             if ($value === null && array_key_exists($key, self::OPTIONAL)) continue;
             if (!is_string($value) || trim($value) === '' || preg_match('//u', $value) !== 1) {
                 throw new InvalidArgumentException('Invalid employee field: ' . $key);

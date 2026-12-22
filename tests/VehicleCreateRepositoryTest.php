@@ -138,6 +138,12 @@ $fileReference = base64_encode('1700000000_registor.pdf');
 (new VehicleCreateRepository($withFileWrite, null))->create($required, ['VH_REGIS_FILENAME' => $fileReference]);
 vehicleCreateAssert($withFileWrite->lastInsertedRow['VH_REGIS_FILENAME'] === $fileReference, 'Stored registration file reference was lost.');
 
+// Only the plate is mandatory: type and province may be omitted and are stored as '' (NOT NULL columns).
+$plateOnlyWrite = new VehicleCreateFixturePdo();
+(new VehicleCreateRepository($plateOnlyWrite, null))->create(['VH_CODE' => '', 'VH_REGIS_PLATE' => 'SYN-1']);
+vehicleCreateAssert($plateOnlyWrite->lastInsertedRow['VH_TYPE'] === '' && $plateOnlyWrite->lastInsertedRow['VH_REGIS_PROVINCE'] === '', 'Blank type/province were not stored as empty strings.');
+vehicleCreateReject(['VH_CODE' => '', 'VH_TYPE' => '', 'VH_REGIS_PLATE' => '']);
+
 $withoutCustomerWrite = new VehicleCreateFixturePdo();
 $withoutCustomerId = (new VehicleCreateRepository($withoutCustomerWrite, new VehicleCreateFixturePdo()))->create($required);
 vehicleCreateAssert($withoutCustomerId === 321 && !array_key_exists('M_CUSTOMER', $withoutCustomerWrite->lastInsertedRow), 'Optional customer CODE was forced into a new vehicle.');

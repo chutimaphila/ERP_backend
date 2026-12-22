@@ -55,6 +55,8 @@ final class VehicleCreateRepository
         }
         // NOT NULL without a default in vehicles_data; the legacy ERP stores '' when there is no file.
         $fields += ['VH_REGIS_FILENAME' => ''];
+        // VH_TYPE and VH_REGIS_PROVINCE are NOT NULL too; only the plate is mandatory, so a blank is stored as ''.
+        $fields += ['VH_TYPE' => '', 'VH_REGIS_PROVINCE' => ''];
         if (!$this->writeConnection->beginTransaction()) {
             throw new RuntimeException('Unable to begin vehicle creation transaction.');
         }

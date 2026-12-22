@@ -73,6 +73,26 @@ try {
 } catch (InvalidArgumentException $expected) {}
 assertDriverWrite(DriverWriteRepository::validate(['M_CUSTOMER' => null], false, 'employee') === ['M_CUSTOMER' => null]);
 assertDriverWrite(DriverWriteRepository::validate(['M_CUSTOMER' => 'CL001'], false) === ['M_CUSTOMER' => 'CL001']);
+// Only POSIT, EMPLOYEE_TYPE, FNAME, LNAME, IDENNO, BDATE (NOT NULL date) and REGISTOR (NOT NULL date) are mandatory on create.
+$minimal = ['EMPLOYEE_TYPE'=>'SUB', 'FNAME'=>'Test', 'LNAME'=>'Fixture', 'POSIT'=>'Accountant',
+    'BDATE'=>'2000-01-01', 'REGISTOR'=>'2026-01-01', 'IDENNO'=>'0000000000000'];
+$blankFilled = DriverWriteRepository::validate($minimal, true, 'employee');
+foreach (['TITLE_NAME', 'DEPT', 'TEL', 'ADDRESS', 'DISTRICTS', 'AMPHURES', 'PROVINCES', 'ZIPCODE'] as $blankable) {
+    assertDriverWrite($blankFilled[$blankable] === '');
+}
+foreach (['POSIT', 'FNAME', 'LNAME', 'IDENNO', 'BDATE', 'REGISTOR'] as $mandatory) {
+    $missing = $minimal;
+    unset($missing[$mandatory]);
+    try {
+        DriverWriteRepository::validate($missing, true, 'employee');
+        throw new RuntimeException('Missing mandatory field accepted: ' . $mandatory);
+    } catch (InvalidArgumentException $expected) {}
+}
+assertDriverWrite(DriverWriteRepository::validate(['TEL' => null, 'ADDRESS' => '  '], false) === ['TEL' => '', 'ADDRESS' => '']);
+try {
+    DriverWriteRepository::validate(['FNAME' => ''], false);
+    throw new RuntimeException('Blank first name accepted on update.');
+} catch (InvalidArgumentException $expected) {}
 $port = getenv('NEWERP_SYNTHETIC_MARIADB_PORT');
 if (!$port) {
     echo "Driver allocator, reason and scope checks passed. Set NEWERP_SYNTHETIC_MARIADB_PORT for transaction fixtures.\n";
