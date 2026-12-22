@@ -354,8 +354,8 @@ foreach ($vehicleRoles as $role) {
         array_push($expectedProductionPolicy[$role], Permission::VEHICLE_CREATE, Permission::VEHICLE_UPDATE,
             Permission::VEHICLE_DELETE, Permission::DRIVER_CREATE, Permission::DRIVER_UPDATE);
     }
-    // Driver and employee resignation (archive with reason): AdminHR and AdminIT only
-    if (in_array($role, ['AdminHR', 'AdminIT'], true)) {
+    // Driver and employee resignation (archive with reason): Admin, AdminHR and AdminIT (Admin added 2026-12-22)
+    if (in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true)) {
         $expectedProductionPolicy[$role][] = Permission::DRIVER_DELETE;
     }
     if (in_array($role, ['AdminIT', 'Managing Director'], true)) {
@@ -387,7 +387,7 @@ foreach ($vehicleRoles as $role) {
     if (in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true)) {
         array_push($expectedProductionPolicy[$role], Permission::EMPLOYEE_CREATE, Permission::EMPLOYEE_UPDATE);
     }
-    if (in_array($role, ['AdminHR', 'AdminIT'], true)) {
+    if (in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true)) {
         $expectedProductionPolicy[$role][] = Permission::EMPLOYEE_DELETE;
     }
     // Employee check-in: Admin, AdminHR and AdminIT only
@@ -406,8 +406,8 @@ foreach ($vehicleRoles as $role) {
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::VEHICLE_DELETE) === in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true), 'vehicle.delete must belong to Admin, AdminHR and AdminIT only.');
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::DRIVER_EXPORT), 'Approved system role did not receive driver.export.');
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::DRIVER_SENSITIVE_READ) === in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true), 'Sensitive permission assignment differs from the approved role allowlist.');
-    rolePolicyAssert($productionPolicyObject->allows($role, Permission::DRIVER_DELETE) === in_array($role, ['AdminHR', 'AdminIT'], true), 'driver.delete must belong to AdminHR and AdminIT only.');
-    rolePolicyAssert($productionPolicyObject->allows($role, Permission::EMPLOYEE_DELETE) === in_array($role, ['AdminHR', 'AdminIT'], true), 'employee.delete must belong to AdminHR and AdminIT only.');
+    rolePolicyAssert($productionPolicyObject->allows($role, Permission::DRIVER_DELETE) === in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true), 'driver.delete must belong to Admin, AdminHR and AdminIT only.');
+    rolePolicyAssert($productionPolicyObject->allows($role, Permission::EMPLOYEE_DELETE) === in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true), 'employee.delete must belong to Admin, AdminHR and AdminIT only.');
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::EMPLOYEE_UPDATE) === in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true), 'employee.update must belong to Admin, AdminHR and AdminIT only.');
     rolePolicyAssert($productionPolicyObject->allows($role, Permission::EMPLOYEE_READ) === in_array($role, ['Admin', 'AdminHR', 'Managing Director', 'AdminIT'], true), 'employee.read differs from the approved role allowlist.');
     rolePolicyAssert($productionPolicyObject->permissionsForRole($role) === $expectedProductionPolicy[$role], 'Unexpected effective permission was exposed.');

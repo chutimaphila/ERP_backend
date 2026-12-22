@@ -7,7 +7,7 @@
 ## Data and database
 - ERP employee data is read through the SELECT-only retrieval account. Writes go only through the approved exceptions below.
 - Approved exception: driver.create and driver.update for Admin, AdminHR and AdminIT (owner approved 2026-12-19), via the isolated write connection only.
-- Approved exception (2026-12-19): employee.create / employee.update for Admin, AdminHR and AdminIT, and driver.delete / employee.delete (resign) for AdminHR and AdminIT only. Resign moves the row to employee_mt_resign with DDATE and REASON (max 100 characters), only after migration 20261219_employee_resign_reason.sql runs. See docs/adminhr-driver-crud.md.
+- Approved exception (2026-12-19): employee.create / employee.update for Admin, AdminHR and AdminIT, and driver.delete / employee.delete (resign) for Admin, AdminHR and AdminIT (Admin added 2026-12-22, owner request). Resign moves the row to employee_mt_resign with DDATE and REASON (max 100 characters), only after migration 20261219_employee_resign_reason.sql runs. See docs/adminhr-driver-crud.md.
 - Use prepared statements. Inspect the real schema before writing queries.
 
 ## Auth
