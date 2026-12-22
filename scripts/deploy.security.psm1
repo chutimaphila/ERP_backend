@@ -133,6 +133,14 @@ function Assert-BackendManifest {
         $script:Allowed = @($candidate.files.path)
         $script:Release = $candidate.release
     }
+    if ($Manifest.release -ceq 'newerp-blank-dates-20261222') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-blank-dates-20261222.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '56E4A2F8D1A5FFE8E93FE9D0E0F8C6D7814A926572F4C505DF0039605F3AB56C') { throw 'Pinned blank fields manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Blank fields manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-vehicle-customer-clear-20261222') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-vehicle-customer-clear-20261222.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine 'C0633D3B0B0D92237D9F8A6A43B129B13B6C065127843ABB4054C068B146DB74') { throw 'Pinned vehicle customer clear manifest rejected.' }
