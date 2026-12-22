@@ -135,6 +135,33 @@ New permission `vehicle_inspection.acknowledge`, granted to Operation only.
 
 Frontend: central menu group "การแจ้งเตือน" → "แผนตรวจรถ" (`/app/notifications/vehicle-inspection-plan`), shown only with the acknowledge permission; the badge reloads on navigation and after acknowledging.
 
+### Correction notices (Driver Support + OP)
+
+Needs migration `20261222_vehicle_inspection_correction_notices.sql` (table `vi_correction_notices`). Before it runs, saving still works: no notice is raised and `GET /inspection` returns `notices: []`.
+
+Saving an entry (`POST /inspections/create`) raises a notice when the result is `PENDING_CORRECTION` (`CORRECTION_REQUIRED`, "รอแก้ไขครั้งที่ N": 1 for a first inspection, k+1 for the k-th correction) or when a correction entry is `PASSED` (`CORRECTION_DONE`). A first inspection that passes raises none. Editing an entry (`/inspections/update`) never raises or resends one.
+
+The notice goes to Driver Support right after the save, as one message of `docs/driver-notification-contract.md` (`category` `MAINTENANCE`, `audience` `EMPLOYEE` = the vehicle's `vehicles_data.DRIVER_CODE` at that moment, plus a `vehicleInspection` object with the plate, vehicle code, company, driver, round, issues and dates). The send never fails the save; its result is `deliveryStatus`:
+
+| `deliveryStatus` | Meaning |
+|---|---|
+| `SENT` | Driver Support answered 200/201 |
+| `FAILED` | any other answer, a timeout or a bad configuration (`deliveryError` says which; never the token or the body) |
+| `NO_DRIVER` | the vehicle has no regular driver, nothing was sent |
+| `DISABLED` | `DRIVER_SUPPORT_NOTIFY_ENABLED` is not `true`, nothing was sent |
+| `PENDING` | stored, the send has not finished (only if the request died in between) |
+
+| Method | Path | Permission | Body / query | Result |
+|---|---|---|---|---|
+| POST | `/api/vehicle-inspection/inspections/create` | write | (unchanged) | adds `noticeStatus`: the `deliveryStatus` above, or `null` when no notice was raised |
+| GET | `/api/vehicle-inspection/inspection?id=` | read | | adds `notices: [{ id, event, driverName, deliveryStatus, deliveryError, deliveredAt, createdAt }]` |
+| GET | `/api/vehicle-inspection/driver-support` | write | | `{ enabled }`: the summary step shows its Driver Support warning only when true |
+| POST | `/api/vehicle-inspection/correction-notices/resend` | write | `{ id }` | sends a `PENDING`, `FAILED` or `DISABLED` notice again with the same message id → `{ deliveryStatus, deliveryError }`; 409 for `SENT` or `NO_DRIVER` |
+| GET | `/api/vehicle-inspection/correction-notices` | acknowledge | | `{ pendingCount, notices: [{ id, inspectionId, event, registrationPlate, vehicleCode, customerCode, customerShortName, roundLabel, body, inspector, driverName, deliveryStatus, deliveredAt, createdAt, acknowledgedBy, acknowledgedAt }] }`, newest 200, the caller's factories only; `pendingCount` = not acknowledged |
+| POST | `/api/vehicle-inspection/correction-notices/acknowledge` | acknowledge | `{ id }` | 200; one OP user per notice is enough, acknowledging again is not an error; 404 outside the caller's factories |
+
+Item labels in the message come from `CorrectionNoticeMessage::ITEM_LABELS`, a copy of `ERP_frontend/src/views/vehicleInspection/inspectionChecklist.js`: change both together. Rescheduling a re-inspection (and its notice) is not built yet (`docs/backlog.md`).
+
 ## New subcontract vehicle registration
 
 A vehicle is checked (32 items) before the company takes it on. `pending` → `accepted` (only when all 32 items passed) | `rejected` by a Supervisor-level inspector (`registration_approve`: Maintenance posit Supervisor, Assist Manager or Manager, and AdminIT). An accepted one waits for AdminHR, who enters it into `vehicles_data` by hand (master data stays read-only here) and marks it received (`vehicle_inspection.registration_receive`: AdminHR, AdminIT). Only pending ones can be edited or deleted (409 otherwise). Tables `vi_registrations`, `vi_registration_items`.
@@ -148,3 +175,19 @@ A vehicle is checked (32 items) before the company takes it on. `pending` → `a
 | POST | `/api/vehicle-inspection/registrations/delete` | write | `{ id }` | 200; 409 once decided |
 | POST | `/api/vehicle-inspection/registrations/decide` | registration_approve | `{ id, decision: accepted\|rejected }` | 200; 409 once decided or when accepting one that did not pass |
 | POST | `/api/vehicle-inspection/registrations/receive` | registration_receive | `{ id }` | 200; 409 unless accepted and not yet received |
+
+## Daily vehicle checks (รายงานตรวจรถประจำวัน, 2026-12-22)
+
+Read-only pass-through to the KPN DRIVER partner API (`KPN_DRIVER_API_*`, same connection as Trip Management). Nothing is stored in ERP.
+
+Access: `vehicle_inspection.read` and either `vehicle_inspection.write` or no `vehicle_inspection.acknowledge` (Maintenance, AdminIT; not Operation, owner 2026-12-22). Checked in `middleware/require_daily_check_access.php` with `DailyCheckReport::allowed`. Production standalone session only, like Trip Management.
+
+| Route | KPN DRIVER call | Answer `data` |
+|---|---|---|
+| `GET /api/vehicle-inspection/daily-checks/companies` | `GET /companies` | `companies`: short names, sorted |
+| `GET /api/vehicle-inspection/daily-checks?company=&date=Y-m-d` | `GET /inspections?company=&date=` | `company`, `date`, `inspections` (failed items only) |
+| `GET /api/vehicle-inspection/daily-check?id=` | `GET /inspections/{id}` | `inspection` with `items` (every item); 404 `NOT_FOUND` |
+
+Fields passed on per check: `id, busNo, plate, date, submittedAt, submittedAtThai, driver{name, employeeCode}, formVersion, odometer, vehicleType, licenseType, passed, itemCount, failedItems[{no,name,note}], addition` (+ `items[{no,name,note,passed}]` in the detail). Anything else KPN DRIVER sends is dropped.
+
+KPN DRIVER may give a check a new id when the driver deletes and resends it the same day; the page then reloads the day. Errors: 400 `INVALID_REQUEST`, 403 `PERMISSION_DENIED`, 503 `TRIP_SERVICE_UNAVAILABLE` / `TRIP_ACCESS_UNAVAILABLE`.

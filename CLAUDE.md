@@ -8,6 +8,8 @@
 - ERP employee data is read through the SELECT-only retrieval account. Writes go only through the approved exceptions below.
 - Approved exception: driver.create and driver.update for Admin, AdminHR and AdminIT (owner approved 2026-12-19), via the isolated write connection only.
 - Approved exception (2026-12-19): employee.create / employee.update for Admin, AdminHR and AdminIT, and driver.delete / employee.delete (resign) for Admin, AdminHR and AdminIT (Admin added 2026-12-22, owner request). Resign moves the row to employee_mt_resign with DDATE and REASON (max 100 characters), only after migration 20261219_employee_resign_reason.sql runs. See docs/adminhr-driver-crud.md.
+- Restore (2026-12-22, user request): archive.restore for Admin, AdminHR and AdminIT moves one row from employee_mt_resign or vehicles_data_bk back to the active table and deletes it from the archive (objects/ArchiveRepository.php). Needs DELETE on both archive tables: database/migrations/20261222_archive_restore_grants.sql.
+- Accounts (user decision 2026-12-22): ERP_WRITE_DB_USERNAME stays kpattgroup_vehicle on Production and local; do not switch to kpattgroup_admin (shared with the legacy ERP). DB_USERNAME is kpattgroup_read; despite the name it also writes kpattgroup_vehicles, kpattgroup_checkin and user_signatures.
 - Use prepared statements. Inspect the real schema before writing queries.
 
 ## Auth

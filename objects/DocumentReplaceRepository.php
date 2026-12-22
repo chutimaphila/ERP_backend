@@ -33,12 +33,13 @@ final class DocumentReplaceRepository
         if (!preg_match(self::COLUMN_PATTERN, $column)) throw new InvalidArgumentException('Invalid document column.');
         $vehicle = $this->scope === 'vehicle';
         $table = $vehicle ? 'kpattgroup_admin.vehicles_data' : 'employee_mt';
-        $key = $vehicle ? 'ID' : 'CODE';
+        // Employees: TRIM like the read routes, so padded legacy CODE values still match.
+        $key = $vehicle ? 'ID' : 'TRIM(CODE)';
         $this->db->beginTransaction();
         try {
             $select = $this->db->prepare('SELECT ID, ' . $column . ($vehicle ? '' : ', POSIT, RESIGN')
                 . ' FROM ' . $table . ' WHERE ' . $key . ' = ? FOR UPDATE');
-            $select->execute([$locator]);
+            $select->execute([$vehicle ? $locator : trim((string) $locator)]);
             $rows = $select->fetchAll(PDO::FETCH_ASSOC);
             if (count($rows) > 1) throw new DomainException('Ambiguous record locator.');
             if (!$rows || (!$vehicle && ($rows[0]['RESIGN'] !== null

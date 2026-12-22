@@ -29,6 +29,8 @@ RFID is an optional update/create field: letters and digits, at most 10 characte
 
 Configure ERP_WRITE_DB_HOST, ERP_WRITE_DB_PORT, ERP_WRITE_DB_USERNAME and ERP_WRITE_DB_PASSWORD plus ERP_WRITE_DB_NAME for the shared vehicle and driver write account on kpattgroup_admin. It needs SELECT, INSERT, UPDATE and DELETE on employee_mt and SELECT and INSERT on employee_mt_resign. Both tables must use InnoDB. Keep credentials on the server. The code and tests do not provision database users or change grants.
 
+Production and local use kpattgroup_vehicle as the write account (user decision 2026-12-22: kept rather than kpattgroup_admin, which the legacy ERP shares and whose password cannot be read without a reset). Restore additionally needs DELETE on employee_mt_resign and vehicles_data_bk (database/migrations/20261222_archive_restore_grants.sql). Actual Production grants (hosting panel, seen 2026-12-22): kpattgroup_vehicle has full access to kpattgroup_admin, kpattgroup_user and kpattgroup_vehicles and 2 of 18 privileges on kpattgroup_mk and kpattgroup_op, so Production is broader than the per-table least privilege described above and restore needs no new grant there. Local 127.0.0.1:3307 keeps per-table grants. DB_USERNAME (kpattgroup_read) also writes kpattgroup_vehicles, kpattgroup_checkin and kpattgroup_user.user_signatures.
+
 ## Registration document uploads
 
 POST /api/driver/create accepts multipart/form-data with fields (JSON object), documents (ordered JSON array of part names), and the named binary parts. The session and CSRF checks also apply to multipart. profile accepts JPEG. idcard, drivinglicense, healthcheckup and criminalrecord accept PDF, JPEG or PNG, up to 10 MiB per file. Stored names follow the legacy ERP: `<unix time>_<suffix>.<ext>`, base64 in the column (health check suffix `healthcheck`, insurance suffix `insurace`). JSON-only creation still works. Set backend ERP_DOCUMENT_ROOT to the absolute legacy file directory containing employee/ and venhicles/ (legacy spelling). Each document subdirectory must exist and be writable by PHP. Verify that the web server blocks anonymous direct access before enabling writes under public_html. Configure multipart request limits for the intended number and size of attachments. Employee document reads retain the existing authorization and integration settings.
@@ -36,3 +38,16 @@ POST /api/driver/create accepts multipart/form-data with fields (JSON object), d
 ## Document replacement
 
 POST /api/driver/document-replace (driver.update), /api/employee/document-replace (employee.update) and /api/vehicle/document-replace (vehicle.update) accept multipart with exactly `code` (vehicle: `id`), `type` and one `file` part, plus trusted Origin and CSRF. Employee types: profile (JPEG only), idcard, drivinglicense, healthcheckup, criminalrecord. Vehicle types: registration, insurance, act, tax. The new file is stored first, then the column and UDATE are updated in one transaction on an active, in-scope record (404 otherwise); on failure the new file is removed. After commit the previous file is deleted, as the legacy ERP does, unless another active or resigned row still holds the same reference. Old private `vdoc-*` vehicle files are left on disk. Resign and vehicle delete do not move files (legacy behaviour).
+
+## Resigned employee and deleted vehicle archives (2026-12-22)
+
+| Operation | Route | Effective permission | Success |
+| --- | --- | --- | --- |
+| List resigned employees and drivers | GET /api/archive/employees | archive.read | 200, newest first, at most 5000 rows |
+| List deleted vehicles | GET /api/archive/vehicles | archive.read | 200, newest first, at most 5000 rows |
+| Restore an employee or driver | POST /api/archive/employee-restore `{"code":"..."}` | archive.restore | 200, data.code |
+| Restore a vehicle | POST /api/archive/vehicle-restore `{"id":7}` | archive.restore | 200, data.id |
+
+archive.read and archive.restore belong to Admin, AdminHR and AdminIT. The employee list includes REASON only with archive.reason.read (AdminHR and AdminIT, owner rule 2026-12-19). Restore needs trusted Origin and CSRF, runs in one transaction on the write connection, copies the archived row back unchanged (RESIGN set to NULL, UDATE to the Bangkok time) and deletes it from the archive, so a later resign or delete can archive the same ID again. It returns 404 when the archived row is gone, 409 when the CODE, ID or EMPLOYEE_CODE is already active (old KPN codes may have been issued again), when the RFID is held by an active employee, or when the plate and province are already active, and 503 until the write account has DELETE on employee_mt_resign and vehicles_data_bk (database/migrations/20261222_archive_restore_grants.sql). Files are not moved (they never left).
+
+Write lookups (update, resign, document replacement) match TRIM(CODE), like the read routes, so a legacy CODE with leading spaces can still be edited and resigned. Form dates must use a C.E. year between 1900 and 2100 (422 otherwise, owner request 2026-12-22); vehicle create and update no longer convert B.E. years, while reads still normalize legacy B.E. values.

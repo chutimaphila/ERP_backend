@@ -11,6 +11,8 @@ require_once __DIR__ . '/OpAccessScope.php';
 require_once __DIR__ . '/VehicleInspectionImageStorage.php';
 require_once __DIR__ . '/VehicleInspectionPlanStore.php';
 require_once __DIR__ . '/VehicleInspectionRegistrationStore.php';
+require_once __DIR__ . '/VehicleInspectionNoticeStore.php';
+require_once __DIR__ . '/DriverSupportNotifier.php';
 
 /** Shared request plumbing for vehicle-inspection/*.php endpoints. */
 final class VehicleInspectionEndpoint
@@ -54,6 +56,37 @@ final class VehicleInspectionEndpoint
     public static function registrationStore(): VehicleInspectionRegistrationStore
     {
         return new VehicleInspectionRegistrationStore(Database::connect('kpattgroup_vehicles'));
+    }
+
+    public static function noticeStore(): VehicleInspectionNoticeStore
+    {
+        return new VehicleInspectionNoticeStore(
+            Database::connect('kpattgroup_vehicles'),
+            Database::connect('kpattgroup_admin'),
+            Database::connect('kpattgroup_mk')
+        );
+    }
+
+    /**
+     * Raises the correction notice of a saved entry and sends it to Driver Support. Best effort: runs after the
+     * inspection is committed and never fails the save (also before the notices migration has run).
+     * @return string|null delivery status, null when no notice was raised or it could not be stored
+     */
+    public static function notifyCorrection(int $inspectionId, array $actor): ?string
+    {
+        try {
+            $store = self::noticeStore();
+            $notice = $store->record($inspectionId, $actor['name']);
+            if ($notice === null) {
+                return null;
+            }
+            $result = (new DriverSupportNotifier())->deliver($notice['message']);
+            $store->saveDelivery($notice['id'], $result);
+            return $result['status'];
+        } catch (Throwable $exception) {
+            error_log('[Vehicle Inspection] Correction notice failed: ' . get_class($exception));
+            return null;
+        }
     }
 
     /** @return mixed decoded JSON body (validated by VehicleInspectionInput) */

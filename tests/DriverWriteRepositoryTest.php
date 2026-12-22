@@ -93,6 +93,16 @@ try {
     DriverWriteRepository::validate(['FNAME' => ''], false);
     throw new RuntimeException('Blank first name accepted on update.');
 } catch (InvalidArgumentException $expected) {}
+// Dates must use the C.E. year: a B.E. year (2569) or an implausible one is refused.
+assertDriverWrite(DriverWriteRepository::validate(['BDATE' => '1990-05-01'], false) === ['BDATE' => '1990-05-01']);
+foreach (['2569-05-01', '0990-05-01', '2101-01-01'] as $notGregorian) {
+    try {
+        DriverWriteRepository::validate(['BDATE' => $notGregorian], false);
+        throw new RuntimeException('Non C.E. year accepted: ' . $notGregorian);
+    } catch (InvalidArgumentException $expected) {
+        assertDriverWrite(strpos($expected->getMessage(), 'C.E.') !== false);
+    }
+}
 $port = getenv('NEWERP_SYNTHETIC_MARIADB_PORT');
 if (!$port) {
     echo "Driver allocator, reason and scope checks passed. Set NEWERP_SYNTHETIC_MARIADB_PORT for transaction fixtures.\n";
@@ -193,4 +203,33 @@ assertDriverWrite($employeeCode->fetchColumn() === 'KPN128');
 $db->exec("INSERT INTO employee_mt_resign (ID, EMPLOYEE_TYPE, EMPLOYEE_CODE, RESIGN) VALUES (9003, 'KPN', 'KPN129', '2026-12-22')");
 $employeeCode->execute([$repository->save('create', null, $kpnFields)]);
 assertDriverWrite($employeeCode->fetchColumn() === 'KPN130');
+// Legacy CODE with padding: the list shows it trimmed, and update/resign must still find it.
+$db->exec("INSERT INTO employee_mt (CODE, EMPLOYEE_TYPE, EMPLOYEE_CODE, POSIT, FNAME) VALUES (' padded-code', 'SUB', 'SUB900', 'Driver', 'Pad')");
+$repository->save('update', 'padded-code', ['FNAME' => 'Padded']);
+assertDriverWrite($db->query("SELECT FNAME FROM employee_mt WHERE CODE = ' padded-code'")->fetchColumn() === 'Padded');
+$repository->save('resign', 'padded-code', [], [], 'Synthetic reason');
+assertDriverWrite((int) $db->query("SELECT COUNT(*) FROM employee_mt WHERE CODE = ' padded-code'")->fetchColumn() === 0);
+// Restore moves the archived row back with RESIGN cleared and removes it from the archive.
+require_once __DIR__ . '/../objects/ArchiveRepository.php';
+$db->exec('ALTER TABLE employee_mt ADD COLUMN M_CUSTOMER VARCHAR(5) NULL');
+$db->exec('ALTER TABLE employee_mt_resign ADD COLUMN M_CUSTOMER VARCHAR(5) NULL');
+$archive = new ArchiveRepository($db);
+$listed = static function (bool $withReason) use ($archive): array {
+    foreach ($archive->employees($withReason) as $row) if ($row['CODE'] === ' padded-code') return $row;
+    throw new RuntimeException('Archived row not listed.');
+};
+assertDriverWrite(!array_key_exists('REASON', $listed(false)) && $listed(true)['REASON'] === 'Synthetic reason');
+assertDriverWrite($archive->restoreEmployee('padded-code', '2026-12-22 10:00:00') === 'padded-code');
+assertDriverWrite($db->query("SELECT CONCAT(FNAME, '|', COALESCE(RESIGN, 'null'), '|', UDATE) FROM employee_mt WHERE CODE = ' padded-code'")->fetchColumn() === 'Padded|null|2026-12-22 10:00:00');
+assertDriverWrite((int) $db->query("SELECT COUNT(*) FROM employee_mt_resign WHERE CODE = ' padded-code'")->fetchColumn() === 0);
+try {
+    $archive->restoreEmployee('padded-code', '2026-12-22 10:00:00');
+    throw new RuntimeException('Restored twice.');
+} catch (OutOfBoundsException $expected) {}
+// A resigned code that was issued again cannot be restored over the new holder.
+$db->exec("INSERT INTO employee_mt_resign (ID, CODE, EMPLOYEE_TYPE, EMPLOYEE_CODE, RESIGN) VALUES (9100, 'reused-code', 'KPN', 'KPN128', '2026-01-01')");
+try {
+    $archive->restoreEmployee('reused-code', '2026-12-22 10:00:00');
+    throw new RuntimeException('Restore over a reissued employee code accepted.');
+} catch (DomainException $expected) {}
 echo "Driver create, update, archive rollback, full-row copy and repeat archive checks passed.\n";

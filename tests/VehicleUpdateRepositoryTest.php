@@ -199,9 +199,11 @@ $validFields = [
     'DRIVER_CODE_OLD' => 'OLD-42',
     'OWNER_ADDRESS' => "Synthetic street'; DROP TABLE vehicles_data; --",
     'VH_GPS' => null,
-    'TAX_EXP_DATE' => '2569-02-28',
+    'TAX_EXP_DATE' => '2026-02-28',
 ];
 VehicleUpdateValidator::validateFields($validFields);
+// Form dates must already be C.E. (owner request 2026-12-22): a B.E. year is refused, not converted.
+vehicleUpdateReject(['TAX_EXP_DATE' => '2569-02-28']);
 vehicleUpdateReject(['ID' => 42]);
 vehicleUpdateReject(['VH_REGIS_PLATE' => 'NEW-PLATE']);
 vehicleUpdateReject(['VH_REGIS_PROVINCE' => 'New Province']);
@@ -254,7 +256,7 @@ $repository = new VehicleUpdateRepository($writeDb, $customerDb, static function
 vehicleUpdateAssert($repository->update(42, $validFields), 'Valid partial update failed.');
 vehicleUpdateAssert($writeDb->vehicles[42]['DRIVER_CODE_OLD'] === 'OLD-42', 'Editable DRIVER_CODE_OLD was not updated.');
 vehicleUpdateAssert($writeDb->vehicles[42]['VH_GPS'] === null, 'Nullable business field did not accept NULL.');
-vehicleUpdateAssert($writeDb->vehicles[42]['TAX_EXP_DATE'] === '2569-02-28', 'Valid Buddhist Era date was not preserved.');
+vehicleUpdateAssert($writeDb->vehicles[42]['TAX_EXP_DATE'] === '2026-02-28', 'Valid C.E. date was not preserved.');
 vehicleUpdateAssert($writeDb->vehicles[42]['UDATE'] === '2026-12-11 12:13:14', 'Backend timestamp was not applied.');
 vehicleUpdateAssert($writeDb->vehicles[42]['VH_REGIS_FILENAME'] === $fixtureRow['VH_REGIS_FILENAME'], 'Registration document reference changed.');
 vehicleUpdateAssert($writeDb->vehicles[42]['INRC_FILENAME'] === $fixtureRow['INRC_FILENAME'], 'Insurance document reference changed.');

@@ -10,5 +10,7 @@ $actor = VehicleInspectionEndpoint::begin('GET', Permission::VEHICLE_INSPECTION_
 VehicleInspectionEndpoint::run(static function () use ($actor): void {
     $id = VehicleInspectionInput::id($_GET['id'] ?? null);
     $store = VehicleInspectionEndpoint::store();
-    sendResponse(200, 'success', 'Inspection retrieved.', $store->getInspection($id, VehicleInspectionEndpoint::allowedCodes($store, $actor)));
+    $detail = $store->getInspection($id, VehicleInspectionEndpoint::allowedCodes($store, $actor));
+    $detail['notices'] = VehicleInspectionEndpoint::noticeStore()->forInspection($id);
+    sendResponse(200, 'success', 'Inspection retrieved.', $detail);
 });
