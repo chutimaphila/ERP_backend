@@ -133,6 +133,14 @@ function Assert-BackendManifest {
         $script:Allowed = @($candidate.files.path)
         $script:Release = $candidate.release
     }
+    if ($Manifest.release -ceq 'newerp-combined-20261222') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-combined-20261222.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '0609F95446B99B8E59AD1CD9D5E3D5FD1CC0F1395FB21DCB4B23C1EAE3D234AF') { throw 'Pinned combined release manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Combined release manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-admin-delete-20261222') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-admin-delete-20261222.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '81D73A6A7CBF8ECA1B513CF61D4FE22FBE183EE395DE5B545C39891FB7F7E203') { throw 'Pinned admin delete manifest rejected.' }

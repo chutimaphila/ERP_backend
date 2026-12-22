@@ -1,0 +1,348 @@
+{
+    "application": "NEWERP Backend",
+    "release": "newerp-combined-20261222",
+    "version": "newerp-combined-20261222",
+    "target": {
+        "host": "kpattgroup.com",
+        "protocol": "ExplicitTls",
+        "port": 21,
+        "username": "dev-kpatt-backend@kpattgroup.com",
+        "remoteRoot": "/",
+        "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+    },
+    "files": [
+        {
+            "path": "objects/Permission.php",
+            "destination": "/objects/Permission.php",
+            "size": 3986,
+            "sha256": "9b6a619de3ce357573e78de7c5603ea01a9e2da5b2823131a0210e645075765b",
+            "classification": "runtime",
+            "uploadOrder": 1,
+            "rollbackOrder": 37
+        },
+        {
+            "path": "objects/ArchiveEndpoint.php",
+            "destination": "/objects/ArchiveEndpoint.php",
+            "size": 4858,
+            "sha256": "5928e6afe312ac49a91bdddd7853b9e00946c586cf5aa9ab3a52452da2cba597",
+            "classification": "runtime",
+            "uploadOrder": 2,
+            "rollbackOrder": 36
+        },
+        {
+            "path": "objects/ArchiveRepository.php",
+            "destination": "/objects/ArchiveRepository.php",
+            "size": 6760,
+            "sha256": "23c4ade0486909bb7801f0282184f2dc805ffa600c658e2946e45297607df4bd",
+            "classification": "runtime",
+            "uploadOrder": 3,
+            "rollbackOrder": 35
+        },
+        {
+            "path": "objects/CorrectionNoticeMessage.php",
+            "destination": "/objects/CorrectionNoticeMessage.php",
+            "size": 8617,
+            "sha256": "110b487f7bc3f856e1e620f4f3f8ba0a6b9c25e5ccfb81b2f72deac08fd7be95",
+            "classification": "runtime",
+            "uploadOrder": 4,
+            "rollbackOrder": 34
+        },
+        {
+            "path": "objects/DailyCheckReport.php",
+            "destination": "/objects/DailyCheckReport.php",
+            "size": 4629,
+            "sha256": "e2bd0de6a867b33564f103333afdb588792367a0e0a192770a62e9460c4c5d43",
+            "classification": "runtime",
+            "uploadOrder": 5,
+            "rollbackOrder": 33
+        },
+        {
+            "path": "objects/DocumentReplaceRepository.php",
+            "destination": "/objects/DocumentReplaceRepository.php",
+            "size": 3568,
+            "sha256": "396acd3120885671f02e1e9c23111c44ab4a7bcd010c2a1b9746105f24cd6789",
+            "classification": "runtime",
+            "uploadOrder": 6,
+            "rollbackOrder": 32
+        },
+        {
+            "path": "objects/DriverSupportNotifier.php",
+            "destination": "/objects/DriverSupportNotifier.php",
+            "size": 2168,
+            "sha256": "3dca878092eee962415e5de4ed54ff6382ccee76e42a977511aa46deedb22db7",
+            "classification": "runtime",
+            "uploadOrder": 7,
+            "rollbackOrder": 31
+        },
+        {
+            "path": "objects/DriverWriteRepository.php",
+            "destination": "/objects/DriverWriteRepository.php",
+            "size": 15806,
+            "sha256": "8002d1bbcc01a08a17b97e81d3d4db1d49d1b6fe73c59a5111dc081991e973c0",
+            "classification": "runtime",
+            "uploadOrder": 8,
+            "rollbackOrder": 30
+        },
+        {
+            "path": "objects/KpnDriverClient.php",
+            "destination": "/objects/KpnDriverClient.php",
+            "size": 5545,
+            "sha256": "e1eb93adf705e946d9effcdb7fa409c69f6a0837bc4bf20898e1559dcc2bf52b",
+            "classification": "runtime",
+            "uploadOrder": 9,
+            "rollbackOrder": 29
+        },
+        {
+            "path": "objects/TripExtraLinks.php",
+            "destination": "/objects/TripExtraLinks.php",
+            "size": 8659,
+            "sha256": "ccf12a50f201c4bdca8d8066ee973952dc359440e316d901c845033d40ccc2b2",
+            "classification": "runtime",
+            "uploadOrder": 10,
+            "rollbackOrder": 28
+        },
+        {
+            "path": "objects/TripManagement.php",
+            "destination": "/objects/TripManagement.php",
+            "size": 18239,
+            "sha256": "76c151642e3cdadd4e7aec36767ae011c6ac25214b96968679d9346abd1c782d",
+            "classification": "runtime",
+            "uploadOrder": 11,
+            "rollbackOrder": 27
+        },
+        {
+            "path": "objects/TripSummary.php",
+            "destination": "/objects/TripSummary.php",
+            "size": 6867,
+            "sha256": "4bcd1b96115515fa8950aa90a9b30a2bbbb525de1440211bf37f35dda443de60",
+            "classification": "runtime",
+            "uploadOrder": 12,
+            "rollbackOrder": 26
+        },
+        {
+            "path": "objects/VehicleCreateValidator.php",
+            "destination": "/objects/VehicleCreateValidator.php",
+            "size": 6882,
+            "sha256": "68c372a0e51a36875ee4be22f5548993f12ab8cf2d6b6046f68aa2d3b2845180",
+            "classification": "runtime",
+            "uploadOrder": 13,
+            "rollbackOrder": 25
+        },
+        {
+            "path": "objects/VehicleInspectionEndpoint.php",
+            "destination": "/objects/VehicleInspectionEndpoint.php",
+            "size": 5957,
+            "sha256": "4b133ca7694810005d6173c7e3e75a7866c1c068c26a980b74785b829d8f2743",
+            "classification": "runtime",
+            "uploadOrder": 14,
+            "rollbackOrder": 24
+        },
+        {
+            "path": "objects/VehicleInspectionNoticeStore.php",
+            "destination": "/objects/VehicleInspectionNoticeStore.php",
+            "size": 11913,
+            "sha256": "0fccf504e8f6b4376568be0013aaca6449bc86a0456814f566440fd6c5a87fbb",
+            "classification": "runtime",
+            "uploadOrder": 15,
+            "rollbackOrder": 23
+        },
+        {
+            "path": "objects/VehicleUpdateValidator.php",
+            "destination": "/objects/VehicleUpdateValidator.php",
+            "size": 8008,
+            "sha256": "5acaa596395cb1e844dc0442ea764ac052f338fa3d99a5fe24648328794d47d1",
+            "classification": "runtime",
+            "uploadOrder": 16,
+            "rollbackOrder": 22
+        },
+        {
+            "path": "config/authorization.php",
+            "destination": "/config/authorization.php",
+            "size": 3774,
+            "sha256": "a7d67613d1fc61019ad8e050b1fe04939d4c7f4187aa67a7a2878784133714ae",
+            "classification": "runtime",
+            "uploadOrder": 17,
+            "rollbackOrder": 21
+        },
+        {
+            "path": "config/driver_support_notify.php",
+            "destination": "/config/driver_support_notify.php",
+            "size": 2386,
+            "sha256": "0ce0e2d01df5b79235c8bef732ead45a54bf536512f951bb24069278acf173ea",
+            "classification": "runtime",
+            "uploadOrder": 18,
+            "rollbackOrder": 20
+        },
+        {
+            "path": "middleware/require_daily_check_access.php",
+            "destination": "/middleware/require_daily_check_access.php",
+            "size": 1007,
+            "sha256": "50585ac7529c8fa73d8c5cf6100f50197fed2200a57ef61ea48eb4c1fe262e0d",
+            "classification": "runtime",
+            "uploadOrder": 19,
+            "rollbackOrder": 19
+        },
+        {
+            "path": "employee/archived.php",
+            "destination": "/employee/archived.php",
+            "size": 125,
+            "sha256": "5efe9baee86be084d980690eb314824a78e7fb51079b8c6746f71b1006f142ca",
+            "classification": "runtime",
+            "uploadOrder": 20,
+            "rollbackOrder": 18
+        },
+        {
+            "path": "employee/restore.php",
+            "destination": "/employee/restore.php",
+            "size": 132,
+            "sha256": "038f418d04e778f7b31d88d1d5facd3ebe181a134668d454a6f6497ff723169f",
+            "classification": "runtime",
+            "uploadOrder": 21,
+            "rollbackOrder": 17
+        },
+        {
+            "path": "trip/extra_link_create.php",
+            "destination": "/trip/extra_link_create.php",
+            "size": 3056,
+            "sha256": "45783db087604b63f8789badce44ea36a18c69261a5523baa479b50315900787",
+            "classification": "runtime",
+            "uploadOrder": 22,
+            "rollbackOrder": 16
+        },
+        {
+            "path": "trip/extra_link_revoke.php",
+            "destination": "/trip/extra_link_revoke.php",
+            "size": 3533,
+            "sha256": "41a38d2383d287a77fa264075be3b6cfc5459d2ca269baf2073b6c482c543367",
+            "classification": "runtime",
+            "uploadOrder": 23,
+            "rollbackOrder": 15
+        },
+        {
+            "path": "trip/extra_link_show.php",
+            "destination": "/trip/extra_link_show.php",
+            "size": 2910,
+            "sha256": "63b62a1d4fe958860bb9c451d43f9ea20312099526524b2160120af483f2fc66",
+            "classification": "runtime",
+            "uploadOrder": 24,
+            "rollbackOrder": 14
+        },
+        {
+            "path": "trip/extra_vehicles.php",
+            "destination": "/trip/extra_vehicles.php",
+            "size": 2434,
+            "sha256": "1e881b4afe09b68de7641bf607f43a2944b8d6193d84654a8dad70b9686c03bf",
+            "classification": "runtime",
+            "uploadOrder": 25,
+            "rollbackOrder": 13
+        },
+        {
+            "path": "vehicle-inspection/correction-notice-acknowledge.php",
+            "destination": "/vehicle-inspection/correction-notice-acknowledge.php",
+            "size": 837,
+            "sha256": "ecc1353d0f802fa25c6158e82317a7eeb33c3917410206158da53d70a2d43876",
+            "classification": "runtime",
+            "uploadOrder": 26,
+            "rollbackOrder": 12
+        },
+        {
+            "path": "vehicle-inspection/correction-notice-resend.php",
+            "destination": "/vehicle-inspection/correction-notice-resend.php",
+            "size": 977,
+            "sha256": "f1fefac89819e20ad1ae53841625b9de781bd99645c4daa37c9a28aa91a10054",
+            "classification": "runtime",
+            "uploadOrder": 27,
+            "rollbackOrder": 11
+        },
+        {
+            "path": "vehicle-inspection/correction-notices.php",
+            "destination": "/vehicle-inspection/correction-notices.php",
+            "size": 697,
+            "sha256": "c16dc1ff9a69bf25dc22888e7954a844cfa57d6154972f427646ceae08f51093",
+            "classification": "runtime",
+            "uploadOrder": 28,
+            "rollbackOrder": 10
+        },
+        {
+            "path": "vehicle-inspection/daily-check-companies.php",
+            "destination": "/vehicle-inspection/daily-check-companies.php",
+            "size": 1100,
+            "sha256": "6247ed7c62ffaf993b0193ef5dd4ff1ee52ff0021b90c4ac92e362717d8d4c28",
+            "classification": "runtime",
+            "uploadOrder": 29,
+            "rollbackOrder": 9
+        },
+        {
+            "path": "vehicle-inspection/daily-check.php",
+            "destination": "/vehicle-inspection/daily-check.php",
+            "size": 1422,
+            "sha256": "0737531e9633fbb11572eb1cad935350f5546385b514a0a451df9746483a0dd1",
+            "classification": "runtime",
+            "uploadOrder": 30,
+            "rollbackOrder": 8
+        },
+        {
+            "path": "vehicle-inspection/daily-checks.php",
+            "destination": "/vehicle-inspection/daily-checks.php",
+            "size": 1433,
+            "sha256": "0f1bdb753494377e2b654135d54b18ac0067737334e46cb54dbe1e07fa8454ea",
+            "classification": "runtime",
+            "uploadOrder": 31,
+            "rollbackOrder": 7
+        },
+        {
+            "path": "vehicle-inspection/driver-support-status.php",
+            "destination": "/vehicle-inspection/driver-support-status.php",
+            "size": 647,
+            "sha256": "eaa65293fd1482c55d83bfb8697d517d41d3d4e2bfd21a4edbd7f44f4fc802e8",
+            "classification": "runtime",
+            "uploadOrder": 32,
+            "rollbackOrder": 6
+        },
+        {
+            "path": "vehicle-inspection/inspection-create.php",
+            "destination": "/vehicle-inspection/inspection-create.php",
+            "size": 1230,
+            "sha256": "5392e667911d5461bf0c881f9ba5af57d1018ead2e1cdedcbac3f31817420435",
+            "classification": "runtime",
+            "uploadOrder": 33,
+            "rollbackOrder": 5
+        },
+        {
+            "path": "vehicle-inspection/inspection.php",
+            "destination": "/vehicle-inspection/inspection.php",
+            "size": 837,
+            "sha256": "0f6f3ce15a73721e073daf3b9ae128d544fad8acde1e933b836db07f83daec8a",
+            "classification": "runtime",
+            "uploadOrder": 34,
+            "rollbackOrder": 4
+        },
+        {
+            "path": "vehicle/archived.php",
+            "destination": "/vehicle/archived.php",
+            "size": 124,
+            "sha256": "64b6f99d028e154941a81f682ca79c8f1ee6b717795d4bebab14a987c3a66db2",
+            "classification": "runtime",
+            "uploadOrder": 35,
+            "rollbackOrder": 3
+        },
+        {
+            "path": "vehicle/restore.php",
+            "destination": "/vehicle/restore.php",
+            "size": 131,
+            "sha256": "53bc56718c816d393779d48b554c1a6d537960644ba6389261c9146334636e5a",
+            "classification": "runtime",
+            "uploadOrder": 36,
+            "rollbackOrder": 2
+        },
+        {
+            "path": "config/api_routes.php",
+            "destination": "/config/api_routes.php",
+            "size": 16468,
+            "sha256": "44d68814097ebc838be3815fc1dfc385c0b60ff65147771d0022faf009677184",
+            "classification": "runtime",
+            "uploadOrder": 37,
+            "rollbackOrder": 1
+        }
+    ]
+}
