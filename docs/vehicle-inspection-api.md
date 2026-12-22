@@ -175,3 +175,19 @@ A vehicle is checked (32 items) before the company takes it on. `pending` → `a
 | POST | `/api/vehicle-inspection/registrations/delete` | write | `{ id }` | 200; 409 once decided |
 | POST | `/api/vehicle-inspection/registrations/decide` | registration_approve | `{ id, decision: accepted\|rejected }` | 200; 409 once decided or when accepting one that did not pass |
 | POST | `/api/vehicle-inspection/registrations/receive` | registration_receive | `{ id }` | 200; 409 unless accepted and not yet received |
+
+## Daily vehicle checks (รายงานตรวจรถประจำวัน, 2026-12-22)
+
+Read-only pass-through to the KPN DRIVER partner API (`KPN_DRIVER_API_*`, same connection as Trip Management). Nothing is stored in ERP.
+
+Access: `vehicle_inspection.read` and either `vehicle_inspection.write` or no `vehicle_inspection.acknowledge` (Maintenance, AdminIT; not Operation, owner 2026-12-22). Checked in `middleware/require_daily_check_access.php` with `DailyCheckReport::allowed`. Production standalone session only, like Trip Management.
+
+| Route | KPN DRIVER call | Answer `data` |
+|---|---|---|
+| `GET /api/vehicle-inspection/daily-checks/companies` | `GET /companies` | `companies`: short names, sorted |
+| `GET /api/vehicle-inspection/daily-checks?company=&date=Y-m-d` | `GET /inspections?company=&date=` | `company`, `date`, `inspections` (failed items only) |
+| `GET /api/vehicle-inspection/daily-check?id=` | `GET /inspections/{id}` | `inspection` with `items` (every item); 404 `NOT_FOUND` |
+
+Fields passed on per check: `id, busNo, plate, date, submittedAt, submittedAtThai, driver{name, employeeCode}, formVersion, odometer, vehicleType, licenseType, passed, itemCount, failedItems[{no,name,note}], addition` (+ `items[{no,name,note,passed}]` in the detail). Anything else KPN DRIVER sends is dropped.
+
+KPN DRIVER may give a check a new id when the driver deletes and resends it the same day; the page then reloads the day. Errors: 400 `INVALID_REQUEST`, 403 `PERMISSION_DENIED`, 503 `TRIP_SERVICE_UNAVAILABLE` / `TRIP_ACCESS_UNAVAILABLE`.

@@ -52,7 +52,7 @@ final class KpnDriverClient
      */
     public function request(string $method, string $path, array $query = [], ?array $payload = null): array
     {
-        if (!in_array($method, ['GET', 'POST'], true) || preg_match('#\A/[a-z/-]+\z#', $path) !== 1) {
+        if (!in_array($method, ['GET', 'POST'], true) || preg_match('#\A/[a-z0-9/-]+\z#', $path) !== 1) {
             throw new InvalidArgumentException('Invalid KPN DRIVER request.');
         }
         $url = $this->baseUrl . $path . ($query === [] ? '' : '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986));
