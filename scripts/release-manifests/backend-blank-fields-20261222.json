@@ -1,0 +1,42 @@
+{
+    "application":  "NEWERP Backend",
+    "release":  "newerp-blank-fields-20261222",
+    "version":  "newerp-blank-fields-20261222",
+    "target":  {
+                   "host":  "kpattgroup.com",
+                   "protocol":  "ExplicitTls",
+                   "port":  21,
+                   "username":  "dev-kpatt-backend@kpattgroup.com",
+                   "remoteRoot":  "/",
+                   "physicalRoot":  "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+               },
+    "files":  [
+                  {
+                      "path":  "objects/VehicleCreateValidator.php",
+                      "destination":  "/objects/VehicleCreateValidator.php",
+                      "size":  6539,
+                      "sha256":  "a6aeebc51c3cbc067781a3c5f65e8c459c9c73666d126ded5528d39a901ceaf6",
+                      "classification":  "runtime",
+                      "uploadOrder":  1,
+                      "rollbackOrder":  3
+                  },
+                  {
+                      "path":  "objects/VehicleCreateRepository.php",
+                      "destination":  "/objects/VehicleCreateRepository.php",
+                      "size":  5109,
+                      "sha256":  "2a49f5a97638ea3f03304b0da44a97b8423c061c0c4cb561476056b532973b5a",
+                      "classification":  "runtime",
+                      "uploadOrder":  2,
+                      "rollbackOrder":  2
+                  },
+                  {
+                      "path":  "objects/DriverWriteRepository.php",
+                      "destination":  "/objects/DriverWriteRepository.php",
+                      "size":  15166,
+                      "sha256":  "3ad2ca28273905c3a7170609bc31ab2af80dffc6b38d8d7a2a7aaa8e4b6339a8",
+                      "classification":  "runtime",
+                      "uploadOrder":  3,
+                      "rollbackOrder":  1
+                  }
+              ]
+}

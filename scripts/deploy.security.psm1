@@ -125,6 +125,14 @@ function Assert-BackendManifest {
         $script:Allowed = @($candidate.files.path)
         $script:Release = $candidate.release
     }
+    if ($Manifest.release -ceq 'newerp-blank-fields-20261222') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-blank-fields-20261222.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine 'C7A838C292E76C5323E9AF061B9E96C2FE1D80922596CDED408F0AFCDC369594') { throw 'Pinned blank fields manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Blank fields manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-vehicle-customer-clear-20261222') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-vehicle-customer-clear-20261222.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine 'C0633D3B0B0D92237D9F8A6A43B129B13B6C065127843ABB4054C068B146DB74') { throw 'Pinned vehicle customer clear manifest rejected.' }
