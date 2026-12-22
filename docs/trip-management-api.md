@@ -14,6 +14,8 @@ The data lives in KPN DRIVER. This Backend only checks the ERP session and permi
 | POST | `/api/trip/confirm` | `trip.confirm` | OP confirms a round for the driver (2026-12-14) |
 | POST | `/api/trip/cut` | `trip.cut` | OP cuts a round: not counted, can't be undone (2026-12-14) |
 | GET | `/api/trip/summary?company=&from=&to=` | `trip.read` | One factory's rounds over a period (at most 31 days) for "สรุปเที่ยววิ่ง" |
+| GET | `/api/trip/extra-vehicles?company=&date=` | `trip.read` | The day's extra vehicles (รถเสริม) for "ลิงก์รถเสริม" (2026-12-22) |
+| POST | `/api/trip/extra-link`, `/extra-link/show`, `/extra-link/revoke` | `trip.confirm` | Make / show again / cancel an extra vehicle's link + code (2026-12-22) |
 
 Authorization follows Vehicle Information exactly (`middleware/require_trip_permission.php`): Production standalone ERP session only, the role is read from the refreshed server-side principal (`StandalonePrincipalResolver`), never from the client. Outside Production the routes answer 503 `TRIP_ACCESS_UNAVAILABLE` (fail closed).
 
@@ -234,6 +236,44 @@ Errors of confirm / cut (`data.code`), besides 400 / 401 / 403 / 415 / 503 as fo
 | 409 | `TRIP_CUT` | The round was cut (also answered by unlock) |
 | 409 | `TRIP_REMOVED_FROM_PLAN` | The round left the plan |
 | 409 | `TRIP_OUTSIDE_BILLING_CYCLE` | The day is in a billing cycle that has ended |
+
+## Extra vehicles: "ลิงก์รถเสริม" (2026-12-22)
+
+An extra vehicle (รถเสริม) is driven by an outside driver with no employee code and no LINE. KPN DRIVER marks it from Bus Master (the plate field says "รถเสริม", e.g. AFT12, FC02, S12) until the queue system marks it in the plan. OP makes a **link + 6-digit code** for one vehicle's day on the page **OPERATION CONTROL → ลิงก์รถเสริม** (`/app/operation-control/extra-links`) and sends both to the driver. The driver opens the link on any phone, types the code (5 wrong codes lock the link) and presses "ยืนยันวิ่งแล้ว" on each round, from 30 minutes before departure until the link ends (the end of the next day, Bangkok time). A new link for the same vehicle-day cancels the old one. A round confirmed from a link counts as run for the factory, never for an employee.
+
+On จัดการเที่ยววิ่ง the bus column of such a round reads "รถเสริม" with the driver's name OP typed; on สรุปเที่ยววิ่ง every extra vehicle's rounds go into one "รถเสริม" column after the last bus.
+
+| Method | Route | Permission | Purpose |
+| --- | --- | --- | --- |
+| GET | `/api/trip/extra-vehicles?company=&date=` | `trip.read` | The day's extra vehicles with their rounds and link (never the code) |
+| POST | `/api/trip/extra-link` `{ company, date, busNo, driverName?, plate? }` | `trip.confirm` | Make the link + code |
+| POST | `/api/trip/extra-link/show` `{ id }` | `trip.confirm` | The link + code again (to resend) |
+| POST | `/api/trip/extra-link/revoke` `{ id }` | `trip.confirm` | The link and code stop working |
+
+The three POST routes need Origin + JSON + CSRF like unlock. The code lets anyone holding the link confirm the vehicle's rounds, so it is only given through POST to a user who may confirm rounds, and `show` / `revoke` first read the link and check its factory against the user's scope (another factory = 403 `PERMISSION_DENIED`, nothing passed on or cancelled). "Who made the link" comes from the server session.
+
+`GET /api/trip/extra-vehicles` → `data`:
+```json
+{ "company": "AFT", "date": "2026-12-22", "today": "2026-12-22", "vehicles": [{
+  "busNo": "AFT12", "passengerCount": 14, "confirmed": 1, "total": 2,
+  "rounds": [{ "roundTime": "08:00", "direction": "in", "route": "…", "from": "…", "to": "…", "passengerCount": 9,
+               "status": "confirmed", "confirmedAt": "2026-12-22T01:05:00Z" }],
+  "link": { "id": 7, "company": "AFT", "date": "2026-12-22", "busNo": "AFT12", "driverName": "สมชาย ใจดี", "plate": "1กข 1234",
+            "state": "active", "validUntil": "2026-12-23T16:59:59Z", "lastLoginAt": null, "createdBy": "OP A", "createdAt": "…" } }] }
+```
+Round `status`: `upcoming` · `open` · `confirmed` · `missed` · `cut`. Link `state`: `active` · `locked` (5 wrong codes) · `revoked` · `expired`. A coming day uses the queue system's plan ahead, so a link can be made the day before.
+
+`POST /api/trip/extra-link` and `/show` → 200 `data = { link, code, url }` (`code` = 6 digits, `url` = `https://…/kpndriver/x/…`). `/revoke` → 200 `{ revoked: true, id }`.
+
+| HTTP | Code | When |
+| --- | --- | --- |
+| 404 | `EXTRA_NOT_FOUND` | Create: the vehicle has no round that day · show / revoke: no such link |
+| 422 | `EXTRA_TOO_OLD` | Create: a day before yesterday |
+| 409 | `EXTRA_LINK_REVOKED` | Show / revoke: the link was cancelled (or replaced by a newer one) |
+
+Files: new `objects/TripExtraLinks.php`, `trip/extra_vehicles.php`, `trip/extra_link_create.php`, `trip/extra_link_show.php`, `trip/extra_link_revoke.php`, `tests/TripExtraLinksTest.php`; changed `config/api_routes.php` (4 routes), `objects/TripManagement.php` / `objects/TripSummary.php` (`extraVehicle`, `extraLink` on rows; `extraVehicle` on the summary's vehicles), `tests/TripAuthorizationContractTest.php`, `tests/TripSummaryTest.php`. The deploy file list and a new release manifest must add the new files.
+
+KPN DRIVER side (`docs/partner-api.md` 3.12): `GET /extra-vehicles?company=&date=`, `POST /extra-vehicles/link`, `GET /extra-vehicles/link?id=`, `POST /extra-vehicles/revoke { id }`; `/trips` rows carry `extraVehicle` + `extraLink`, `/drivers` rows carry `extraVehicle`.
 
 ## Files
 
