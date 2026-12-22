@@ -133,6 +133,14 @@ function Assert-BackendManifest {
         $script:Allowed = @($candidate.files.path)
         $script:Release = $candidate.release
     }
+    if ($Manifest.release -ceq 'newerp-driver-resign-20261222') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-driver-resign-20261222.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine 'F33E77673AB59D491F51329F0CF66F9168DD3BA25A358ACEDCEF8ED30BBF21C4') { throw 'Pinned driver resign manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Driver resign manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-combined-20261222') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-combined-20261222.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '0609F95446B99B8E59AD1CD9D5E3D5FD1CC0F1395FB21DCB4B23C1EAE3D234AF') { throw 'Pinned combined release manifest rejected.' }

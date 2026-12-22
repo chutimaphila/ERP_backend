@@ -226,6 +226,9 @@ try {
     $archive->restoreEmployee('padded-code', '2026-12-22 10:00:00');
     throw new RuntimeException('Restored twice.');
 } catch (OutOfBoundsException $expected) {}
+// A restored employee can be deleted again.
+$repository->save('resign', 'padded-code', [], [], 'Synthetic reason again');
+assertDriverWrite((int) $db->query("SELECT COUNT(*) FROM employee_mt WHERE CODE = ' padded-code'")->fetchColumn() === 0);
 // A resigned code that was issued again cannot be restored over the new holder.
 $db->exec("INSERT INTO employee_mt_resign (ID, CODE, EMPLOYEE_TYPE, EMPLOYEE_CODE, RESIGN) VALUES (9100, 'reused-code', 'KPN', 'KPN128', '2026-01-01')");
 try {

@@ -1,0 +1,24 @@
+{
+    "application": "NEWERP Backend",
+    "release": "newerp-driver-resign-20261222",
+    "version": "newerp-driver-resign-20261222",
+    "target": {
+        "host": "kpattgroup.com",
+        "protocol": "ExplicitTls",
+        "port": 21,
+        "username": "dev-kpatt-backend@kpattgroup.com",
+        "remoteRoot": "/",
+        "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+    },
+    "files": [
+        {
+            "path": "driver/resign.php",
+            "destination": "/driver/resign.php",
+            "size": 130,
+            "sha256": "79b532ab1ea2825d4d660bbfda0dd7dfd8001e40e7e75da72d8669ce42c9d8d2",
+            "classification": "runtime",
+            "uploadOrder": 1,
+            "rollbackOrder": 1
+        }
+    ]
+}
