@@ -1,0 +1,24 @@
+{
+    "application":  "NEWERP Backend",
+    "release":  "newerp-admin-delete-20261222",
+    "version":  "newerp-admin-delete-20261222",
+    "target":  {
+                   "host":  "kpattgroup.com",
+                   "protocol":  "ExplicitTls",
+                   "port":  21,
+                   "username":  "dev-kpatt-backend@kpattgroup.com",
+                   "remoteRoot":  "/",
+                   "physicalRoot":  "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+               },
+    "files":  [
+                  {
+                      "path":  "config/authorization.php",
+                      "destination":  "/config/authorization.php",
+                      "size":  3543,
+                      "sha256":  "9c297b821316b4bd4c60a1b94eeb67e8dc651c1cecfcb4f4c27041a55b4eb2e7",
+                      "classification":  "runtime",
+                      "uploadOrder":  1,
+                      "rollbackOrder":  1
+                  }
+              ]
+}

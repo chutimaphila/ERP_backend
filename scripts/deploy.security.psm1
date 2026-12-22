@@ -133,6 +133,14 @@ function Assert-BackendManifest {
         $script:Allowed = @($candidate.files.path)
         $script:Release = $candidate.release
     }
+    if ($Manifest.release -ceq 'newerp-admin-delete-20261222') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-admin-delete-20261222.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '81D73A6A7CBF8ECA1B513CF61D4FE22FBE183EE395DE5B545C39891FB7F7E203') { throw 'Pinned admin delete manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Admin delete manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-blank-dates-20261222') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-blank-dates-20261222.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '56E4A2F8D1A5FFE8E93FE9D0E0F8C6D7814A926572F4C505DF0039605F3AB56C') { throw 'Pinned blank fields manifest rejected.' }
