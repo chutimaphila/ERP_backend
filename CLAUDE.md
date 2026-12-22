@@ -17,6 +17,7 @@
 - Production auth is enabled in the Production .env (owner confirmed 2026-12-15). .env.example keeps the safe defaults (STANDALONE_ERP_AUTH_ENABLED=false, deny_all) for new machines; see docs/deployment.md.
 - Roles: config/authorization.php is the source to check.
 - trip.read / trip.unlock / trip.confirm / trip.cut: AdminIT, Operation, Managing Director only (unlock, confirm and cut need Origin + CSRF).
+- ลิงก์รถเสริม (extra vehicles, docs/trip-management-api.md): the list needs trip.read; making / showing / cancelling a link + code needs trip.confirm, Origin + CSRF and the factory scope (the code lets its holder confirm the vehicle's rounds).
 - conduct.read / conduct.write (คะแนนความประพฤติ, docs/conduct-score-api.md): AdminIT, Operation, Managing Director only (record and cancel need Origin + CSRF). Handlers live in trip/conduct_*.php.
 
 ## Feature flags: keep off

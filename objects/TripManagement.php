@@ -222,6 +222,9 @@ final class TripManagement
                 // OP confirmed it for the driver / OP cut it (2026-12-14)
                 'opConfirm' => self::opAction($trip['opConfirm'] ?? null),
                 'cut' => self::opAction($trip['cut'] ?? null),
+                // an extra vehicle (รถเสริม, 2026-12-22): the bus column reads "รถเสริม"; its link's driver name / plate
+                'extraVehicle' => ($trip['extraVehicle'] ?? false) === true,
+                'extraLink' => self::extraLink($trip['extraLink'] ?? null),
                 // any missed round of today or before (2026-12-14: no day limit, a round with no driver too)
                 'canUnlock' => $status === 'missed' && !$removed && $date !== '' && $date <= $today,
                 // KPN DRIVER still refuses a day outside the current billing cycle, or a round before its scan window
@@ -383,6 +386,21 @@ final class TripManagement
         }
 
         return ['name' => self::nullableText($value, 'name'), 'employeeCode' => self::nullableText($value, 'employeeCode')];
+    }
+
+    /**
+     * The link OP made for an extra vehicle's day: who drives it (as OP typed) · null = no link. Never the code.
+     *
+     * @param mixed $value
+     * @return array{id: int, driverName: string|null, plate: string|null}|null
+     */
+    public static function extraLink($value): ?array
+    {
+        if (!is_array($value) || !is_int($value['id'] ?? null)) {
+            return null;
+        }
+
+        return ['id' => $value['id'], 'driverName' => self::nullableText($value, 'driverName'), 'plate' => self::nullableText($value, 'plate')];
     }
 
     /** @param array<mixed> $row */
