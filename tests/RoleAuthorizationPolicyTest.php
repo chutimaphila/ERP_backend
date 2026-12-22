@@ -394,6 +394,14 @@ foreach ($vehicleRoles as $role) {
     if (in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true)) {
         $expectedProductionPolicy[$role][] = Permission::CHECKIN_USE;
     }
+    // Resigned employee and deleted vehicle archives: list and restore for Admin, AdminHR and AdminIT;
+    // resignation reasons for AdminHR and AdminIT only (owner rule 2026-12-19).
+    if (in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true)) {
+        array_push($expectedProductionPolicy[$role], Permission::ARCHIVE_READ, Permission::ARCHIVE_RESTORE);
+    }
+    if (in_array($role, ['AdminHR', 'AdminIT'], true)) {
+        $expectedProductionPolicy[$role][] = Permission::ARCHIVE_REASON_READ;
+    }
 }
 rolePolicyAssert($productionPolicy === $expectedProductionPolicy, 'Production role policy does not match the approved Driver privacy permissions.');
 $productionPolicyObject = RoleAuthorizationPolicy::fromArray($productionPolicy);

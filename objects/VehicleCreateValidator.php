@@ -95,6 +95,11 @@ final class VehicleCreateValidator
                 if (!is_string($value) || VehicleExpiryPolicy::normalizeDate($value) === null) {
                     throw new VehicleCreateValidationException('Date field must contain a valid SQL date: ' . $field . '.');
                 }
+                // normalizeDate quietly converts B.E. years; form input must already be C.E.
+                $year = (int) substr($value, 0, 4);
+                if ($year < 1900 || $year > 2100) {
+                    throw new VehicleCreateValidationException('Use a C.E. year (1900-2100), not B.E.: ' . $field . '.');
+                }
                 continue;
             }
             if (!is_string($value) || preg_match('//u', $value) !== 1) {

@@ -63,6 +63,13 @@ final class DriverWriteRepository
         $this->scope = $scope;
     }
 
+    /** Form dates must use the Gregorian (C.E.) year; 2569 is a Buddhist-era year typed by mistake. */
+    public static function isGregorianYear(string $date): bool
+    {
+        $year = (int) substr($date, 0, 4);
+        return $year >= 1900 && $year <= 2100;
+    }
+
     public static function inScope(string $scope, ?string $position): bool
     {
         $isDriver = in_array(trim((string) $position), Driver::DRIVER_TYPES, true);
@@ -104,8 +111,11 @@ final class DriverWriteRepository
             $value = trim($value);
             if ($rules[$key] === 0) {
                 $date = DateTimeImmutable::createFromFormat('!Y-m-d', $value);
-                if (!$date || $date->format('Y-m-d') !== $value || (int) substr($value, 0, 4) < 1000) {
+                if (!$date || $date->format('Y-m-d') !== $value) {
                     throw new InvalidArgumentException('Invalid date: ' . $key);
+                }
+                if (!self::isGregorianYear($value)) {
+                    throw new InvalidArgumentException('Use a C.E. year (1900-2100), not B.E.: ' . $key);
                 }
             } elseif (preg_match_all('/./us', $value) > $rules[$key]) {
                 throw new InvalidArgumentException('Employee field too long: ' . $key);
@@ -169,13 +179,15 @@ final class DriverWriteRepository
                 $this->assertRfidFree($fields['RFID'] ?? null, 0);
                 $code = $this->insertEmployee($fields, $now);
             } else {
-                $lookup = $this->db->prepare('SELECT ID, POSIT, RESIGN FROM employee_mt WHERE CODE = ? FOR UPDATE');
-                $lookup->execute([$code]);
+                // TRIM matches the read routes: legacy CODE values may carry padding the list never shows.
+                $lookup = $this->db->prepare('SELECT ID, CODE, POSIT, RESIGN FROM employee_mt WHERE TRIM(CODE) = ? FOR UPDATE');
+                $lookup->execute([trim((string) $code)]);
                 $rows = $lookup->fetchAll(PDO::FETCH_ASSOC);
                 if (count($rows) > 1) throw new DomainException('Ambiguous employee code.');
                 if (!$rows || $rows[0]['RESIGN'] !== null || !self::inScope($this->scope, $rows[0]['POSIT'])) {
                     throw new OutOfBoundsException('Missing active employee.');
                 }
+                $code = $rows[0]['CODE'];
                 if ($action === 'resign') {
                     $this->archiveEmployee($code, $now, self::validateReason($reason));
                 } elseif ($action === 'update') {

@@ -39,6 +39,10 @@ final class Permission
     // Supervisor-level Maintenance (RoleAuthorizationPolicy::permissionsFor) and AdminIT confirm a new subcontract vehicle
     public const VEHICLE_INSPECTION_REGISTRATION_APPROVE = 'vehicle_inspection.registration_approve';
     public const CHECKIN_USE = 'checkin.use';
+    // Resigned employees and deleted vehicles: list and restore; reasons are narrower (owner rule 2026-12-19).
+    public const ARCHIVE_READ = 'archive.read';
+    public const ARCHIVE_RESTORE = 'archive.restore';
+    public const ARCHIVE_REASON_READ = 'archive.reason.read';
 
     /** @param mixed $permission */
     public static function isKnown($permission): bool
@@ -76,6 +80,9 @@ final class Permission
             self::VEHICLE_INSPECTION_REGISTRATION_RECEIVE,
             self::VEHICLE_INSPECTION_REGISTRATION_APPROVE,
             self::CHECKIN_USE,
+            self::ARCHIVE_READ,
+            self::ARCHIVE_RESTORE,
+            self::ARCHIVE_REASON_READ,
         ], true);
     }
 }
