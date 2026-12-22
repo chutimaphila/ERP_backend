@@ -6,6 +6,7 @@
 -- Run once on kpattgroup_admin with an account allowed to GRANT. Not run by the app.
 -- The write account is kpattgroup_vehicle on Production and local (user decision 2026-12-22).
 -- Local 127.0.0.1:3307: already granted 2026-12-22.
+-- Production: not needed. The hosting panel shows kpattgroup_vehicle with full access to kpattgroup_admin (2026-12-22).
 -- Replace <write_account> and <host> with the real account (do not commit them). Until this runs,
 -- restore answers 503 "Restore is not enabled on the database yet." (MySQL error 1142).
 -- Rollback: REVOKE DELETE ON kpattgroup_admin.employee_mt_resign FROM '<write_account>'@'<host>';
