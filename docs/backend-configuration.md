@@ -40,6 +40,10 @@
 | `ERP_ACCOUNT_ELIGIBILITY_POLICY` | เลือก Production account eligibility | ไม่บังคับ; `deny_all` | `deny_all` | รับเฉพาะ `deny_all` หรือ `mapped_user`; `mapped_user` ต้องได้รับ IT approval |
 | `DRIVER_SUPPORT_ENABLED` | เปิด Driver Support | ไม่บังคับ; false | false | ปิดจนได้รับอนุมัติ |
 | `DRIVER_SUPPORT_API_KEY` | Service API key | บังคับเมื่อเปิด Driver Support | 64 ตัวอักษร hex พิมพ์เล็ก | เก็บใน secret manager ไม่ commit/log |
+| `DRIVER_SUPPORT_NOTIFY_ENABLED` | ส่งแจ้งเตือนรายการแก้ไขรถไป Driver Support | ไม่บังคับ; false | false | ปิดจนทีม Driver Support มี endpoint และได้รับอนุมัติ |
+| `DRIVER_SUPPORT_NOTIFY_URL` | URL เต็มของ endpoint รับแจ้งเตือนฝั่ง Driver Support | บังคับเมื่อเปิด | HTTPS, ไม่มี query, ส่วนท้ายของ path เป็น a-z และ - | ได้จากทีม Driver Support |
+| `DRIVER_SUPPORT_NOTIFY_TOKEN` | Bearer token สำหรับส่งแจ้งเตือน (คนละค่ากับ `DRIVER_SUPPORT_API_KEY`) | บังคับเมื่อเปิด | 32–512 ตัวอักษรที่พิมพ์ได้ | เก็บใน secret manager ไม่ commit/log |
+| `DRIVER_SUPPORT_NOTIFY_TIMEOUT` | วินาทีที่รอ Driver Support ตอบ (ส่งระหว่างบันทึกผลตรวจ) | ไม่บังคับ; 5 | 5 | 1–99 |
 | `DRIVER_FILE_INTEGRATION_ENABLED` | เปิด Employee File API | ไม่บังคับ; false | false จนอนุมัติบัญชีทดสอบ | false จนอนุมัติ auth, eligibility และ upstream access |
 | `DRIVER_FILE_LOCAL_M365_TENANT_ID` | Tenant GUID ที่อนุญาตอ่านไฟล์ | เมื่อทดสอบไฟล์ที่อนุมัติ | GUID ที่ IT อนุมัติ | ไม่ตั้งใน Production |
 | `DRIVER_FILE_LOCAL_M365_OBJECT_ID` | Object GUID ของบัญชีทดสอบ | เมื่อทดสอบไฟล์ที่อนุมัติ | GUID ที่ IT อนุมัติ | ไม่ตั้งใน Production |
