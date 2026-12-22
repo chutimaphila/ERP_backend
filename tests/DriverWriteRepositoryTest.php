@@ -73,14 +73,14 @@ try {
 } catch (InvalidArgumentException $expected) {}
 assertDriverWrite(DriverWriteRepository::validate(['M_CUSTOMER' => null], false, 'employee') === ['M_CUSTOMER' => null]);
 assertDriverWrite(DriverWriteRepository::validate(['M_CUSTOMER' => 'CL001'], false) === ['M_CUSTOMER' => 'CL001']);
-// Only POSIT, EMPLOYEE_TYPE, FNAME, LNAME, IDENNO, BDATE (NOT NULL date) and REGISTOR (NOT NULL date) are mandatory on create.
+// Only POSIT, EMPLOYEE_TYPE, FNAME, LNAME and IDENNO are mandatory on create; BDATE and REGISTOR may be null.
 $minimal = ['EMPLOYEE_TYPE'=>'SUB', 'FNAME'=>'Test', 'LNAME'=>'Fixture', 'POSIT'=>'Accountant',
     'BDATE'=>'2000-01-01', 'REGISTOR'=>'2026-01-01', 'IDENNO'=>'0000000000000'];
 $blankFilled = DriverWriteRepository::validate($minimal, true, 'employee');
 foreach (['TITLE_NAME', 'DEPT', 'TEL', 'ADDRESS', 'DISTRICTS', 'AMPHURES', 'PROVINCES', 'ZIPCODE'] as $blankable) {
     assertDriverWrite($blankFilled[$blankable] === '');
 }
-foreach (['POSIT', 'FNAME', 'LNAME', 'IDENNO', 'BDATE', 'REGISTOR'] as $mandatory) {
+foreach (['POSIT', 'FNAME', 'LNAME', 'IDENNO'] as $mandatory) {
     $missing = $minimal;
     unset($missing[$mandatory]);
     try {

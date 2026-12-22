@@ -12,11 +12,9 @@ final class DriverWriteRepository
         'FNAME' => 50,
         'LNAME' => 50,
         'POSIT' => 50,
-        'BDATE' => 0,
-        'REGISTOR' => 0,
         'IDENNO' => 13,
     ];
-    /** NOT NULL text columns that may be left blank: a blank (or null) is stored as ''. BDATE and REGISTOR are NOT NULL dates, so they stay required. */
+    /** NOT NULL text columns that may be left blank: a blank (or null) is stored as ''. */
     private const BLANKABLE = [
         'TITLE_NAME' => 6,
         'DEPT' => 50,
@@ -27,7 +25,8 @@ final class DriverWriteRepository
         'PROVINCES' => 20,
         'ZIPCODE' => 20,
     ];
-    private const OPTIONAL = ['DRIVER_LC_NO' => 50, 'DRIVER_LC_TYPE' => 50, 'DRIVER_LC_EXP' => 0,
+    // BDATE and REGISTOR are NOT NULL dates until migration 20261222_employee_blank_dates.sql runs; blank means NULL.
+    private const OPTIONAL = ['BDATE' => 0, 'REGISTOR' => 0, 'DRIVER_LC_NO' => 50, 'DRIVER_LC_TYPE' => 50, 'DRIVER_LC_EXP' => 0,
         'EnglishTitlename' => 5,
         'EnglishFirstname' => 50,
         'EnglishLastname' => 50,
