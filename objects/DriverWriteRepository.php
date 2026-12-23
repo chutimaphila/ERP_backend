@@ -51,6 +51,7 @@ final class DriverWriteRepository
      * From this date on, a code belongs to one person forever. SUB codes are never reused.
      */
     private const KPN_CODE_KEPT_FROM = '2026-12-22';
+    private const MAIN_SERIES_GAP = 10;
     private const KEPT_ARCHIVE_SQL = "(COALESCE(EMPLOYEE_TYPE, '') <> 'KPN' OR RESIGN >= '" . self::KPN_CODE_KEPT_FROM . "')";
     private PDO $db;
     private string $scope;
@@ -261,7 +262,7 @@ final class DriverWriteRepository
             UNION SELECT EMPLOYEE_CODE FROM employee_mt_resign WHERE EMPLOYEE_TYPE = ? AND ' . self::KEPT_ARCHIVE_SQL);
         $query->execute([$fields['EMPLOYEE_TYPE'], $fields['EMPLOYEE_TYPE']]);
         $previous = $query->fetchAll(PDO::FETCH_COLUMN);
-        $next = self::nextEmployeeCode($previous);
+        $next = self::nextEmployeeCode($previous, $fields['EMPLOYEE_TYPE'] === 'KPN');
         $exists = $this->db->prepare('SELECT 1 FROM employee_mt WHERE EMPLOYEE_CODE = ?
             UNION ALL SELECT 1 FROM employee_mt_resign WHERE EMPLOYEE_CODE = ? AND ' . self::KEPT_ARCHIVE_SQL . ' LIMIT 1');
         $exists->execute([$next, $next]);
@@ -278,11 +279,18 @@ final class DriverWriteRepository
         return $fields['CODE'];
     }
 
-    public static function nextEmployeeCode(array $previous): string
+    /**
+     * Highest suffix + 1. With $mainSeriesOnly (KPN), codes far above the main run are skipped: people
+     * restored from the old KPN numbering keep codes like KPN393, and new codes continue after KPN128
+     * (user decision 2026-12-23). The run ends at the first jump of more than MAIN_SERIES_GAP numbers;
+     * the next code is the first number after it that nobody uses.
+     */
+    public static function nextEmployeeCode(array $previous, bool $mainSeriesOnly = false): string
     {
         $prefix = null;
         $maximum = -1;
         $width = 0;
+        $used = [];
         foreach ($previous as $code) {
             if (!is_string($code) || !preg_match('/\A([^0-9]*)([0-9]+)\z/u', trim($code), $parts)) {
                 throw new DomainException('Employee code series is not defined.');
@@ -290,13 +298,24 @@ final class DriverWriteRepository
             if ($prefix !== null && $parts[1] !== $prefix) throw new DomainException('Ambiguous employee code series.');
             $prefix = $parts[1];
             $number = (int) $parts[2];
+            $used[$number] = true;
             if ($number >= $maximum) {
                 $width = $number === $maximum ? max($width, strlen($parts[2])) : strlen($parts[2]);
                 $maximum = $number;
             }
         }
         if ($maximum < 0) throw new DomainException('Employee type has no existing code series.');
-        $next = $prefix . str_pad((string) ($maximum + 1), $width, '0', STR_PAD_LEFT);
+        $number = $maximum + 1;
+        if ($mainSeriesOnly) {
+            ksort($used);
+            $end = null;
+            foreach (array_keys($used) as $value) {
+                if ($end !== null && $value - $end > self::MAIN_SERIES_GAP) break;
+                $end = $value;
+            }
+            for ($number = $end + 1; isset($used[$number]); $number++);
+        }
+        $next = $prefix . str_pad((string) $number, $width, '0', STR_PAD_LEFT);
         if (preg_match_all('/./us', $next) > 6) throw new DomainException('Employee code series exhausted.');
         return $next;
     }

@@ -12,6 +12,12 @@ function assertDriverWrite(bool $passed): void
 
 assertDriverWrite(DriverWriteRepository::nextEmployeeCode(['SUB625', 'SUB626']) === 'SUB627');
 assertDriverWrite(DriverWriteRepository::nextEmployeeCode(['000999']) === '001000');
+// KPN: restored old-series codes (393, 394) do not move the counter; gaps inside the run (079) stay unused.
+$kpn = array_map(static function ($n) { return sprintf('KPN%03d', $n); }, array_merge(range(1, 78), range(80, 128), [393, 394]));
+assertDriverWrite(DriverWriteRepository::nextEmployeeCode($kpn, true) === 'KPN129');
+assertDriverWrite(DriverWriteRepository::nextEmployeeCode($kpn) === 'KPN395');
+assertDriverWrite(DriverWriteRepository::nextEmployeeCode(['KPN127', 'KPN128', 'KPN129', 'KPN135'], true) === 'KPN136');
+assertDriverWrite(DriverWriteRepository::nextEmployeeCode(['KPN128', 'KPN129', 'KPN130', 'KPN131'], true) === 'KPN132');
 foreach ([[], ['SUB999'], ['ABC12', 'DEF14'], ['XX']] as $invalid) {
     try {
         DriverWriteRepository::nextEmployeeCode($invalid);
