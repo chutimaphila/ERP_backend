@@ -44,7 +44,9 @@ final class OpAccessRepository
     {
         $users = $this->userRead->query(
             "SELECT ID, fullname, email, posit FROM users WHERE role = 'Operation' " .
-            "AND registered_by = 'auto365auth' ORDER BY fullname, ID"
+            // Legacy M365 auto-registration can leave blank rows (no name, no email); hide them.
+            "AND registered_by = 'auto365auth' AND TRIM(COALESCE(fullname, '')) <> '' " .
+            "ORDER BY fullname, ID"
         )->fetchAll(PDO::FETCH_ASSOC);
         $access = [];
         $rows = $this->userRead->query(
