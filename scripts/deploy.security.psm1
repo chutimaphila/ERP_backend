@@ -133,6 +133,14 @@ function Assert-BackendManifest {
         $script:Allowed = @($candidate.files.path)
         $script:Release = $candidate.release
     }
+    if ($Manifest.release -ceq 'newerp-kpn-code-series-20261223') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-kpn-code-series-20261223.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '058952921303F04589EB0CB1F523017D4AD45063335A39CA05D8EE4221F4C7D1') { throw 'Pinned KPN code series manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'KPN code series manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-optional-reason-20261222') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-optional-reason-20261222.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '3CC7E3BF3934E80BCFBF76CACE704D2D3FA6217F8B28E58868E35D97189EB925') { throw 'Pinned optional reason manifest rejected.' }

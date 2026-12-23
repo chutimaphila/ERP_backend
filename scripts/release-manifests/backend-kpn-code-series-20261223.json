@@ -1,0 +1,24 @@
+{
+  "application": "NEWERP Backend",
+  "release": "newerp-kpn-code-series-20261223",
+  "version": "newerp-kpn-code-series-20261223",
+  "target": {
+    "host": "kpattgroup.com",
+    "protocol": "ExplicitTls",
+    "port": 21,
+    "username": "dev-kpatt-backend@kpattgroup.com",
+    "remoteRoot": "/",
+    "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+  },
+  "files": [
+    {
+      "path": "objects/DriverWriteRepository.php",
+      "destination": "/objects/DriverWriteRepository.php",
+      "size": 16883,
+      "sha256": "50598dbee5fb59c03dd387a7f5000cb64c9dd1c3bd767694e01b6090a1f6ce18",
+      "classification": "runtime",
+      "uploadOrder": 1,
+      "rollbackOrder": 1
+    }
+  ]
+}
