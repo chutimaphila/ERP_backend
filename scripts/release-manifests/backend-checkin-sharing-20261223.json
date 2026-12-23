@@ -1,0 +1,69 @@
+{
+  "application": "NEWERP Backend",
+  "release": "newerp-checkin-sharing-20261223",
+  "version": "newerp-checkin-sharing-20261223",
+  "target": {
+    "host": "kpattgroup.com",
+    "protocol": "ExplicitTls",
+    "port": 21,
+    "username": "dev-kpatt-backend@kpattgroup.com",
+    "remoteRoot": "/",
+    "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+  },
+  "files": [
+    {
+      "path": "objects/CheckinInput.php",
+      "destination": "/objects/CheckinInput.php",
+      "size": 6913,
+      "sha256": "ccc5800628c599f04ff07383df2158aabed9796dd39b3bbe43a6b66aa9d2d922",
+      "classification": "runtime",
+      "uploadOrder": 1,
+      "rollbackOrder": 6
+    },
+    {
+      "path": "objects/CheckinStore.php",
+      "destination": "/objects/CheckinStore.php",
+      "size": 23858,
+      "sha256": "4535babafc4b514fac259f63f39f2307bb8257ac1ff036d5059546c28c9c0599",
+      "classification": "runtime",
+      "uploadOrder": 2,
+      "rollbackOrder": 5
+    },
+    {
+      "path": "objects/CheckinEndpoint.php",
+      "destination": "/objects/CheckinEndpoint.php",
+      "size": 3247,
+      "sha256": "fc7395bb567cb1b6d3f084c196f2bf8fa1881903ad3b6eaa55f636f1e1d046c4",
+      "classification": "runtime",
+      "uploadOrder": 3,
+      "rollbackOrder": 4
+    },
+    {
+      "path": "checkin/share-candidates.php",
+      "destination": "/checkin/share-candidates.php",
+      "size": 527,
+      "sha256": "69b36c12c32d7b06eb322281b62c437f0aa6759b6b9fd3360be14b96941d6433",
+      "classification": "runtime",
+      "uploadOrder": 4,
+      "rollbackOrder": 3
+    },
+    {
+      "path": "checkin/session-share.php",
+      "destination": "/checkin/session-share.php",
+      "size": 747,
+      "sha256": "feb4f71083c2e49bf590832425344fcb83df6ae37a095f2f90153e1c69a49b5e",
+      "classification": "runtime",
+      "uploadOrder": 5,
+      "rollbackOrder": 2
+    },
+    {
+      "path": "config/api_routes.php",
+      "destination": "/config/api_routes.php",
+      "size": 16914,
+      "sha256": "eb19cc182388f16f2ab32203e20385e920e09002e4a0162476f8b02292d31596",
+      "classification": "runtime",
+      "uploadOrder": 6,
+      "rollbackOrder": 1
+    }
+  ]
+}

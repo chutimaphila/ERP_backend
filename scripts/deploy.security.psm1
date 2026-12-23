@@ -133,6 +133,14 @@ function Assert-BackendManifest {
         $script:Allowed = @($candidate.files.path)
         $script:Release = $candidate.release
     }
+    if ($Manifest.release -ceq 'newerp-checkin-sharing-20261223') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-checkin-sharing-20261223.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '6CFCF79380C757C22616A3458C6CE0FF82432DC501B545C62C53ABAFEC3D85BF') { throw 'Pinned check-in sharing manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Check-in sharing manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-gps-admin-vehicle-api-20261223') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-gps-admin-vehicle-api-20261223.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '333877F168E11BA351A49D8BCF9B8B2CF926BD440E25A452AEF2D6710B2AEFEC') { throw 'Pinned GPS admin vehicle API manifest rejected.' }
