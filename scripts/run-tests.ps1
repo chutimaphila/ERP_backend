@@ -17,11 +17,11 @@ $failed = 0
 
 foreach ($exe in $Php) {
     $version = (& $exe -r 'echo PHP_VERSION;')
-    # Process-scoped only: never edit php.ini or machine env. Load gd/fileinfo if the runtime ships but does not enable them,
+    # Process-scoped only: never edit php.ini or machine env. Load gd/fileinfo/pdo_sqlite (in-memory store tests) if the runtime ships but does not enable them,
     # and point OpenSSL at the runtime's own config (RSA key generation fails without it on Windows).
     $loaded = & $exe -m
     $flags = @()
-    foreach ($ext in @(@('gd', 'gd2'), @('fileinfo', 'fileinfo'))) { if ($loaded -notcontains $ext[0]) { $flags += '-d', "extension=$($ext[1])" } }
+    foreach ($ext in @(@('gd', 'gd2'), @('fileinfo', 'fileinfo'), @('pdo_sqlite', 'pdo_sqlite'))) { if ($loaded -notcontains $ext[0]) { $flags += '-d', "extension=$($ext[1])" } }
     $cnf = Join-Path (Split-Path (Get-Command $exe).Source) 'extras\ssl\openssl.cnf'
     $previousConf = $env:OPENSSL_CONF
     if (Test-Path $cnf) { $env:OPENSSL_CONF = $cnf }

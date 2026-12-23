@@ -31,6 +31,18 @@ final class CheckinEndpoint
         return new CheckinStore(Database::connect('kpattgroup_checkin'));
     }
 
+    /** @return list<string> the roles that hold checkin.use, i.e. whom a round can be shared with */
+    public static function checkinRoles(): array
+    {
+        $roles = [];
+        foreach (require __DIR__ . '/../config/authorization.php' as $role => $permissions) {
+            if (in_array(Permission::CHECKIN_USE, $permissions, true)) {
+                $roles[] = (string) $role;
+            }
+        }
+        return $roles;
+    }
+
     /** @return array<string, mixed> decoded JSON object body */
     public static function body(int $maxBytes = 65536): array
     {

@@ -95,6 +95,23 @@ final class CheckinInput
         return $value;
     }
 
+    /**
+     * A list of distinct IDs, e.g. the users a round is shared with; empty is allowed.
+     * @param mixed $value
+     * @return list<int>
+     */
+    public static function ids($value, string $field, int $max): array
+    {
+        if (!is_array($value) || count($value) > $max || ($value !== [] && array_keys($value) !== range(0, count($value) - 1))) {
+            throw new InvalidArgumentException("Invalid {$field}.");
+        }
+        $ids = [];
+        foreach ($value as $item) {
+            $ids[self::id($item, $field)] = true;
+        }
+        return array_keys($ids);
+    }
+
     /** @param mixed $value */
     public static function flag($value, string $field): bool
     {

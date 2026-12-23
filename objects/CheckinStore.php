@@ -20,6 +20,8 @@ final class CheckinStore
     private const NAME_SQL = "TRIM(CONCAT(COALESCE(TRIM(TITLE_NAME), ''), COALESCE(TRIM(FNAME), ''), ' ', COALESCE(TRIM(LNAME), '')))";
     private const RFID_SQL = "TRIM(LEADING '0' FROM TRIM(RFID))";
     private const USER_TABLE = 'kpattgroup_user.users';
+    private const PARTICIPANT_SQL = "SELECT p.*, NULLIF(TRIM(e.DEPT), '') AS department FROM ck_participants p " .
+        'LEFT JOIN ' . self::EMPLOYEE_TABLE . ' e ON e.ID = p.employee_id';
     /** Roles that may change each other's rounds; everyone else only their own. */
     private const SHARED_EDITOR_ROLES = ['Admin', 'AdminHR'];
 
@@ -74,8 +76,11 @@ final class CheckinStore
             'LEFT JOIN ck_participants p ON p.session_id = s.id GROUP BY s.id ORDER BY s.session_date DESC, s.id DESC'
         )->fetchAll();
         $roles = $this->userRoles(array_column($rows, 'created_by_user_id'));
-        return array_map(static function (array $row) use ($actor, $roles): array {
-            return self::sessionView($row, $actor, $roles[(int) $row['created_by_user_id']] ?? null);
+        $shared = $this->db->prepare('SELECT session_id FROM ck_session_shares WHERE user_id = ?');
+        $shared->execute([$actor['id']]);
+        $sharedIds = array_flip(array_map('intval', $shared->fetchAll(PDO::FETCH_COLUMN)));
+        return array_map(static function (array $row) use ($actor, $roles, $sharedIds): array {
+            return self::sessionView($row, $actor, $roles[(int) $row['created_by_user_id']] ?? null, isset($sharedIds[(int) $row['id']]));
         }, $rows);
     }
 
@@ -138,11 +143,15 @@ final class CheckinStore
         if ($row === false) {
             throw new CheckinNotFound('Check-in round not found.');
         }
-        $participants = $this->db->prepare('SELECT * FROM ck_participants WHERE session_id = ? ORDER BY customer_code, employee_code, id');
+        $participants = $this->db->prepare(self::PARTICIPANT_SQL . ' WHERE p.session_id = ? ORDER BY p.customer_code, p.employee_code, p.id');
         $participants->execute([$id]);
         $factories = $this->factoryNames();
         $roles = $this->userRoles([$row['created_by_user_id']]);
-        $view = self::sessionView($row, $actor, $roles[(int) $row['created_by_user_id']] ?? null);
+        $shares = $this->shares($id);
+        $view = self::sessionView(
+            $row, $actor, $roles[(int) $row['created_by_user_id']] ?? null, in_array($actor['id'], array_column($shares, 'userId'), true)
+        );
+        $view['sharedWith'] = $shares;
         $view['participants'] = array_map(static function (array $participant) use ($factories): array {
             return self::participantView($participant, $factories);
         }, $participants->fetchAll());
@@ -157,7 +166,7 @@ final class CheckinStore
      */
     public function scan(int $sessionId, string $tag, array $actor): array
     {
-        $this->assertEditable($sessionId, $actor, true);
+        $this->assertEditable($sessionId, $actor, true, true);
         $match = $this->db->prepare(
             'SELECT p.id FROM ck_participants p JOIN ' . self::EMPLOYEE_TABLE . ' e ON e.ID = p.employee_id ' .
             'WHERE p.session_id = ? AND ' . self::RFID_SQL . ' = ?'
@@ -188,7 +197,7 @@ final class CheckinStore
     public function mark(int $participantId, bool $checked, array $actor): array
     {
         $row = $this->participantRow($participantId);
-        $this->assertEditable((int) $row['session_id'], $actor, true);
+        $this->assertEditable((int) $row['session_id'], $actor, true, true);
         if ($checked) {
             $this->db->prepare(
                 'UPDATE ck_participants SET checked_in_at = ?, check_method = \'manual\', checked_by_user_id = ?, checked_by_name = ? ' .
@@ -215,6 +224,70 @@ final class CheckinStore
     {
         $this->assertEditable($id, $actor, false);
         $this->db->prepare('DELETE FROM ck_sessions WHERE id = ?')->execute([$id]);
+    }
+
+    /**
+     * Users a round can be shared with: everyone whose role holds checkin.use, except the actor.
+     * @param list<string> $roles roles that hold checkin.use (config/authorization.php)
+     * @return list<array{userId:int, name:string, role:string}>
+     */
+    public function shareCandidates(array $roles, array $actor): array
+    {
+        if ($roles === []) {
+            return [];
+        }
+        $statement = $this->db->prepare(
+            'SELECT ID, TRIM(fullname) AS name, TRIM(role) AS role FROM ' . self::USER_TABLE .
+            ' WHERE TRIM(role) IN (' . self::marks($roles) . ") AND TRIM(COALESCE(fullname, '')) <> '' AND ID <> ? ORDER BY name, ID"
+        );
+        $statement->execute(array_merge($roles, [$actor['id']]));
+        return array_map(static function (array $row): array {
+            return ['userId' => (int) $row['ID'], 'name' => (string) $row['name'], 'role' => (string) $row['role']];
+        }, $statement->fetchAll());
+    }
+
+    /**
+     * Replaces the list of users who may scan and tick this round (see canEdit for who may share).
+     * @param list<int> $userIds
+     * @param list<string> $roles roles that hold checkin.use
+     * @return list<array{userId:int, name:string}>
+     */
+    public function setShares(int $sessionId, array $userIds, array $roles, array $actor): array
+    {
+        $this->assertEditable($sessionId, $actor, false);
+        $eligible = [];
+        foreach ($this->shareCandidates($roles, $actor) as $candidate) {
+            $eligible[$candidate['userId']] = $candidate['name'];
+        }
+        $unknown = array_diff($userIds, array_keys($eligible));
+        if ($unknown !== []) {
+            throw new InvalidArgumentException('These users cannot use check-in: ' . implode(', ', $unknown) . '.');
+        }
+        $this->db->beginTransaction();
+        try {
+            $this->db->prepare('DELETE FROM ck_session_shares WHERE session_id = ?')->execute([$sessionId]);
+            $insert = $this->db->prepare(
+                'INSERT INTO ck_session_shares (session_id, user_id, user_name, shared_by_user_id, created_at) VALUES (?, ?, ?, ?, ?)'
+            );
+            foreach ($userIds as $userId) {
+                $insert->execute([$sessionId, $userId, mb_substr($eligible[$userId], 0, 300), $actor['id'], self::now()]);
+            }
+            $this->db->commit();
+        } catch (Throwable $exception) {
+            $this->db->rollBack();
+            throw $exception;
+        }
+        return $this->shares($sessionId);
+    }
+
+    /** @return list<array{userId:int, name:string}> */
+    private function shares(int $sessionId): array
+    {
+        $statement = $this->db->prepare('SELECT user_id, user_name FROM ck_session_shares WHERE session_id = ? ORDER BY user_name, user_id');
+        $statement->execute([$sessionId]);
+        return array_map(static function (array $row): array {
+            return ['userId' => (int) $row['user_id'], 'name' => (string) $row['user_name']];
+        }, $statement->fetchAll());
     }
 
     /** @return list<array{id:int, code:?string, name:string, position:?string, customer:?string}> */
@@ -262,8 +335,11 @@ final class CheckinStore
         }, $statement->fetchAll());
     }
 
-    /** Scanning, ticking, closing and deleting all need canEdit; scanning and ticking also need an open round. */
-    private function assertEditable(int $sessionId, array $actor, bool $mustBeOpen): void
+    /**
+     * Closing, deleting and sharing need canEdit. Scanning and ticking ($allowShared) also accept a user
+     * the round is shared with, and need an open round.
+     */
+    private function assertEditable(int $sessionId, array $actor, bool $mustBeOpen, bool $allowShared = false): void
     {
         $statement = $this->db->prepare('SELECT created_by_user_id, status FROM ck_sessions WHERE id = ?');
         $statement->execute([$sessionId]);
@@ -272,7 +348,8 @@ final class CheckinStore
             throw new CheckinNotFound('Check-in round not found.');
         }
         $owner = (int) $row['created_by_user_id'];
-        if (!self::canEdit($owner, $this->userRoles([$owner])[$owner] ?? null, $actor)) {
+        if (!self::canEdit($owner, $this->userRoles([$owner])[$owner] ?? null, $actor)
+            && !($allowShared && $this->isSharedWith($sessionId, $actor['id']))) {
             throw new CheckinForbidden('Only the creator of this round can change it (Admin and AdminHR share theirs).');
         }
         if ($mustBeOpen && $row['status'] !== 'open') {
@@ -290,6 +367,13 @@ final class CheckinStore
             || (in_array($actor['role'], self::SHARED_EDITOR_ROLES, true) && in_array($ownerRole, self::SHARED_EDITOR_ROLES, true));
     }
 
+    private function isSharedWith(int $sessionId, int $userId): bool
+    {
+        $statement = $this->db->prepare('SELECT 1 FROM ck_session_shares WHERE session_id = ? AND user_id = ?');
+        $statement->execute([$sessionId, $userId]);
+        return $statement->fetchColumn() !== false;
+    }
+
     /** @return array<int, string> users.ID => trimmed role, for the given IDs */
     private function userRoles(array $ids): array
     {
@@ -305,7 +389,7 @@ final class CheckinStore
     /** @return array<string, mixed> */
     private function participantRow(int $id): array
     {
-        $statement = $this->db->prepare('SELECT * FROM ck_participants WHERE id = ?');
+        $statement = $this->db->prepare(self::PARTICIPANT_SQL . ' WHERE p.id = ?');
         $statement->execute([$id]);
         $row = $statement->fetch();
         if ($row === false) {
@@ -314,15 +398,20 @@ final class CheckinStore
         return $row;
     }
 
-    /** @return array<string, string> customer code => short name */
+    /** @return array<string, array{0:?string, 1:?string}> customer code => [short name, full name] */
     private function factoryNames(): array
     {
-        return $this->db->query('SELECT TRIM(CODE), SHORT_NAME FROM ' . self::CUSTOMER_TABLE)->fetchAll(PDO::FETCH_KEY_PAIR);
+        $names = [];
+        foreach ($this->db->query('SELECT TRIM(CODE) AS code, SHORT_NAME, FULL_NAME FROM ' . self::CUSTOMER_TABLE)->fetchAll() as $row) {
+            $names[(string) $row['code']] = [$row['SHORT_NAME'], $row['FULL_NAME']];
+        }
+        return $names;
     }
 
     /** @return array<string, mixed> */
-    private static function sessionView(array $row, array $actor, ?string $ownerRole): array
+    private static function sessionView(array $row, array $actor, ?string $ownerRole, bool $sharedWithMe): array
     {
+        $canEdit = self::canEdit((int) $row['created_by_user_id'], $ownerRole, $actor);
         return [
             'id' => (int) $row['id'],
             'title' => $row['title'],
@@ -335,7 +424,9 @@ final class CheckinStore
             'status' => $row['status'],
             'createdByName' => $row['created_by_name'],
             'createdByMe' => (int) $row['created_by_user_id'] === $actor['id'],
-            'canEdit' => self::canEdit((int) $row['created_by_user_id'], $ownerRole, $actor),
+            'canEdit' => $canEdit,
+            // may scan and tick: an editor, or a user the round is shared with
+            'canCheck' => $canEdit || $sharedWithMe,
             'createdAt' => $row['created_at'],
             'closedAt' => $row['closed_at'],
             'total' => (int) $row['total'],
@@ -344,15 +435,21 @@ final class CheckinStore
     }
 
     /** @return array<string, mixed> */
-    private static function participantView(array $row, array $factories): array
+    public static function participantView(array $row, array $factories): array
     {
+        $factory = $row['customer_code'] === null ? [null, null] : ($factories[$row['customer_code']] ?? [null, null]);
         return [
             'id' => (int) $row['id'],
             'employeeCode' => $row['employee_code'],
             'fullName' => $row['full_name'],
             'position' => $row['position'],
             'customerCode' => $row['customer_code'],
-            'factoryName' => $row['customer_code'] === null ? null : ($factories[$row['customer_code']] ?? null),
+            'factoryName' => $factory[0],
+            'factoryFullName' => $factory[1],
+            // live from employee_mt; null once the employee has resigned
+            'department' => $row['department'] ?? null,
+            // same rule as the round's audience: drivers are the Driver::DRIVER_TYPES positions
+            'isDriver' => in_array($row['position'], Driver::DRIVER_TYPES, true),
             'checkedInAt' => $row['checked_in_at'],
             'checkMethod' => $row['check_method'],
             'checkedByName' => $row['checked_by_name'],

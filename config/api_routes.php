@@ -113,6 +113,8 @@ return [
     '/api/checkin/sessions/delete' => ['file' => __DIR__ . '/../checkin/session-delete.php', 'method' => 'POST'],
     '/api/checkin/scan' => ['file' => __DIR__ . '/../checkin/scan.php', 'method' => 'POST'],
     '/api/checkin/mark' => ['file' => __DIR__ . '/../checkin/mark.php', 'method' => 'POST'],
+    '/api/checkin/share-candidates' => ['file' => __DIR__ . '/../checkin/share-candidates.php', 'method' => 'GET'],
+    '/api/checkin/sessions/share' => ['file' => __DIR__ . '/../checkin/session-share.php', 'method' => 'POST'],
     '/api/vehicle/read' => ['file' => __DIR__ . '/../vehicle/read.php', 'method' => 'GET'],
     '/api/vehicle/search' => ['file' => __DIR__ . '/../vehicle/read.php', 'method' => 'GET'],
     '/api/vehicle/filters' => ['file' => __DIR__ . '/../vehicle/filters.php', 'method' => 'GET'],
