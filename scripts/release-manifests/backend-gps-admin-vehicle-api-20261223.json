@@ -1,0 +1,60 @@
+{
+  "application": "NEWERP Backend",
+  "release": "newerp-gps-admin-vehicle-api-20261223",
+  "version": "newerp-gps-admin-vehicle-api-20261223",
+  "target": {
+    "host": "kpattgroup.com",
+    "protocol": "ExplicitTls",
+    "port": 21,
+    "username": "dev-kpatt-backend@kpattgroup.com",
+    "remoteRoot": "/",
+    "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+  },
+  "files": [
+    {
+      "path": "objects/GpsVehicleRepository.php",
+      "destination": "/objects/GpsVehicleRepository.php",
+      "size": 5925,
+      "sha256": "90417c46e874cdbd10be4b7ba9f3b94170609b6261469dbb6488c1872f2975fd",
+      "classification": "runtime",
+      "uploadOrder": 1,
+      "rollbackOrder": 5
+    },
+    {
+      "path": "objects/GpsVehicleApi.php",
+      "destination": "/objects/GpsVehicleApi.php",
+      "size": 8520,
+      "sha256": "97e8a82cb5c1c57694a889d6f19cbf30fb073ec8031b61f02d36b8deb91449a0",
+      "classification": "runtime",
+      "uploadOrder": 2,
+      "rollbackOrder": 4
+    },
+    {
+      "path": "vehicle/gps-vehicle.php",
+      "destination": "/vehicle/gps-vehicle.php",
+      "size": 482,
+      "sha256": "3d6f3888a6a8b02579e87ff4bb2d9e3506b013540da466c1c125532c794f4da8",
+      "classification": "runtime",
+      "uploadOrder": 3,
+      "rollbackOrder": 3
+    },
+    {
+      "path": "vehicle/gps-vehicles.php",
+      "destination": "/vehicle/gps-vehicles.php",
+      "size": 479,
+      "sha256": "853a8f247079f87111cb24e2ca8710fd00e99e1fd178f6c1e61eaa801e9be7f0",
+      "classification": "runtime",
+      "uploadOrder": 4,
+      "rollbackOrder": 2
+    },
+    {
+      "path": "config/api_routes.php",
+      "destination": "/config/api_routes.php",
+      "size": 16684,
+      "sha256": "06dc384e6063e70ec637c358589f4a3ab7e1cd7a7e022884fbd4cfd2ebdcd217",
+      "classification": "runtime",
+      "uploadOrder": 5,
+      "rollbackOrder": 1
+    }
+  ]
+}
