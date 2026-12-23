@@ -361,8 +361,8 @@ foreach ($vehicleRoles as $role) {
     if (in_array($role, ['AdminIT', 'Managing Director'], true)) {
         $expectedProductionPolicy[$role][] = Permission::OP_ACCESS_MANAGE;
     }
-    // Vehicle Inspection (docs/vehicle-inspection-scope.md): read for five roles, write for Maintenance and AdminIT only
-    if (in_array($role, ['Operation', 'Maintenance', 'AdminHR', 'Managing Director', 'AdminIT'], true)) {
+    // Vehicle Inspection (docs/vehicle-inspection-scope.md): read for six roles, write for Maintenance and AdminIT only
+    if (in_array($role, ['Operation', 'Maintenance', 'Admin', 'AdminHR', 'Managing Director', 'AdminIT'], true)) {
         $expectedProductionPolicy[$role][] = Permission::VEHICLE_INSPECTION_READ;
     }
     if (in_array($role, ['Maintenance', 'AdminIT'], true)) {
@@ -372,8 +372,8 @@ foreach ($vehicleRoles as $role) {
     if ($role === 'Operation') {
         $expectedProductionPolicy[$role][] = Permission::VEHICLE_INSPECTION_ACKNOWLEDGE;
     }
-    // AdminHR confirms an accepted new subcontract vehicle was entered into the vehicle data
-    if (in_array($role, ['AdminHR', 'AdminIT'], true)) {
+    // Admin and AdminHR confirm an accepted new vehicle was entered into the vehicle data (Admin added 2026-12-24)
+    if (in_array($role, ['Admin', 'AdminHR', 'AdminIT'], true)) {
         $expectedProductionPolicy[$role][] = Permission::VEHICLE_INSPECTION_REGISTRATION_RECEIVE;
     }
     // AdminIT always confirms new subcontract vehicles; Maintenance only by position (permissionsFor)

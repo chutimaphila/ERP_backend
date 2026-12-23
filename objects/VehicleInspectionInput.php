@@ -197,8 +197,10 @@ final class VehicleInspectionInput
     }
 
     /**
-     * New subcontract vehicle registration: create { registrationPlate, province?, driverName, formType,
-     * inspectionDate, items (32), remarks? } or update { id, ... }. result is derived from the items.
+     * New vehicle registration: create { registrationPlate, province?, driverName, formType, mileage,
+     * customerCode, customerName, inspectionDate, items (32), remarks? } or update { id, ... }.
+     * result is derived from the items.
+     * customerName is the "short · full" label the user picked, kept as a snapshot for display.
      * @param mixed $body
      * @return array<string, mixed>
      */
@@ -215,6 +217,9 @@ final class VehicleInspectionInput
             'province' => self::optionalText($body['province'] ?? null, 'province', 100),
             'driverName' => self::requiredText($body['driverName'] ?? null, 'driverName', 300),
             'formType' => $formType,
+            'mileage' => self::intRange($body['mileage'] ?? null, 0, 9999999, 'mileage'),
+            'customerCode' => self::requiredText($body['customerCode'] ?? null, 'customerCode', 50),
+            'customerName' => self::requiredText($body['customerName'] ?? null, 'customerName', 300),
             'inspectionDate' => self::date($body['inspectionDate'] ?? null, 'inspectionDate'),
             'items' => $items,
             'remarks' => self::optionalText($body['remarks'] ?? null, 'remarks'),
@@ -256,9 +261,10 @@ final class VehicleInspectionInput
             $problemType = null;
             $description = null;
             if ($result === 'FAIL') {
-                $problemType = self::requiredText($raw['problemType'] ?? null, 'problemType', 100);
+                // The problem type is no longer asked for (2026-12-24); older clients may still send one.
+                $problemType = self::optionalText($raw['problemType'] ?? null, 'problemType', 100);
                 $description = self::requiredText($raw['description'] ?? null, 'description', self::MAX_TEXT);
-            } else { // PASS keeps no problem type; an optional note is the re-check remark of a correction
+            } else { // PASS keeps no problem type; an optional note (pass remark or correction re-check)
                 $description = self::optionalText($raw['description'] ?? null, 'description', self::MAX_TEXT);
             }
             $items[$no] = ['itemNo' => $no, 'result' => $result, 'problemType' => $problemType, 'description' => $description];

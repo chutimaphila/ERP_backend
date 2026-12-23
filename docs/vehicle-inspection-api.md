@@ -90,7 +90,7 @@ All endpoints need a logged-in user (no anonymous Local access): standalone sess
 | POST `/api/vehicle-inspection/inspections/update` | write | see below plus `id` | stores last updated at/by only |
 | POST `/api/vehicle-inspection/inspections/delete` | write | `{id}` | hard delete; a first inspection takes its corrections |
 
-Inspection fields: `formType` BUS/VAN/MINIBUS, `mileage?`, `inspectionDate` YYYY-MM-DD (Gregorian), `items` exactly 32 `{itemNo, result PASS|FAIL, problemType, description}` (both required for FAIL; PASS drops `problemType` and keeps an optional `description` as a re-check note), `additions` `[{id?, name, description}]` (`id` keeps an existing Addition on update), `reinspectionDate` (required and >= inspectionDate unless PASSED), `remarks?`. The server derives `status` (PASSED only when all 32 pass and there is no Addition) and records the logged-in user's `users.fullname`. A correction entry must name the round's first inspection of the same vehicle.
+Inspection fields: `formType` BUS/VAN/MINIBUS, `mileage?`, `inspectionDate` YYYY-MM-DD (Gregorian), `items` exactly 32 `{itemNo, result PASS|FAIL, problemType?, description}` (FAIL needs `description`; `problemType` is optional and no longer sent by the frontend since 2026-12-24; PASS drops `problemType` and keeps an optional `description`: the pass remark of items 14, 21, 22, 23 or a correction re-check note), `additions` `[{id?, name, description}]` (`id` keeps an existing Addition on update), `reinspectionDate` (required and >= inspectionDate unless PASSED), `remarks?`. The server derives `status` (PASSED only when all 32 pass and there is no Addition) and records the logged-in user's `users.fullname`. A correction entry must name the round's first inspection of the same vehicle.
 
 Tests: `tests/VehicleInspectionInputTest.php` (default suite) and opt-in `tests/VehicleInspectionStoreLocalIntegration.php` (Local 127.0.0.1:3307, synthetic year-2099 rows, cleaned up).
 
@@ -162,18 +162,18 @@ The notice goes to Driver Support right after the save, as one message of `docs/
 
 Item labels in the message come from `CorrectionNoticeMessage::ITEM_LABELS`, a copy of `ERP_frontend/src/views/vehicleInspection/inspectionChecklist.js`: change both together. Rescheduling a re-inspection (and its notice) is not built yet (`docs/backlog.md`).
 
-## New subcontract vehicle registration
+## New vehicle registration (ลงทะเบียนรถเข้าใหม่)
 
-A vehicle is checked (32 items) before the company takes it on. `pending` → `accepted` (only when all 32 items passed) | `rejected` by a Supervisor-level inspector (`registration_approve`: Maintenance posit Supervisor, Assist Manager or Manager, and AdminIT). An accepted one waits for AdminHR, who enters it into `vehicles_data` by hand (master data stays read-only here) and marks it received (`vehicle_inspection.registration_receive`: AdminHR, AdminIT). Only pending ones can be edited or deleted (409 otherwise). Tables `vi_registrations`, `vi_registration_items`.
+A vehicle is checked (32 items) before the company takes it on. `pending` → `accepted` (also with failed items, since 2026-12-24: the result shows what is left) | `rejected` by a Supervisor-level inspector (`registration_approve`: Maintenance posit Supervisor, Assist Manager or Manager, and AdminIT). An accepted one waits for AdminHR, who enters it into `vehicles_data` by hand (master data stays read-only here) and marks it received (`vehicle_inspection.registration_receive`: Admin, AdminHR, AdminIT; Admin added 2026-12-24). Only pending ones can be edited or deleted (409 otherwise). Tables `vi_registrations`, `vi_registration_items`.
 
 | Method | Path | Permission | Body / query | Result |
 |---|---|---|---|---|
-| GET | `/api/vehicle-inspection/registrations[?waitingForHr=1]` | read | | newest first (max 500): `[{ id, registrationPlate, province, driverName, formType, inspectionDate, result, decision, decidedBy, decidedAt, hrReceivedBy, hrReceivedAt, recordedBy, createdAt, updatedAt, updatedBy }]`; `waitingForHr=1` = accepted and not received |
+| GET | `/api/vehicle-inspection/registrations[?waitingForHr=1]` | read | | newest first (max 500): `[{ id, registrationPlate, province, driverName, formType, mileage, customerCode, customerName, inspectionDate, result, decision, decidedBy, decidedAt, hrReceivedBy, hrReceivedAt, recordedBy, createdAt, updatedAt, updatedBy }]`; `waitingForHr=1` = accepted and not received |
 | GET | `/api/vehicle-inspection/registration?id=` | read | | summary + `remarks`, `items [{ itemNo, result, problemType, description }]` |
-| POST | `/api/vehicle-inspection/registrations/create` | write | `{ registrationPlate, province?, driverName, formType, inspectionDate, items (32), remarks? }` | 201 `{ id }`; `result` is derived from the items |
+| POST | `/api/vehicle-inspection/registrations/create` | write | `{ registrationPlate, province?, driverName, formType, mileage (0–9999999), customerCode, customerName ("short · full" snapshot), inspectionDate, items (32), remarks? }` (mileage and factory need migration 20261224_vehicle_registration_mileage_customer.sql; older rows return them as null) | 201 `{ id }`; `result` is derived from the items |
 | POST | `/api/vehicle-inspection/registrations/update` | write | `{ id, ...same }` | 200; 409 once decided |
 | POST | `/api/vehicle-inspection/registrations/delete` | write | `{ id }` | 200; 409 once decided |
-| POST | `/api/vehicle-inspection/registrations/decide` | registration_approve | `{ id, decision: accepted\|rejected }` | 200; 409 once decided or when accepting one that did not pass |
+| POST | `/api/vehicle-inspection/registrations/decide` | registration_approve | `{ id, decision: accepted\|rejected }` | 200; 409 once decided |
 | POST | `/api/vehicle-inspection/registrations/receive` | registration_receive | `{ id }` | 200; 409 unless accepted and not yet received |
 
 ## Daily vehicle checks (รายงานตรวจรถประจำวัน, 2026-12-22)

@@ -5,7 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/VehicleInspectionStore.php';
 
 /**
- * New subcontract vehicle registrations (docs/vehicle-inspection-scope.md "Registration"): the 32-item check of a
+ * New vehicle registrations (docs/vehicle-inspection-scope.md "Registration"): the 32-item check of a
  * vehicle before it is taken on. pending -> accepted | rejected by the inspection team; an accepted one waits for
  * AdminHR to enter it into vehicles_data by hand and mark it received. Only pending ones can be edited or deleted.
  */
@@ -51,10 +51,11 @@ final class VehicleInspectionRegistrationStore
         $this->db->beginTransaction();
         try {
             $this->db->prepare(
-                'INSERT INTO vi_registrations (registration_plate, province, driver_name, form_type, inspection_date, result, remarks, ' .
-                'recorded_by_user_id, recorded_by_name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                'INSERT INTO vi_registrations (registration_plate, province, driver_name, form_type, mileage, customer_code, customer_name, ' .
+                'inspection_date, result, remarks, recorded_by_user_id, recorded_by_name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             )->execute([
-                $input['registrationPlate'], $input['province'], $input['driverName'], $input['formType'], $input['inspectionDate'],
+                $input['registrationPlate'], $input['province'], $input['driverName'], $input['formType'],
+                $input['mileage'], $input['customerCode'], $input['customerName'], $input['inspectionDate'],
                 $input['result'], $input['remarks'], $actor['id'], $actor['name'], self::now(),
             ]);
             $id = (int) $this->db->lastInsertId();
@@ -73,10 +74,11 @@ final class VehicleInspectionRegistrationStore
         try {
             $this->assertPending($this->row($input['id'], true));
             $this->db->prepare(
-                'UPDATE vi_registrations SET registration_plate = ?, province = ?, driver_name = ?, form_type = ?, inspection_date = ?, ' .
-                'result = ?, remarks = ?, updated_at = ?, updated_by_name = ? WHERE id = ?'
+                'UPDATE vi_registrations SET registration_plate = ?, province = ?, driver_name = ?, form_type = ?, mileage = ?, ' .
+                'customer_code = ?, customer_name = ?, inspection_date = ?, result = ?, remarks = ?, updated_at = ?, updated_by_name = ? WHERE id = ?'
             )->execute([
-                $input['registrationPlate'], $input['province'], $input['driverName'], $input['formType'], $input['inspectionDate'],
+                $input['registrationPlate'], $input['province'], $input['driverName'], $input['formType'],
+                $input['mileage'], $input['customerCode'], $input['customerName'], $input['inspectionDate'],
                 $input['result'], $input['remarks'], self::now(), $actor['name'], $input['id'],
             ]);
             $this->db->prepare('DELETE FROM vi_registration_items WHERE registration_id = ?')->execute([$input['id']]);
@@ -101,21 +103,21 @@ final class VehicleInspectionRegistrationStore
         }
     }
 
-    /** pending -> accepted (only when all 32 items passed) | rejected; 409 otherwise. */
+    /**
+     * pending -> accepted | rejected; 409 when already decided. Accepting no longer needs all 32 items passed
+     * (2026-12-24): a vehicle with open corrections can still go to AdminHR, its result shows what is left.
+     */
     public function decide(int $id, string $decision, array $actor): void
     {
         if (!in_array($decision, self::DECISIONS, true)) {
             throw new InvalidArgumentException('decision must be accepted or rejected.');
         }
         $statement = $this->db->prepare(
-            "UPDATE vi_registrations SET decision = ?, decided_by_name = ?, decided_at = ? WHERE id = ? AND decision = 'pending'" .
-            ($decision === 'accepted' ? " AND result = 'PASSED'" : '')
+            "UPDATE vi_registrations SET decision = ?, decided_by_name = ?, decided_at = ? WHERE id = ? AND decision = 'pending'"
         );
         $statement->execute([$decision, $actor['name'], self::now(), $id]);
         if ($statement->rowCount() === 0) {
-            $row = $this->row($id);
-            $this->assertPending($row);
-            throw new VehicleInspectionConflict('Only a registration that passed all 32 items can be accepted.');
+            $this->assertPending($this->row($id)); // 404 when missing, 409 when decided
         }
     }
 
@@ -168,6 +170,9 @@ final class VehicleInspectionRegistrationStore
             'province' => $row['province'],
             'driverName' => $row['driver_name'],
             'formType' => $row['form_type'],
+            'mileage' => $row['mileage'] === null ? null : (int) $row['mileage'],
+            'customerCode' => $row['customer_code'],
+            'customerName' => $row['customer_name'],
             'inspectionDate' => $row['inspection_date'],
             'result' => $row['result'],
             'decision' => $row['decision'],

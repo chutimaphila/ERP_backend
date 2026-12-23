@@ -138,18 +138,32 @@ foreach (['bad group' => ['vehicleGroup' => 'other'], 'no title' => ['title' => 
     $assertions++;
 }
 
-// registrations: required plate and driver, result derived from the items
-$registration = VehicleInspectionInput::registration(['registrationPlate' => ' 1กข 123 ', 'driverName' => 'Synthetic Driver', 'formType' => 'VAN',
-    'inspectionDate' => '2026-12-16'] + viBody(), true);
+// registrations: required plate, driver, mileage and factory; result derived from the items
+$regBase = ['registrationPlate' => 'X', 'driverName' => 'D', 'formType' => 'VAN', 'inspectionDate' => '2026-12-16',
+    'mileage' => '12345', 'customerCode' => ' C01 ', 'customerName' => 'ABC · ABC Co., Ltd.'];
+$registration = VehicleInspectionInput::registration(['registrationPlate' => ' 1กข 123 ', 'driverName' => 'Synthetic Driver'] + $regBase + viBody(), true);
 viAssert($registration['registrationPlate'] === '1กข 123' && $registration['result'] === 'PASSED', 'Registration shape is wrong.');
 viAssert(!array_key_exists('id', $registration) && count($registration['items']) === 32, 'Registration items are wrong.');
-$assertions += 2;
-foreach (['no plate' => ['registrationPlate' => ''], 'no driver' => ['driverName' => null], 'bad type' => ['formType' => 'TRUCK']] as $label => $override) {
-    viRejects(static function () use ($override): void {
-        VehicleInspectionInput::registration($override + ['registrationPlate' => 'X', 'driverName' => 'D', 'formType' => 'VAN', 'inspectionDate' => '2026-12-16'] + viBody(), true);
+viAssert($registration['mileage'] === 12345 && $registration['customerCode'] === 'C01', 'Registration mileage or factory is wrong.');
+$assertions += 3;
+foreach (['no plate' => ['registrationPlate' => ''], 'no driver' => ['driverName' => null], 'bad type' => ['formType' => 'TRUCK'],
+    'no mileage' => ['mileage' => null], 'negative mileage' => ['mileage' => -1], 'no factory' => ['customerCode' => ''],
+    'no factory name' => ['customerName' => null]] as $label => $override) {
+    viRejects(static function () use ($override, $regBase): void {
+        VehicleInspectionInput::registration($override + $regBase + viBody(), true);
     }, $label);
     $assertions++;
 }
+// FAIL without a problem type is accepted (no longer asked for); the description is still required
+$failItems = viItems([14 => 'ยางหมด']);
+unset($failItems[13]['problemType']);
+$noType = VehicleInspectionInput::registration(['items' => $failItems] + $regBase + viBody(), true);
+viAssert($noType['items'][13]['problemType'] === null && $noType['result'] === 'PENDING_CORRECTION', 'FAIL without a problem type was not accepted.');
+$failItems[13]['description'] = ' ';
+viRejects(static function () use ($failItems, $regBase): void {
+    VehicleInspectionInput::registration(['items' => $failItems] + $regBase + viBody(), true);
+}, 'FAIL without a description');
+$assertions += 2;
 
 // search filters: a round or a bounded date range
 $filters = VehicleInspectionInput::inspectionFilters(['dateFrom' => '2026-12-01', 'dateTo' => '2026-12-31', 'firstOnly' => '1', 'status' => 'PENDING_CORRECTION']);
