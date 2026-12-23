@@ -77,11 +77,14 @@ final class DriverWriteRepository
     }
 
     /** Trimmed reason, 1-100 characters, no control characters. */
-    public static function validateReason($reason): string
+    public static function validateReason($reason): ?string
     {
-        if (!is_string($reason) || preg_match('//u', $reason) !== 1) throw new InvalidArgumentException('Reason is required.');
+        // Optional (2026-12-22): blank or missing is stored as NULL.
+        if ($reason === null) return null;
+        if (!is_string($reason) || preg_match('//u', $reason) !== 1) throw new InvalidArgumentException('Invalid reason.');
         $reason = trim($reason);
-        if ($reason === '' || preg_match('/[\x00-\x1F\x7F]/', $reason)) throw new InvalidArgumentException('Reason is required.');
+        if ($reason === '') return null;
+        if (preg_match('/[\x00-\x1F\x7F]/', $reason)) throw new InvalidArgumentException('Invalid reason.');
         if (preg_match_all('/./us', $reason) > self::REASON_MAX_LENGTH) {
             throw new InvalidArgumentException('Reason must be at most ' . self::REASON_MAX_LENGTH . ' characters.');
         }
@@ -220,7 +223,7 @@ final class DriverWriteRepository
         if ($taken->fetchColumn() !== false) throw new DomainException('RFID is assigned to another employee.');
     }
 
-    private function archiveEmployee(string $code, string $now, string $reason): void
+    private function archiveEmployee(string $code, string $now, ?string $reason): void
     {
         // The archive holds every employee column plus DDATE and REASON. Check for schema drift
         // before copying so new source fields can never silently disappear.

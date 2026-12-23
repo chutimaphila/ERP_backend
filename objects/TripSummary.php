@@ -86,6 +86,9 @@ final class TripSummary
                 'confirmedAtThai' => self::text($trip, 'confirmedAtThai'),
                 'opConfirm' => self::action($trip['opConfirm'] ?? null),
                 'cut' => self::action($trip['cut'] ?? null),
+                // an extra vehicle (รถเสริม, 2026-12-22): the sheet counts it in one "รถเสริม" column after the last bus
+                'extraVehicle' => ($trip['extraVehicle'] ?? false) === true,
+                'extraLink' => TripManagement::extraLink($trip['extraLink'] ?? null),
             ];
         }
 
@@ -98,7 +101,7 @@ final class TripSummary
      * name the driver of each round from the rounds.
      *
      * @param mixed $drivers
-     * @return list<array{busNo: string, plate: string|null, plateProvince: string|null, driver: array{name: string|null, employeeCode: string|null}|null}>
+     * @return list<array{busNo: string, plate: string|null, plateProvince: string|null, extraVehicle: bool, driver: array{name: string|null, employeeCode: string|null}|null}>
      */
     public static function vehicles($drivers): array
     {
@@ -115,6 +118,8 @@ final class TripSummary
                 'busNo' => $busNo,
                 'plate' => self::text($row, 'plate'),
                 'plateProvince' => self::text($row, 'plateProvince'),
+                // an extra vehicle (2026-12-22) gets no column of its own: its rounds go in the "รถเสริม" column
+                'extraVehicle' => ($row['extraVehicle'] ?? false) === true,
                 'driver' => self::person($row['driver'] ?? null),
             ];
         }

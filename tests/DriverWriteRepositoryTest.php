@@ -18,10 +18,12 @@ foreach ([[], ['SUB999'], ['ABC12', 'DEF14'], ['XX']] as $invalid) {
         throw new RuntimeException('Invalid series accepted.');
     } catch (DomainException $expected) {}
 }
-// Reason: required, trimmed, at most 100 characters (Thai counts per character), no control characters.
+// Reason: optional (blank or missing = NULL), trimmed, at most 100 characters (Thai counts per character), no control characters.
 assertDriverWrite(DriverWriteRepository::validateReason('  ขาดงานเกิน 3 วัน  ') === 'ขาดงานเกิน 3 วัน');
 assertDriverWrite(DriverWriteRepository::validateReason(str_repeat('ก', 100)) === str_repeat('ก', 100));
-foreach ([null, '', '   ', str_repeat('ก', 101), "line\nbreak", 5] as $invalidReason) {
+assertDriverWrite(DriverWriteRepository::validateReason(null) === null);
+assertDriverWrite(DriverWriteRepository::validateReason('   ') === null);
+foreach ([str_repeat('ก', 101), "line\nbreak", 5] as $invalidReason) {
     try {
         DriverWriteRepository::validateReason($invalidReason);
         throw new RuntimeException('Invalid reason accepted.');
@@ -226,6 +228,10 @@ try {
     $archive->restoreEmployee('padded-code', '2026-12-22 10:00:00');
     throw new RuntimeException('Restored twice.');
 } catch (OutOfBoundsException $expected) {}
+// A restored employee can be deleted again.
+$repository->save('resign', 'padded-code', [], [], null);
+assertDriverWrite((int) $db->query("SELECT COUNT(*) FROM employee_mt WHERE CODE = ' padded-code'")->fetchColumn() === 0);
+assertDriverWrite((int) $db->query("SELECT COUNT(*) FROM employee_mt_resign WHERE CODE = ' padded-code' AND REASON IS NULL")->fetchColumn() === 1);
 // A resigned code that was issued again cannot be restored over the new holder.
 $db->exec("INSERT INTO employee_mt_resign (ID, CODE, EMPLOYEE_TYPE, EMPLOYEE_CODE, RESIGN) VALUES (9100, 'reused-code', 'KPN', 'KPN128', '2026-01-01')");
 try {

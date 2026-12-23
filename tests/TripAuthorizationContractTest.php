@@ -18,6 +18,10 @@ $expected = [
     '/api/trip/confirm' => ['POST', 'confirm.php', 'Permission::TRIP_CONFIRM'],
     '/api/trip/cut' => ['POST', 'cut.php', 'Permission::TRIP_CUT'],
     '/api/trip/summary' => ['GET', 'summary.php', 'Permission::TRIP_READ'],
+    '/api/trip/extra-vehicles' => ['GET', 'extra_vehicles.php', 'Permission::TRIP_READ'],
+    '/api/trip/extra-link' => ['POST', 'extra_link_create.php', 'Permission::TRIP_CONFIRM'],
+    '/api/trip/extra-link/show' => ['POST', 'extra_link_show.php', 'Permission::TRIP_CONFIRM'],
+    '/api/trip/extra-link/revoke' => ['POST', 'extra_link_revoke.php', 'Permission::TRIP_CONFIRM'],
 ];
 $assertions = 0;
 foreach ($expected as $path => [$method, $file, $permission]) {
@@ -32,12 +36,18 @@ foreach ($expected as $path => [$method, $file, $permission]) {
     $assertions += 5;
 }
 
-foreach (['unlock.php', 'confirm.php', 'cut.php'] as $file) {
+foreach (['unlock.php', 'confirm.php', 'cut.php', 'extra_link_create.php', 'extra_link_show.php', 'extra_link_revoke.php'] as $file) {
     $unlock = (string) file_get_contents(__DIR__ . '/../trip/' . $file);
     foreach (['AuthRequestSecurity::hasTrustedOrigin()', 'AuthRequestSecurity::hasJsonContentType()', 'AuthSession::verifyCsrfToken('] as $check) {
         tripContractAssert(strpos($unlock, $check) !== false, "{$file} is missing {$check}.");
-        tripContractAssert(strpos($unlock, $check) < strpos($unlock, "->request('POST'"), "{$file} calls KPN DRIVER before {$check}.");
+        tripContractAssert(strpos($unlock, $check) < strpos($unlock, '->request('), "{$file} calls KPN DRIVER before {$check}.");
         $assertions += 2;
+    }
+    if (strpos($file, 'extra_link_s') === 0 || strpos($file, 'extra_link_r') === 0) {
+        // show / revoke: the link's factory is checked against the user's scope before the code is passed on or the link cancelled
+        tripContractAssert(strpos($unlock, 'OpAccessScope::companyAllowed(') !== false && strpos($unlock, 'OpAccessScope::companyAllowed(') < strrpos($unlock, 'sendResponse(200'), "{$file} must check the factory scope first.");
+        $assertions++;
+        continue;
     }
     tripContractAssert(strpos($unlock, "'by' => TripManagement::unlockedBy(\$user)") !== false, "{$file} must take \"by\" from the server session, not the client.");
     $assertions++;
