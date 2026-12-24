@@ -19,7 +19,7 @@ Check-in rounds that any signed-in office user can create: pick company staff (`
 | POST | `/api/checkin/sessions/update` | `{ id, title, location? }` | needs `canEdit`; only title and location change, the names stay |
 | POST | `/api/checkin/sessions/delete` | `{ id }` | needs `canEdit`; deletes the names too |
 | POST | `/api/checkin/scan` | `{ sessionId, rfid }` | `{ result, participant?, name? }`, result is `checked`, `already`, `not_in_list` (with `name`), `unknown` or `ambiguous`; needs `canCheck`; 409 when closed |
-| POST | `/api/checkin/mark` | `{ participantId, checked: bool }` | the participant; manual tick or undo; needs `canCheck`; 409 when closed |
+| POST | `/api/checkin/mark` | `{ participantId, checked: bool, remark? }` (remark at most 255 characters, kept on a tick, cleared on undo) | the participant, with `checkRemark`; manual tick or undo; needs `canCheck`; 409 when closed |
 | GET | `/api/checkin/share-candidates` | | `[{ userId, name, role }]`: users whose role holds `checkin.use`, except the caller, by `fullname` |
 | POST | `/api/checkin/sessions/share` | `{ id, userIds: [] }` (at most 50; empty unshares) | the new `[{ userId, name }]`; needs `canEdit`; 400 for a user outside the candidates |
 

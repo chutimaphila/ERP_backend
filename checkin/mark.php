@@ -12,7 +12,8 @@ CheckinEndpoint::run(static function () use ($actor): void {
     $participant = CheckinEndpoint::store()->mark(
         CheckinInput::id($body['participantId'] ?? null, 'participantId'),
         CheckinInput::flag($body['checked'] ?? null, 'checked'),
-        $actor
+        $actor,
+        CheckinInput::remark($body['remark'] ?? null)
     );
     sendResponse(200, 'success', 'Participant updated.', $participant);
 });

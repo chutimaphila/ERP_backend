@@ -135,6 +135,15 @@ final class CheckinInput
         ];
     }
 
+    /**
+     * Optional remark on a manual tick, e.g. "ลืมบัตร"; blank becomes null.
+     * @param mixed $value
+     */
+    public static function remark($value): ?string
+    {
+        return self::optionalText($value, 'remark', 255);
+    }
+
     /** @param mixed $value */
     public static function object($value): array
     {
