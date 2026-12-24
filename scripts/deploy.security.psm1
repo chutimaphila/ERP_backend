@@ -133,6 +133,14 @@ function Assert-BackendManifest {
         $script:Allowed = @($candidate.files.path)
         $script:Release = $candidate.release
     }
+    if ($Manifest.release -ceq 'newerp-maintenance-license-others-20261224') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-maintenance-license-others-20261224.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '31EBE1862ED3FB160D8D1A4884070EF6F490E14C72CA08EE546DBA0F2B1CEA49') { throw 'Pinned maintenance licence/others manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Maintenance licence/others manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-op-access-blank-users-20261224') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-op-access-blank-users-20261224.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '9649C7AD4110CD259342B0CB8F8D39CE02C2D60AB972268583C88330A0DD7F08') { throw 'Pinned OP access blank users manifest rejected.' }
