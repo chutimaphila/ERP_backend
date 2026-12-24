@@ -1,0 +1,42 @@
+{
+  "application": "NEWERP Backend",
+  "release": "newerp-checkin-check-remark-20261224",
+  "version": "newerp-checkin-check-remark-20261224",
+  "target": {
+    "host": "kpattgroup.com",
+    "protocol": "ExplicitTls",
+    "port": 21,
+    "username": "dev-kpatt-backend@kpattgroup.com",
+    "remoteRoot": "/",
+    "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+  },
+  "files": [
+    {
+      "path": "objects/CheckinInput.php",
+      "destination": "/objects/CheckinInput.php",
+      "size": 7687,
+      "sha256": "c361ac1e25326fe0338165a025fc1c300b03668cd638a2ae20ea5a9996d413c6",
+      "classification": "runtime",
+      "uploadOrder": 1,
+      "rollbackOrder": 3
+    },
+    {
+      "path": "objects/CheckinStore.php",
+      "destination": "/objects/CheckinStore.php",
+      "size": 24549,
+      "sha256": "fcc8bbccfa966a9a06bb2a350d0de740eb50fc2fd0811c5fd06af1bda5b8f6ea",
+      "classification": "runtime",
+      "uploadOrder": 2,
+      "rollbackOrder": 2
+    },
+    {
+      "path": "checkin/mark.php",
+      "destination": "/checkin/mark.php",
+      "size": 802,
+      "sha256": "3524baf9ad3b1596019d62aa496f7f4a982c5ba9ce3b79596a40a1b6ca697e4e",
+      "classification": "runtime",
+      "uploadOrder": 3,
+      "rollbackOrder": 1
+    }
+  ]
+}

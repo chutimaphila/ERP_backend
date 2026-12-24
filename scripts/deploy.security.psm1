@@ -141,6 +141,14 @@ function Assert-BackendManifest {
         $script:Allowed = @($candidate.files.path)
         $script:Release = $candidate.release
     }
+    if ($Manifest.release -ceq 'newerp-checkin-check-remark-20261224') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-checkin-check-remark-20261224.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '96410EFCDE8542E16695AB57D3F2E4DF3DDB2AE7C6194FDC973E2A67388FC2AA') { throw 'Pinned check-in check remark manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Check-in check remark manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-license-checkin-edit-20261224') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-license-checkin-edit-20261224.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine 'CF4B7D0D74A778F939C8945A1F926D51035C7572DB606A0B078DB9540B2544D4') { throw 'Pinned licence + check-in edit manifest rejected.' }
