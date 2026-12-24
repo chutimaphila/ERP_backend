@@ -121,6 +121,20 @@ final class CheckinInput
         return $value;
     }
 
+    /**
+     * { title, location? }: the only round fields that may change after creation (names stay fixed).
+     * @param mixed $body
+     * @return array{title:string, location:?string}
+     */
+    public static function details($body): array
+    {
+        $body = self::object($body);
+        return [
+            'title' => self::requiredText($body['title'] ?? null, 'title', 255),
+            'location' => self::optionalText($body['location'] ?? null, 'location', 255),
+        ];
+    }
+
     /** @param mixed $value */
     public static function object($value): array
     {

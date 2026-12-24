@@ -90,4 +90,12 @@ foreach ([0, -1, '4x', 1.5, null] as $id) {
 ckRejects(static function (): void { CheckinInput::flag('true', 'open'); }, 'string flag');
 $assertions++;
 
+// details: only title and location, trimmed; a blank title is rejected
+ckAssert(CheckinInput::details(['title' => ' ใหม่ ', 'location' => '', 'audience' => 'all']) === ['title' => 'ใหม่', 'location' => null], 'details not normalized.');
+$assertions++;
+foreach ([['title' => ' '], ['location' => 'x'], ['title' => str_repeat('a', 256)], ['title' => 'x', 'location' => 5]] as $bad) {
+    ckRejects(static function () use ($bad): void { CheckinInput::details($bad); }, 'details ' . json_encode($bad));
+    $assertions++;
+}
+
 echo "CheckinInputTest passed ({$assertions} assertions).\n";

@@ -16,6 +16,7 @@ Check-in rounds that any signed-in office user can create: pick company staff (`
 | GET | `/api/checkin/session` | `?id=` | the round plus `sharedWith: [{ userId, name }]` and `participants: [{ id, employeeCode, fullName, position, department, isDriver, customerCode, factoryName, factoryFullName, checkedInAt, checkMethod, checkedByName }]` |
 | POST | `/api/checkin/sessions/create` | `{ title, sessionDate: YYYY-MM-DD, location?, remarks?, audience: staff\|driver\|all, customerCodes?: [], driverTypes?: [KPN, SUB] }`; both filters apply to `driver` only, `driverTypes` needs at least one and both means no type filter | 201 `{ id, total }`; 400 when no active employee matches or a code is unknown |
 | POST | `/api/checkin/sessions/status` | `{ id, open: bool }` | needs `canEdit`, else 403 `NOT_CREATOR` |
+| POST | `/api/checkin/sessions/update` | `{ id, title, location? }` | needs `canEdit`; only title and location change, the names stay |
 | POST | `/api/checkin/sessions/delete` | `{ id }` | needs `canEdit`; deletes the names too |
 | POST | `/api/checkin/scan` | `{ sessionId, rfid }` | `{ result, participant?, name? }`, result is `checked`, `already`, `not_in_list` (with `name`), `unknown` or `ambiguous`; needs `canCheck`; 409 when closed |
 | POST | `/api/checkin/mark` | `{ participantId, checked: bool }` | the participant; manual tick or undo; needs `canCheck`; 409 when closed |

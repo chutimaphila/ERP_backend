@@ -110,6 +110,7 @@ return [
     '/api/checkin/session' => ['file' => __DIR__ . '/../checkin/session.php', 'method' => 'GET'],
     '/api/checkin/sessions/create' => ['file' => __DIR__ . '/../checkin/session-create.php', 'method' => 'POST'],
     '/api/checkin/sessions/status' => ['file' => __DIR__ . '/../checkin/session-status.php', 'method' => 'POST'],
+    '/api/checkin/sessions/update' => ['file' => __DIR__ . '/../checkin/session-update.php', 'method' => 'POST'],
     '/api/checkin/sessions/delete' => ['file' => __DIR__ . '/../checkin/session-delete.php', 'method' => 'POST'],
     '/api/checkin/scan' => ['file' => __DIR__ . '/../checkin/scan.php', 'method' => 'POST'],
     '/api/checkin/mark' => ['file' => __DIR__ . '/../checkin/mark.php', 'method' => 'POST'],

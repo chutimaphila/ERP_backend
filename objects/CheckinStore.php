@@ -219,6 +219,14 @@ final class CheckinStore
             ->execute([$open ? 'open' : 'closed', $open ? null : self::now(), $id]);
     }
 
+    /** Renames a round and changes its location; the names and other fields stay (see canEdit). */
+    public function updateDetails(int $id, array $details, array $actor): void
+    {
+        $this->assertEditable($id, $actor, false);
+        $this->db->prepare('UPDATE ck_sessions SET title = ?, location = ? WHERE id = ?')
+            ->execute([$details['title'], $details['location'], $id]);
+    }
+
     /** Deletes a round and its names (ON DELETE CASCADE) (see canEdit). */
     public function deleteSession(int $id, array $actor): void
     {
