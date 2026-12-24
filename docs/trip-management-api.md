@@ -15,6 +15,8 @@ The data lives in KPN DRIVER. This Backend only checks the ERP session and permi
 | POST | `/api/trip/cut` | `trip.cut` | OP cuts a round: not counted, can't be undone (2026-12-14) |
 | GET | `/api/trip/summary?company=&from=&to=` | `trip.read` | One factory's rounds over a period (at most 31 days) for "สรุปเที่ยววิ่ง" |
 | GET | `/api/trip/extra-vehicles?company=&date=` | `trip.read` | The day's extra vehicles (รถเสริม) for "ลิงก์รถเสริม" (2026-12-22) |
+| GET | `/api/trip/billing?company=&start=` | `trip.read` | One billing cycle of a factory, person by person, for "ยืนยันรอบบิล" on "สรุปเที่ยววิ่ง" (2026-12-24) |
+| POST | `/api/trip/confirm-many` | `trip.confirm` | OP confirms up to 100 rounds for their drivers with one reason (2026-12-24) |
 | POST | `/api/trip/extra-link`, `/extra-link/show`, `/extra-link/revoke` | `trip.confirm` | Make / show again / cancel an extra vehicle's link + code (2026-12-22) |
 
 Authorization follows Vehicle Information exactly (`middleware/require_trip_permission.php`): Production standalone ERP session only, the role is read from the refreshed server-side principal (`StandalonePrincipalResolver`), never from the client. Outside Production the routes answer 503 `TRIP_ACCESS_UNAVAILABLE` (fail closed).
@@ -274,6 +276,40 @@ Round `status`: `upcoming` · `open` · `confirmed` · `missed` · `cut`. Link `
 Files: new `objects/TripExtraLinks.php`, `trip/extra_vehicles.php`, `trip/extra_link_create.php`, `trip/extra_link_show.php`, `trip/extra_link_revoke.php`, `tests/TripExtraLinksTest.php`; changed `config/api_routes.php` (4 routes), `objects/TripManagement.php` / `objects/TripSummary.php` (`extraVehicle`, `extraLink` on rows; `extraVehicle` on the summary's vehicles), `tests/TripAuthorizationContractTest.php`, `tests/TripSummaryTest.php`. The deploy file list and a new release manifest must add the new files.
 
 KPN DRIVER side (`docs/partner-api.md` 3.12): `GET /extra-vehicles?company=&date=`, `POST /extra-vehicles/link`, `GET /extra-vehicles/link?id=`, `POST /extra-vehicles/revoke { id }`; `/trips` rows carry `extraVehicle` + `extraLink`, `/drivers` rows carry `extraVehicle`.
+
+## Billing cycle confirmation (2026-12-24)
+
+From the last day of a billing cycle to 3 days after it, each driver confirms their number of trips in the KPN DRIVER app. The tab **ยืนยันรอบบิล** on **สรุปเที่ยววิ่ง** shows OP who confirmed and what is missing, and lets OP confirm the forgotten rounds, many at a time, or cut one (`POST /api/trip/cut`, unchanged). KPN DRIVER keeps the data and does the counting; nothing is stored in the ERP. The factory scope applies to both routes.
+
+`GET /api/trip/billing?company=UNIVANCE&start=2026-11-26` (`start` = the first day of one of `cycles`; left out = the finished cycle still open for confirming, else the running one):
+
+```json
+{ "company": "UNIVANCE", "today": "2026-12-26", "source": "factory", "available": true,
+  "cycles": [{ "start": "2026-11-26", "end": "2026-12-25", "until": "2026-12-28", "state": "open", "editable": true }],
+  "cycle": { "start": "2026-11-26", "end": "2026-12-25", "until": "2026-12-28", "state": "open", "editable": true },
+  "drivers": [{ "name": "Driver A", "employeeCode": "SUB003", "busNos": ["UV03"], "received": 52, "counted": 46, "unconfirmed": 6,
+    "state": "waiting", "confirmed": null, "appCount": null, "confirmsAt": null,
+    "trips": [{ "date": "2026-12-01", "shiftDate": "2026-12-01", "busNo": "UV03", "roundTime": "08:00", "direction": "in", "route": "ระยอง", "status": "missed", "by": null }] }],
+  "extra": { "received": 4, "counted": 3 } }
+```
+
+| Field | Meaning |
+| --- | --- |
+| `source` / `available` | `calendar` = the factory has no cut-off days in the queue system (calendar months). `available: false` = they can't be read right now, so the months shown may be wrong |
+| cycle `state` | `running` · `open` (drivers may confirm) · `closed`; `editable` = OP may still confirm / cut (until `until`) |
+| driver `state` | `confirmed` · `changed` (the number is no longer the one confirmed: `confirmed.count` → `appCount`) · `waiting` · `running` · `missed` (the 3 days are over) · `not_in_app` · `other_factory` (confirms at `confirmsAt`) · `no_driver` · `none` (before the feature existed) |
+| `received` / `counted` / `unconfirmed` | This factory's rounds by shift day, without cut ones. A round counts for whoever confirmed it, so `unconfirmed` is not always `received − counted` |
+| `appCount` | The driver's number now, every factory included |
+| `extra` | Extra vehicles (รถเสริม): totals only |
+
+`POST /api/trip/confirm-many` `{ company, reason, rounds: [{ date, busNo, roundTime, direction }] }`: 1–100 rounds of one factory, `reason` required, body limited to 32 KB, same Origin / JSON / CSRF checks as confirm. Each round is confirmed on its own: 200 `{ "confirmed": 5, "failed": [{ "date", "busNo", "roundTime", "direction", "code": "TRIP_ALREADY_CONFIRMED" }] }` (codes as for confirm).
+
+| HTTP | Code | When |
+| --- | --- | --- |
+| 404 | `TRIP_BILLING_CYCLE_NOT_FOUND` | No cycle starts on `start` |
+| 503 | `TRIP_BILLING_UNAVAILABLE` | KPN DRIVER can't answer; the page falls back to calendar months |
+
+Files: new `objects/TripBilling.php`, `trip/billing.php`, `trip/confirm_many.php`, `tests/TripBillingTest.php`; changed `config/api_routes.php` (2 routes), `objects/TripManagement.php` (`actionErrorCode`), `tests/TripAuthorizationContractTest.php`, `tests/OpAccessContractTest.php`. The deploy file list and a new release manifest must add the new files. KPN DRIVER side (`docs/partner-api.md` 3.13): `GET /billing?company=&start=`, `POST /trips/op-confirm-many`.
 
 ## Files
 
