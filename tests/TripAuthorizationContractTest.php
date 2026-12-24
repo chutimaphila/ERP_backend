@@ -18,6 +18,8 @@ $expected = [
     '/api/trip/confirm' => ['POST', 'confirm.php', 'Permission::TRIP_CONFIRM'],
     '/api/trip/cut' => ['POST', 'cut.php', 'Permission::TRIP_CUT'],
     '/api/trip/summary' => ['GET', 'summary.php', 'Permission::TRIP_READ'],
+    '/api/trip/billing' => ['GET', 'billing.php', 'Permission::TRIP_READ'],
+    '/api/trip/confirm-many' => ['POST', 'confirm_many.php', 'Permission::TRIP_CONFIRM'],
     '/api/trip/extra-vehicles' => ['GET', 'extra_vehicles.php', 'Permission::TRIP_READ'],
     '/api/trip/extra-link' => ['POST', 'extra_link_create.php', 'Permission::TRIP_CONFIRM'],
     '/api/trip/extra-link/show' => ['POST', 'extra_link_show.php', 'Permission::TRIP_CONFIRM'],
@@ -36,7 +38,7 @@ foreach ($expected as $path => [$method, $file, $permission]) {
     $assertions += 5;
 }
 
-foreach (['unlock.php', 'confirm.php', 'cut.php', 'extra_link_create.php', 'extra_link_show.php', 'extra_link_revoke.php'] as $file) {
+foreach (['unlock.php', 'confirm.php', 'confirm_many.php', 'cut.php', 'extra_link_create.php', 'extra_link_show.php', 'extra_link_revoke.php'] as $file) {
     $unlock = (string) file_get_contents(__DIR__ . '/../trip/' . $file);
     foreach (['AuthRequestSecurity::hasTrustedOrigin()', 'AuthRequestSecurity::hasJsonContentType()', 'AuthSession::verifyCsrfToken('] as $check) {
         tripContractAssert(strpos($unlock, $check) !== false, "{$file} is missing {$check}.");
