@@ -1,0 +1,33 @@
+{
+  "application": "NEWERP Backend",
+  "release": "newerp-inspection-detail-vehicle-20261224",
+  "version": "newerp-inspection-detail-vehicle-20261224",
+  "target": {
+    "host": "kpattgroup.com",
+    "protocol": "ExplicitTls",
+    "port": 21,
+    "username": "dev-kpatt-backend@kpattgroup.com",
+    "remoteRoot": "/",
+    "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+  },
+  "files": [
+    {
+      "path": "objects/VehicleInspectionRepository.php",
+      "destination": "/objects/VehicleInspectionRepository.php",
+      "size": 12742,
+      "sha256": "7b0de24ddaf37fef22221039e793b29c2b39dc971e9ef7c679ce258a013de5cd",
+      "classification": "runtime",
+      "uploadOrder": 1,
+      "rollbackOrder": 2
+    },
+    {
+      "path": "vehicle-inspection/inspection.php",
+      "destination": "/vehicle-inspection/inspection.php",
+      "size": 1091,
+      "sha256": "9dbad4ff7df012ccb5b83fd1c012c2993351680f0c49aeace094f716bf0d50f5",
+      "classification": "runtime",
+      "uploadOrder": 2,
+      "rollbackOrder": 1
+    }
+  ]
+}

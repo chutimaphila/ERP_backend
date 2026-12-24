@@ -79,6 +79,32 @@ final class VehicleInspectionRepository
     }
 
     /**
+     * Current master data of one vehicle for the inspection detail page; not a snapshot of the inspection day.
+     *
+     * @return array{vehicleCode:?string,province:?string,driverName:?string,drivingLicenseType:?string}
+     */
+    public function profile(int $vehicleId): array
+    {
+        $statement = $this->adminConnection->prepare(
+            'SELECT VH_CODE, VH_REGIS_PROVINCE, DRIVER_CODE, DRIVER_NAME FROM vehicles_data WHERE ID = :id'
+        );
+        $statement->bindValue(':id', $vehicleId, PDO::PARAM_INT);
+        $statement->execute();
+        $vehicle = $statement->fetchAll(PDO::FETCH_ASSOC)[0] ?? []; // deleted since: every field null
+        $driverName = $this->optionalString($vehicle['DRIVER_NAME'] ?? null);
+
+        return [
+            'vehicleCode' => $this->optionalString($vehicle['VH_CODE'] ?? null),
+            'province' => $this->optionalString($vehicle['VH_REGIS_PROVINCE'] ?? null),
+            'driverName' => $driverName,
+            'drivingLicenseType' => $this->findDrivingLicenseType(
+                $this->optionalString($vehicle['DRIVER_CODE'] ?? null),
+                $driverName
+            ),
+        ];
+    }
+
+    /**
      * Search vehicles by a literal substring of their registration plate.
      * Matching follows the column collation; result ordering is stable by plate and ID.
      *
