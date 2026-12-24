@@ -59,8 +59,14 @@ final class VehicleInspectionInput
         $from = ($query['dateFrom'] ?? '') === '' ? null : self::date($query['dateFrom'], 'dateFrom');
         $to = ($query['dateTo'] ?? '') === '' ? null : self::date($query['dateTo'], 'dateTo');
         $code = $query['customerCode'] ?? '';
-        if (($from === null) !== ($to === null) || ($roundId === null && $from === null && (!is_string($code) || trim($code) === ''))) {
-            throw new InvalidArgumentException('Send roundId, customerCode, or both dateFrom and dateTo.');
+        // noCustomer=1: entries whose vehicle had no factory (M_CUSTOMER) when inspected, the "อื่นๆ" history card
+        $noCustomer = ($query['noCustomer'] ?? '') === '1';
+        if ($noCustomer && is_string($code) && trim($code) !== '') {
+            throw new InvalidArgumentException('Send customerCode or noCustomer, not both.');
+        }
+        if (($from === null) !== ($to === null)
+            || ($roundId === null && $from === null && !$noCustomer && (!is_string($code) || trim($code) === ''))) {
+            throw new InvalidArgumentException('Send roundId, customerCode, noCustomer, or both dateFrom and dateTo.');
         }
         if ($from !== null && ($to < $from || (new DateTimeImmutable($from))->diff(new DateTimeImmutable($to))->days > 366)) {
             throw new InvalidArgumentException('dateTo must be 0-366 days after dateFrom.');
@@ -77,6 +83,7 @@ final class VehicleInspectionInput
             'dateFrom' => $from,
             'dateTo' => $to,
             'customerCode' => trim($code) === '' ? null : trim($code),
+            'noCustomer' => $noCustomer,
             'status' => $status === '' ? null : $status,
             'firstOnly' => ($query['firstOnly'] ?? '') === '1',
             'findings' => ($query['findings'] ?? '') === '1',
@@ -197,7 +204,7 @@ final class VehicleInspectionInput
     }
 
     /**
-     * New vehicle registration: create { registrationPlate, province?, driverName, formType, mileage,
+     * New vehicle registration: create { registrationPlate, province?, driverName, drivingLicenseType, formType, mileage,
      * customerCode, customerName, inspectionDate, items (32), remarks? } or update { id, ... }.
      * result is derived from the items.
      * customerName is the "short · full" label the user picked, kept as a snapshot for display.
@@ -216,6 +223,7 @@ final class VehicleInspectionInput
             'registrationPlate' => self::requiredText($body['registrationPlate'] ?? null, 'registrationPlate', 50),
             'province' => self::optionalText($body['province'] ?? null, 'province', 100),
             'driverName' => self::requiredText($body['driverName'] ?? null, 'driverName', 300),
+            'drivingLicenseType' => self::drivingLicenseType($body['drivingLicenseType'] ?? null),
             'formType' => $formType,
             'mileage' => self::intRange($body['mileage'] ?? null, 0, 9999999, 'mileage'),
             'customerCode' => self::requiredText($body['customerCode'] ?? null, 'customerCode', 50),
@@ -225,6 +233,18 @@ final class VehicleInspectionInput
             'remarks' => self::optionalText($body['remarks'] ?? null, 'remarks'),
             'result' => self::status($items, []),
         ];
+    }
+
+    /** Stored short forms of the Thai driving licence types the registration form offers (2026-12-24). */
+    public const DRIVING_LICENSE_TYPES = ['รถยนต์ส่วนบุคคล', 'รถยนต์ส่วนบุคคลตลอดชีพ', 'ท.1', 'ท.2', 'ท.3', 'ท.4', 'ท.5'];
+
+    /** @param mixed $value */
+    private static function drivingLicenseType($value): string
+    {
+        if (!is_string($value) || !in_array($value, self::DRIVING_LICENSE_TYPES, true)) {
+            throw new InvalidArgumentException('Invalid drivingLicenseType.');
+        }
+        return $value;
     }
 
     /**

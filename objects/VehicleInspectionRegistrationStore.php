@@ -51,10 +51,11 @@ final class VehicleInspectionRegistrationStore
         $this->db->beginTransaction();
         try {
             $this->db->prepare(
-                'INSERT INTO vi_registrations (registration_plate, province, driver_name, form_type, mileage, customer_code, customer_name, ' .
-                'inspection_date, result, remarks, recorded_by_user_id, recorded_by_name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                'INSERT INTO vi_registrations (registration_plate, province, driver_name, driving_license_type, form_type, mileage, customer_code, ' .
+                'customer_name, inspection_date, result, remarks, recorded_by_user_id, recorded_by_name, created_at) ' .
+                'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
             )->execute([
-                $input['registrationPlate'], $input['province'], $input['driverName'], $input['formType'],
+                $input['registrationPlate'], $input['province'], $input['driverName'], $input['drivingLicenseType'], $input['formType'],
                 $input['mileage'], $input['customerCode'], $input['customerName'], $input['inspectionDate'],
                 $input['result'], $input['remarks'], $actor['id'], $actor['name'], self::now(),
             ]);
@@ -74,10 +75,10 @@ final class VehicleInspectionRegistrationStore
         try {
             $this->assertPending($this->row($input['id'], true));
             $this->db->prepare(
-                'UPDATE vi_registrations SET registration_plate = ?, province = ?, driver_name = ?, form_type = ?, mileage = ?, ' .
+                'UPDATE vi_registrations SET registration_plate = ?, province = ?, driver_name = ?, driving_license_type = ?, form_type = ?, mileage = ?, ' .
                 'customer_code = ?, customer_name = ?, inspection_date = ?, result = ?, remarks = ?, updated_at = ?, updated_by_name = ? WHERE id = ?'
             )->execute([
-                $input['registrationPlate'], $input['province'], $input['driverName'], $input['formType'],
+                $input['registrationPlate'], $input['province'], $input['driverName'], $input['drivingLicenseType'], $input['formType'],
                 $input['mileage'], $input['customerCode'], $input['customerName'], $input['inspectionDate'],
                 $input['result'], $input['remarks'], self::now(), $actor['name'], $input['id'],
             ]);
@@ -169,6 +170,7 @@ final class VehicleInspectionRegistrationStore
             'registrationPlate' => $row['registration_plate'],
             'province' => $row['province'],
             'driverName' => $row['driver_name'],
+            'drivingLicenseType' => $row['driving_license_type'],
             'formType' => $row['form_type'],
             'mileage' => $row['mileage'] === null ? null : (int) $row['mileage'],
             'customerCode' => $row['customer_code'],

@@ -139,16 +139,18 @@ foreach (['bad group' => ['vehicleGroup' => 'other'], 'no title' => ['title' => 
 }
 
 // registrations: required plate, driver, mileage and factory; result derived from the items
-$regBase = ['registrationPlate' => 'X', 'driverName' => 'D', 'formType' => 'VAN', 'inspectionDate' => '2026-12-16',
+$regBase = ['registrationPlate' => 'X', 'driverName' => 'D', 'drivingLicenseType' => 'ท.2', 'formType' => 'VAN', 'inspectionDate' => '2026-12-16',
     'mileage' => '12345', 'customerCode' => ' C01 ', 'customerName' => 'ABC · ABC Co., Ltd.'];
 $registration = VehicleInspectionInput::registration(['registrationPlate' => ' 1กข 123 ', 'driverName' => 'Synthetic Driver'] + $regBase + viBody(), true);
 viAssert($registration['registrationPlate'] === '1กข 123' && $registration['result'] === 'PASSED', 'Registration shape is wrong.');
 viAssert(!array_key_exists('id', $registration) && count($registration['items']) === 32, 'Registration items are wrong.');
-viAssert($registration['mileage'] === 12345 && $registration['customerCode'] === 'C01', 'Registration mileage or factory is wrong.');
+viAssert($registration['mileage'] === 12345 && $registration['customerCode'] === 'C01' && $registration['drivingLicenseType'] === 'ท.2',
+    'Registration mileage, factory or licence type is wrong.');
 $assertions += 3;
 foreach (['no plate' => ['registrationPlate' => ''], 'no driver' => ['driverName' => null], 'bad type' => ['formType' => 'TRUCK'],
     'no mileage' => ['mileage' => null], 'negative mileage' => ['mileage' => -1], 'no factory' => ['customerCode' => ''],
-    'no factory name' => ['customerName' => null]] as $label => $override) {
+    'no factory name' => ['customerName' => null], 'no licence type' => ['drivingLicenseType' => null],
+    'unknown licence type' => ['drivingLicenseType' => 'ใบอนุญาตเป็นผู้ขับรถทุกประเภทชนิดที่ 2']] as $label => $override) {
     viRejects(static function () use ($override, $regBase): void {
         VehicleInspectionInput::registration($override + $regBase + viBody(), true);
     }, $label);
@@ -170,7 +172,13 @@ $filters = VehicleInspectionInput::inspectionFilters(['dateFrom' => '2026-12-01'
 viAssert($filters['roundId'] === null && $filters['firstOnly'] && !$filters['findings'] && $filters['status'] === 'PENDING_CORRECTION', 'Filter shape is wrong.');
 viAssert(VehicleInspectionInput::inspectionFilters(['roundId' => '3'])['roundId'] === 3, 'Round filter is wrong.');
 viAssert(VehicleInspectionInput::inspectionFilters(['customerCode' => ' A01 '])['customerCode'] === 'A01', 'Factory-only filter is wrong.');
-$assertions += 3;
+$noFactory = VehicleInspectionInput::inspectionFilters(['noCustomer' => '1']);
+viAssert($noFactory['noCustomer'] && $noFactory['customerCode'] === null, 'No-factory filter is wrong.');
+viAssert(!VehicleInspectionInput::inspectionFilters(['roundId' => '3'])['noCustomer'], 'noCustomer defaulted on.');
+viRejects(static function (): void {
+    VehicleInspectionInput::inspectionFilters(['noCustomer' => '1', 'customerCode' => 'A01']);
+}, 'customerCode and noCustomer together');
+$assertions += 6;
 foreach ([
     'nothing' => [],
     'blank factory only' => ['customerCode' => '  '],

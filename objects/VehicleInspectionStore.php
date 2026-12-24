@@ -146,7 +146,8 @@ final class VehicleInspectionStore
     public function listInspections(int $roundId, ?array $allowedCodes): array
     {
         return $this->searchInspections([
-            'roundId' => $roundId, 'dateFrom' => null, 'dateTo' => null, 'customerCode' => null, 'status' => null, 'firstOnly' => false, 'findings' => false,
+            'roundId' => $roundId, 'dateFrom' => null, 'dateTo' => null, 'customerCode' => null, 'noCustomer' => false, 'status' => null,
+            'firstOnly' => false, 'findings' => false,
         ], $allowedCodes);
     }
 
@@ -160,8 +161,12 @@ final class VehicleInspectionStore
         if ($allowedCodes === []) {
             return [];
         }
+        $this->adoptVehicleCustomers();
         $where = [];
         $params = [];
+        if (!empty($filters['noCustomer'])) {
+            $where[] = 'customer_code IS NULL';
+        }
         foreach (['roundId' => 'round_id = ?', 'customerCode' => 'customer_code = ?', 'status' => 'status = ?'] as $key => $sql) {
             if ($filters[$key] !== null) {
                 $where[] = $sql;
@@ -546,6 +551,30 @@ final class VehicleInspectionStore
         $statement->execute([$id]);
         $row = $statement->fetch(PDO::FETCH_ASSOC);
         return $row === false ? null : $row;
+    }
+
+    /**
+     * Entries saved while their vehicle had no factory keep customer_code NULL (the "อื่นๆ" history card). Once Admin
+     * sets the vehicle's M_CUSTOMER, give those entries that code so they move under the factory. Only NULLs are
+     * filled; an entry that already has a factory keeps its snapshot.
+     * shortcut: runs on every search; move to the vehicle update path if the NULL rows ever grow large.
+     */
+    private function adoptVehicleCustomers(): void
+    {
+        $ids = array_map('intval', $this->db->query('SELECT DISTINCT vehicle_id FROM vi_inspections WHERE customer_code IS NULL')
+            ->fetchAll(PDO::FETCH_COLUMN));
+        if ($ids === []) {
+            return;
+        }
+        $statement = $this->vehicleDb->prepare('SELECT ID, M_CUSTOMER FROM vehicles_data WHERE ID IN (' . self::marks($ids) . ')');
+        $statement->execute($ids);
+        $update = $this->db->prepare('UPDATE vi_inspections SET customer_code = ? WHERE vehicle_id = ? AND customer_code IS NULL');
+        foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $code = is_string($row['M_CUSTOMER']) ? trim($row['M_CUSTOMER']) : '';
+            if ($code !== '') {
+                $update->execute([$code, (int) $row['ID']]);
+            }
+        }
     }
 
     /** @return array{plate:string, code:?string} */
