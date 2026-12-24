@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-// GET /api/fuel/records?state=waiting|done&from=&to=: the fills drivers saved, without / with a bill (docs/fuel-api.md).
+// GET /api/fuel/records?from=&to=: the fills drivers saved, with the drivers' changes (docs/fuel-api.md).
 require_once __DIR__ . '/../config/core.php';
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     sendResponse(405, 'error', 'Method not allowed.');
@@ -25,4 +25,4 @@ try {
 } catch (Throwable $exception) {
     fuelUnavailable();
 }
-sendResponse(200, 'success', 'Fuel records retrieved successfully.', ['state' => $query['state'], 'records' => $records]);
+sendResponse(200, 'success', 'Fuel records retrieved successfully.', ['records' => $records]);

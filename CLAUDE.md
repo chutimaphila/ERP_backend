@@ -22,7 +22,7 @@
 - trip.read / trip.unlock / trip.confirm / trip.cut: AdminIT, Operation, Managing Director only (unlock, confirm and cut need Origin + CSRF).
 - ลิงก์รถเสริม (extra vehicles, docs/trip-management-api.md): the list needs trip.read; making / showing / cancelling a link + code needs trip.confirm, Origin + CSRF and the factory scope (the code lets its holder confirm the vehicle's rounds).
 - conduct.read / conduct.write (คะแนนความประพฤติ, docs/conduct-score-api.md): AdminIT, Operation, Managing Director only (record and cancel need Origin + CSRF). Handlers live in trip/conduct_*.php.
-- fuel.read / fuel.write (จัดการน้ำมัน, docs/fuel-api.md): Account, Admin, AdminHR, Managing Director, AdminIT; fuel.unlock (change a bill already in): Admin and Managing Director only. Writes need Origin + CSRF. Handlers live in trip/fuel_*.php. Never ask for or store the fuel card PIN.
+- fuel.read / fuel.write (จัดการน้ำมัน, docs/fuel-api.md): Account, Admin, AdminHR, Managing Director, AdminIT. Writes need Origin + CSRF. Handlers live in trip/fuel_*.php. Never ask for or store the fuel card PIN.
 
 ## Feature flags: keep off
 - Signature storage stays in blob mode; dual-write and file-only disabled. No application migration.

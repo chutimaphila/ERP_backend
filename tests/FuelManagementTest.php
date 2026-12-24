@@ -27,10 +27,9 @@ function fuelThrows(callable $call, string $class, string $message): void
 }
 
 // list query
-fuelAssert(FuelManagement::listQuery(['state' => 'waiting']) === ['state' => 'waiting'], 'Waiting needs no dates.');
-fuelAssert(FuelManagement::listQuery(['state' => 'waiting', 'from' => '', 'to' => '2026-12-24']) === ['state' => 'waiting', 'to' => '2026-12-24'], 'One date is enough for waiting.');
-fuelAssert(FuelManagement::listQuery(['state' => 'done', 'from' => '2026-12-01', 'to' => '2026-12-24']) === ['state' => 'done', 'from' => '2026-12-01', 'to' => '2026-12-24'], 'Done range changed.');
-foreach ([[], ['state' => 'x'], ['state' => 'done'], ['state' => 'done', 'from' => '2026-12-24', 'to' => '2026-12-01'], ['state' => 'done', 'from' => '2026-01-01', 'to' => '2026-12-01'], ['state' => 'done', 'from' => '2026-02-30', 'to' => '2026-03-01'], ['state' => 'waiting', 'from' => ['x']]] as $bad) {
+fuelAssert(FuelManagement::listQuery(['from' => '2026-12-01', 'to' => '2026-12-24', 'x' => '1']) === ['from' => '2026-12-01', 'to' => '2026-12-24'], 'Range changed.');
+fuelAssert(FuelManagement::listQuery(['from' => '2026-09-23', 'to' => '2026-12-24'])['from'] === '2026-09-23', '93 days must be allowed.');
+foreach ([[], ['from' => '2026-12-24'], ['from' => '2026-12-24', 'to' => '2026-12-01'], ['from' => '2026-09-22', 'to' => '2026-12-24'], ['from' => '2026-02-30', 'to' => '2026-03-01'], ['from' => ['x'], 'to' => '2026-12-24']] as $bad) {
     fuelThrows(static function () use ($bad): void { FuelManagement::listQuery($bad); }, InvalidArgumentException::class, 'Bad list query accepted: ' . json_encode($bad));
 }
 
@@ -54,9 +53,14 @@ foreach ([['pin' => '1234'] + $card, ['name' => 'บัตร'] + $card, ['numbe
 $row = ['id' => 1, 'filledAt' => '2026-12-24 15:29', 'driver' => ['name' => 'สมชาย ตัวอย่าง', 'employeeCode' => 'KPN901', 'phone' => 'x'], 'card' => null, 'secret' => 'x'];
 $record = FuelManagement::records(['records' => [$row]])[0];
 fuelAssert(!isset($record['secret'], $record['driver']['phone']) && $record['driver']['employeeCode'] === 'KPN901' && $record['card'] === null, 'Unlisted fields were passed on.');
+fuelAssert($record['edits'] === [], 'A fill without changes must have an empty log.');
+$edit = ['at' => '2026-12-24 16:10', 'by' => ['name' => 'สมชาย ตัวอย่าง', 'employeeCode' => 'KPN901', 'lineUserId' => 'x'], 'changes' => [['field' => 'liters', 'from' => 40, 'to' => 45.5], ['field' => 'secret', 'from' => 1, 'to' => 2], ['field' => 'card', 'from' => 'VIP01', 'to' => ['x']]]];
+fuelAssert(FuelManagement::record(['edits' => [$edit, 'x', ['at' => 1]]] + $row)['edits'] === [
+    ['at' => '2026-12-24 16:10', 'by' => ['name' => 'สมชาย ตัวอย่าง', 'employeeCode' => 'KPN901'], 'changes' => [['field' => 'liters', 'from' => 40, 'to' => 45.5]]],
+], 'The change log was not limited to its known fields.');
 fuelThrows(static function (): void { FuelManagement::records(['message' => 'x']); }, UnexpectedValueException::class, 'Invalid answer accepted.');
 fuelAssert(FuelManagement::cards(['cards' => [['id' => 1, 'name' => 'VIP01', 'pin' => '1']]]) === [['id' => 1, 'name' => 'VIP01']], 'Card fields were not limited.');
-fuelAssert(FuelManagement::refusal(['status' => 409, 'data' => ['message' => 'already_billed']]) === [409, 'FUEL_ALREADY_BILLED'], 'Refusal code changed.');
+fuelAssert(FuelManagement::refusal(['status' => 409, 'data' => ['message' => 'duplicate_name']]) === [409, 'FUEL_CARD_NAME_TAKEN'], 'Refusal code changed.');
 fuelAssert(FuelManagement::refusal(['status' => 422, 'data' => ['message' => 'x']])[0] === 422, 'Validation answer changed.');
 fuelThrows(static function (): void { FuelManagement::refusal(['status' => 404, 'data' => ['message' => 'The route could not be found.']]); }, UnexpectedValueException::class, 'A missing route must mean unavailable.');
 
@@ -65,7 +69,6 @@ $routes = require __DIR__ . '/../config/api_routes.php';
 foreach ([
     '/api/fuel/records' => ['GET', 'fuel_records.php', 'Permission::FUEL_READ'],
     '/api/fuel/bill' => ['POST', 'fuel_bill.php', 'Permission::FUEL_WRITE'],
-    '/api/fuel/rebill' => ['POST', 'fuel_rebill.php', 'Permission::FUEL_UNLOCK'],
     '/api/fuel/cards' => ['GET', 'fuel_cards.php', 'Permission::FUEL_READ'],
     '/api/fuel/card' => ['POST', 'fuel_card_save.php', 'Permission::FUEL_WRITE'],
 ] as $path => [$method, $file, $permission]) {
@@ -85,7 +88,6 @@ $policy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/autho
 $expected = [
     Permission::FUEL_READ => ['Account', 'Admin', 'AdminHR', 'Managing Director', 'AdminIT'],
     Permission::FUEL_WRITE => ['Account', 'Admin', 'AdminHR', 'Managing Director', 'AdminIT'],
-    Permission::FUEL_UNLOCK => ['Admin', 'Managing Director'],
 ];
 foreach ($expected as $permission => $roles) {
     fuelAssert(Permission::isKnown($permission), "$permission is not a known permission.");

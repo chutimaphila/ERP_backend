@@ -46,11 +46,11 @@ function fuelUnavailable(): void
 }
 
 /**
- * Puts a bill in ($replace false: only a fill still waiting) or changes one already in. "by" comes from the session.
+ * Corrects the receipt number / card the driver typed. "by" comes from the session.
  *
  * @param array<string, mixed> $user
  */
-function fuelSaveBill(array $user, bool $replace): void
+function fuelSaveBill(array $user): void
 {
     try {
         $request = FuelManagement::billRequest(fuelPostBody());
@@ -59,7 +59,7 @@ function fuelSaveBill(array $user, bool $replace): void
     }
     $client = requireKpnDriverService();
     try {
-        $answer = $client->request('POST', '/fuel/bill', [], $request + ['by' => TripManagement::unlockedBy($user), 'replace' => $replace]);
+        $answer = $client->request('POST', '/fuel/bill', [], $request + ['by' => TripManagement::unlockedBy($user)]);
         $refusal = $answer['status'] === 200 ? null : FuelManagement::refusal($answer);
         $record = $refusal === null ? FuelManagement::record($answer['data']['record'] ?? null) : null;
     } catch (Throwable $exception) {

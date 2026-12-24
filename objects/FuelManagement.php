@@ -3,40 +3,28 @@
 declare(strict_types=1);
 
 /**
- * "จัดการน้ำมัน" (HR & GA, 2026-12-24): the fuel fills drivers save in the K-PATT Driver app, their bills and the fuel
- * cards. Everything is stored in KPN DRIVER (partner API §3.14); here: request validation and the fields the page needs.
+ * "จัดการน้ำมัน" (HR & GA, 2026-12-24): the fuel fills drivers save in the K-PATT Driver app (receipt number and card
+ * included), what they changed afterwards, and the fuel cards. Everything is stored in KPN DRIVER (partner API §3.14); here: request validation and the fields the page needs.
  * The card PIN is never asked for or stored.
  */
 final class FuelManagement
 {
     public const MAX_BODY_BYTES = 4096;
     private const MAX_RANGE_DAYS = 93;
+    private const EDITED_FIELDS = ['filledAt', 'odometer', 'liters', 'amount', 'billNo', 'card'];
 
     /**
-     * ?state=waiting|done&from=Y-m-d&to=Y-m-d · waiting: dates optional · done: both, at most 93 days
+     * ?from=Y-m-d&to=Y-m-d, at most 93 days
      *
      * @param array<string, mixed> $get
-     * @return array<string, string>
+     * @return array{from: string, to: string}
      */
     public static function listQuery(array $get): array
     {
-        $state = $get['state'] ?? null;
-        if ($state !== 'waiting' && $state !== 'done') {
-            throw new InvalidArgumentException('Invalid state.');
-        }
-        $query = ['state' => $state];
-        foreach (['from', 'to'] as $key) {
-            $value = $get[$key] ?? '';
-            if ($value === '' && $state === 'waiting') {
-                continue;
-            }
-            $query[$key] = self::day($value);
-        }
-        if (isset($query['from'], $query['to'])) {
-            $days = (new DateTimeImmutable($query['from']))->diff(new DateTimeImmutable($query['to']));
-            if ($days->invert === 1 || ($state === 'done' && $days->days >= self::MAX_RANGE_DAYS)) {
-                throw new InvalidArgumentException('Invalid date range.');
-            }
+        $query = ['from' => self::day($get['from'] ?? null), 'to' => self::day($get['to'] ?? null)];
+        $days = (new DateTimeImmutable($query['from']))->diff(new DateTimeImmutable($query['to']));
+        if ($days->invert === 1 || $days->days >= self::MAX_RANGE_DAYS) {
+            throw new InvalidArgumentException('Invalid date range.');
         }
 
         return $query;
@@ -120,7 +108,31 @@ final class FuelManagement
             'card' => $card === null ? null : ['id' => $card['id'] ?? null, 'name' => $card['name'] ?? null],
             'billedBy' => $row['billedBy'] ?? null,
             'billedAt' => $row['billedAt'] ?? null,
+            'edits' => array_values(array_filter(array_map([self::class, 'edit'], is_array($row['edits'] ?? null) ? $row['edits'] : []))),
         ];
+    }
+
+    /**
+     * One change by the driver: who, when, and each field before → after. Unreadable = left out (null).
+     *
+     * @param mixed $edit
+     * @return array<string, mixed>|null
+     */
+    private static function edit($edit): ?array
+    {
+        if (!is_array($edit) || !is_string($edit['at'] ?? null) || !is_array($edit['changes'] ?? null)) {
+            return null;
+        }
+        $changes = [];
+        foreach ($edit['changes'] as $change) {
+            if (is_array($change) && in_array($change['field'] ?? null, self::EDITED_FIELDS, true)
+                && is_scalar($change['from'] ?? null) && is_scalar($change['to'] ?? null)) {
+                $changes[] = ['field' => $change['field'], 'from' => $change['from'], 'to' => $change['to']];
+            }
+        }
+        $by = is_array($edit['by'] ?? null) ? $edit['by'] : [];
+
+        return ['at' => $edit['at'], 'by' => ['name' => $by['name'] ?? null, 'employeeCode' => $by['employeeCode'] ?? null], 'changes' => $changes];
     }
 
     /**
@@ -154,7 +166,6 @@ final class FuelManagement
         $codes = [
             'not_found' => [404, 'FUEL_NOT_FOUND'],
             'unknown_card' => [404, 'FUEL_CARD_NOT_FOUND'],
-            'already_billed' => [409, 'FUEL_ALREADY_BILLED'],
             'duplicate_name' => [409, 'FUEL_CARD_NAME_TAKEN'],
         ];
         $message = $answer['data']['message'] ?? null;

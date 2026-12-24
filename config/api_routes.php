@@ -26,7 +26,6 @@ return [
     '/api/conduct/cancel' => ['file' => __DIR__ . '/../trip/conduct_cancel.php', 'method' => 'POST'],
     '/api/fuel/records' => ['file' => __DIR__ . '/../trip/fuel_records.php', 'method' => 'GET'],
     '/api/fuel/bill' => ['file' => __DIR__ . '/../trip/fuel_bill.php', 'method' => 'POST'],
-    '/api/fuel/rebill' => ['file' => __DIR__ . '/../trip/fuel_rebill.php', 'method' => 'POST'],
     '/api/fuel/cards' => ['file' => __DIR__ . '/../trip/fuel_cards.php', 'method' => 'GET'],
     '/api/fuel/card' => ['file' => __DIR__ . '/../trip/fuel_card_save.php', 'method' => 'POST'],
     '/api/account/profile' => ['file' => __DIR__ . '/../account/profile.php', 'method' => 'GET'],
