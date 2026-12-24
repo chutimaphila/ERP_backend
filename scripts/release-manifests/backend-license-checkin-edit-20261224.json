@@ -1,0 +1,78 @@
+{
+  "application": "NEWERP Backend",
+  "release": "newerp-license-checkin-edit-20261224",
+  "version": "newerp-license-checkin-edit-20261224",
+  "target": {
+    "host": "kpattgroup.com",
+    "protocol": "ExplicitTls",
+    "port": 21,
+    "username": "dev-kpatt-backend@kpattgroup.com",
+    "remoteRoot": "/",
+    "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+  },
+  "files": [
+    {
+      "path": "objects/VehicleInspectionInput.php",
+      "destination": "/objects/VehicleInspectionInput.php",
+      "size": 17975,
+      "sha256": "0d5e2942c38c54557481ba67142e3922811ba936c738163af6f679a2109d26c8",
+      "classification": "runtime",
+      "uploadOrder": 1,
+      "rollbackOrder": 7
+    },
+    {
+      "path": "objects/VehicleInspectionStore.php",
+      "destination": "/objects/VehicleInspectionStore.php",
+      "size": 36419,
+      "sha256": "612ae0d5d0f6254d042bd8713e37a8e24624bd9bddd9160c9bbbce650ea412cd",
+      "classification": "runtime",
+      "uploadOrder": 2,
+      "rollbackOrder": 6
+    },
+    {
+      "path": "objects/VehicleInspectionRegistrationStore.php",
+      "destination": "/objects/VehicleInspectionRegistrationStore.php",
+      "size": 8863,
+      "sha256": "6dd7427589577305d1e94e8edd6cc0806496e76da71425309c66e342bde266d6",
+      "classification": "runtime",
+      "uploadOrder": 3,
+      "rollbackOrder": 5
+    },
+    {
+      "path": "objects/CheckinInput.php",
+      "destination": "/objects/CheckinInput.php",
+      "size": 7422,
+      "sha256": "1a9abb8188f02d9ddb0beb99f866b7a614a9223e001725565f3540b88f76a31a",
+      "classification": "runtime",
+      "uploadOrder": 4,
+      "rollbackOrder": 4
+    },
+    {
+      "path": "objects/CheckinStore.php",
+      "destination": "/objects/CheckinStore.php",
+      "size": 24270,
+      "sha256": "67f68af2492fc641f7be7ac75d2f267bb1b3207f14637a83bcc596077b6d1667",
+      "classification": "runtime",
+      "uploadOrder": 5,
+      "rollbackOrder": 3
+    },
+    {
+      "path": "checkin/session-update.php",
+      "destination": "/checkin/session-update.php",
+      "size": 655,
+      "sha256": "90b8bf1cdf203ca3b51aaf781ec1a2c961e63cee52d6c2be2dfe31eefd417688",
+      "classification": "runtime",
+      "uploadOrder": 6,
+      "rollbackOrder": 2
+    },
+    {
+      "path": "config/api_routes.php",
+      "destination": "/config/api_routes.php",
+      "size": 17029,
+      "sha256": "cc3812a929b91c93321a47c08fb6e459f2c754ddd8d0e10d39674eee8cd6c297",
+      "classification": "runtime",
+      "uploadOrder": 7,
+      "rollbackOrder": 1
+    }
+  ]
+}
