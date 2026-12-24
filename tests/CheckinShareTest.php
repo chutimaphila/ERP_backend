@@ -42,7 +42,7 @@ $db->exec(
 );
 $db->exec(
     'CREATE TABLE ck_participants (id INTEGER PRIMARY KEY, session_id INTEGER, employee_id INTEGER, employee_code TEXT, full_name TEXT, ' .
-    'position TEXT, customer_code TEXT, checked_in_at TEXT, check_method TEXT, checked_by_user_id INTEGER, checked_by_name TEXT)'
+    'position TEXT, customer_code TEXT, checked_in_at TEXT, check_method TEXT, checked_by_user_id INTEGER, checked_by_name TEXT, check_remark TEXT)'
 );
 $db->exec(
     'CREATE TABLE ck_session_shares (session_id INTEGER, user_id INTEGER, user_name TEXT, shared_by_user_id INTEGER, created_at TEXT, ' .
@@ -97,8 +97,14 @@ ckShareAssert($shares === [['userId' => 2, 'name' => 'Synthetic Helper']], 'Shar
 $assertions++;
 
 // shared: tick yes, manage no
-$ticked = $store->mark(1, true, $helper);
+$ticked = $store->mark(1, true, $helper, 'ลืมบัตร');
 ckShareAssert($ticked['checkMethod'] === 'manual' && $ticked['department'] === 'HR', 'Shared user ticks; row keeps its department');
+ckShareAssert($ticked['checkRemark'] === 'ลืมบัตร', 'Manual tick keeps its remark');
+$undone = $store->mark(1, false, $helper);
+ckShareAssert($undone['checkedInAt'] === null && $undone['checkRemark'] === null, 'Undo clears the remark');
+$ticked = $store->mark(1, true, $helper);
+ckShareAssert($ticked['checkRemark'] === null, 'A tick without a remark stores none');
+$assertions += 3;
 $view = $store->session(7, $helper);
 ckShareAssert(!$view['canEdit'] && $view['canCheck'] && count($view['sharedWith']) === 1, 'Shared user flags');
 $listed = array_column($store->listSessions($helper), null, 'id');

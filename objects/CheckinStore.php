@@ -193,19 +193,22 @@ final class CheckinStore
         return count($names) === 1 ? ['result' => 'not_in_list', 'name' => (string) $names[0]] : ['result' => 'unknown'];
     }
 
-    /** Manual check (forgotten card) or undo. @return array<string, mixed> the participant */
-    public function mark(int $participantId, bool $checked, array $actor): array
+    /**
+     * Manual check (forgotten card) with an optional remark, or undo (clears the remark).
+     * @return array<string, mixed> the participant
+     */
+    public function mark(int $participantId, bool $checked, array $actor, ?string $remark = null): array
     {
         $row = $this->participantRow($participantId);
         $this->assertEditable((int) $row['session_id'], $actor, true, true);
         if ($checked) {
             $this->db->prepare(
-                'UPDATE ck_participants SET checked_in_at = ?, check_method = \'manual\', checked_by_user_id = ?, checked_by_name = ? ' .
+                'UPDATE ck_participants SET checked_in_at = ?, check_method = \'manual\', checked_by_user_id = ?, checked_by_name = ?, check_remark = ? ' .
                 'WHERE id = ? AND checked_in_at IS NULL'
-            )->execute([self::now(), $actor['id'], $actor['name'], $participantId]);
+            )->execute([self::now(), $actor['id'], $actor['name'], $remark, $participantId]);
         } else {
             $this->db->prepare(
-                'UPDATE ck_participants SET checked_in_at = NULL, check_method = NULL, checked_by_user_id = NULL, checked_by_name = NULL WHERE id = ?'
+                'UPDATE ck_participants SET checked_in_at = NULL, check_method = NULL, checked_by_user_id = NULL, checked_by_name = NULL, check_remark = NULL WHERE id = ?'
             )->execute([$participantId]);
         }
         return self::participantView($this->participantRow($participantId), $this->factoryNames());
@@ -461,6 +464,8 @@ final class CheckinStore
             'checkedInAt' => $row['checked_in_at'],
             'checkMethod' => $row['check_method'],
             'checkedByName' => $row['checked_by_name'],
+            // manual ticks only (migration 20261224_checkin_check_remark.sql)
+            'checkRemark' => $row['check_remark'] ?? null,
         ];
     }
 

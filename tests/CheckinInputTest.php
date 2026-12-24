@@ -98,4 +98,12 @@ foreach ([['title' => ' '], ['location' => 'x'], ['title' => str_repeat('a', 256
     $assertions++;
 }
 
+// remark: optional, trimmed, blank is null, at most 255 characters
+ckAssert(CheckinInput::remark(' ลืมบัตร ') === 'ลืมบัตร' && CheckinInput::remark('  ') === null && CheckinInput::remark(null) === null, 'remark not normalized.');
+$assertions++;
+foreach ([str_repeat('a', 256), 5, ['x']] as $bad) {
+    ckRejects(static function () use ($bad): void { CheckinInput::remark($bad); }, 'remark ' . json_encode($bad));
+    $assertions++;
+}
+
 echo "CheckinInputTest passed ({$assertions} assertions).\n";
