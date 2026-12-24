@@ -402,6 +402,13 @@ foreach ($vehicleRoles as $role) {
     if (in_array($role, ['AdminHR', 'AdminIT'], true)) {
         $expectedProductionPolicy[$role][] = Permission::ARCHIVE_REASON_READ;
     }
+    // Fuel (จัดการน้ำมัน): the office roles; changing a bill already in is Managing Director and Admin only
+    if (in_array($role, ['Account', 'Admin', 'AdminHR', 'Managing Director', 'AdminIT'], true)) {
+        array_push($expectedProductionPolicy[$role], Permission::FUEL_READ, Permission::FUEL_WRITE);
+    }
+    if (in_array($role, ['Admin', 'Managing Director'], true)) {
+        $expectedProductionPolicy[$role][] = Permission::FUEL_UNLOCK;
+    }
 }
 rolePolicyAssert($productionPolicy === $expectedProductionPolicy, 'Production role policy does not match the approved Driver privacy permissions.');
 $productionPolicyObject = RoleAuthorizationPolicy::fromArray($productionPolicy);
