@@ -133,6 +133,14 @@ function Assert-BackendManifest {
         $script:Allowed = @($candidate.files.path)
         $script:Release = $candidate.release
     }
+    if ($Manifest.release -ceq 'newerp-maintenance-registration-20261224') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-maintenance-registration-20261224.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine 'C266267836F6DAECEA8D1D492F6E36304AF098880AADEC901CA5D554B632AFD4') { throw 'Pinned maintenance registration manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Maintenance registration manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-checkin-sharing-20261223') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-checkin-sharing-20261223.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '6CFCF79380C757C22616A3458C6CE0FF82432DC501B545C62C53ABAFEC3D85BF') { throw 'Pinned check-in sharing manifest rejected.' }
