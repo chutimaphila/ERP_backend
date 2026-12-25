@@ -86,8 +86,9 @@ final class TripSummary
                 'confirmedAtThai' => self::text($trip, 'confirmedAtThai'),
                 'opConfirm' => self::action($trip['opConfirm'] ?? null),
                 'cut' => self::action($trip['cut'] ?? null),
-                // an extra vehicle (รถเสริม, 2026-12-22): the sheet counts it in one "รถเสริม" column after the last bus
+                // an extra vehicle (รถเสริม): each has its own column after the last bus, "รถเสริม 1", "รถเสริม 2" (2026-12-25)
                 'extraVehicle' => ($trip['extraVehicle'] ?? false) === true,
+                'extraNo' => TripManagement::extraNo($trip['extraNo'] ?? null),
                 'extraLink' => TripManagement::extraLink($trip['extraLink'] ?? null),
             ];
         }
@@ -118,7 +119,7 @@ final class TripSummary
                 'busNo' => $busNo,
                 'plate' => self::text($row, 'plate'),
                 'plateProvince' => self::text($row, 'plateProvince'),
-                // an extra vehicle (2026-12-22) gets no column of its own: its rounds go in the "รถเสริม" column
+                // an extra vehicle gets its column from its rounds ("รถเสริม 1", after the last bus), none without a round
                 'extraVehicle' => ($row['extraVehicle'] ?? false) === true,
                 'driver' => self::person($row['driver'] ?? null),
             ];
