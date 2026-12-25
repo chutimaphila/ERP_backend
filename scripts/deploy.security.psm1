@@ -141,6 +141,14 @@ function Assert-BackendManifest {
         $script:Allowed = @($candidate.files.path)
         $script:Release = $candidate.release
     }
+    if ($Manifest.release -ceq 'newerp-fuel-conduct-100-20261225') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-fuel-conduct-100-20261225.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine 'D056E6D2B9B791B5AE49951CA63F4588350F9972945261E7905FB066BFE40A22') { throw 'Pinned fuel + conduct-100 manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Fuel + conduct-100 manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-trip-billing-confirm-20261224') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-trip-billing-confirm-20261224.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine 'EFC68BAD31EBD6C58C0C47024B5508ACCBB05BD51EB9F2DA4088D98942DC79B6') { throw 'Pinned trip billing confirm manifest rejected.' }

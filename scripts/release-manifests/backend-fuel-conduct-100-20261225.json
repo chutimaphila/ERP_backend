@@ -1,0 +1,141 @@
+{
+  "application": "NEWERP Backend",
+  "release": "newerp-fuel-conduct-100-20261225",
+  "version": "newerp-fuel-conduct-100-20261225",
+  "target": {
+    "host": "kpattgroup.com",
+    "protocol": "ExplicitTls",
+    "port": 21,
+    "username": "dev-kpatt-backend@kpattgroup.com",
+    "remoteRoot": "/",
+    "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+  },
+  "files": [
+    {
+      "path": "objects/Permission.php",
+      "destination": "/objects/Permission.php",
+      "size": 4182,
+      "sha256": "09d438246127a92c88fc5dfbe9be44e14776609b1b67eb5ac37d170ce8d1c530",
+      "classification": "runtime",
+      "uploadOrder": 1,
+      "rollbackOrder": 14
+    },
+    {
+      "path": "objects/FuelManagement.php",
+      "destination": "/objects/FuelManagement.php",
+      "size": 9140,
+      "sha256": "fb2fb6884a9aa5e4f844e1b893f9f1d2fc09fd297d2de3498c787c8a7cc327d5",
+      "classification": "runtime",
+      "uploadOrder": 2,
+      "rollbackOrder": 13
+    },
+    {
+      "path": "trip/fuel_common.php",
+      "destination": "/trip/fuel_common.php",
+      "size": 2735,
+      "sha256": "e9e5437c6ceb5adeeacb2f5109dc2c6acd500a08893aba91e346375272584efc",
+      "classification": "runtime",
+      "uploadOrder": 3,
+      "rollbackOrder": 12
+    },
+    {
+      "path": "trip/fuel_records.php",
+      "destination": "/trip/fuel_records.php",
+      "size": 960,
+      "sha256": "da0a6bff663a0dc36b7b2f3828d136f547caebf4e2a6cb90b013251323da4912",
+      "classification": "runtime",
+      "uploadOrder": 4,
+      "rollbackOrder": 11
+    },
+    {
+      "path": "trip/fuel_cards.php",
+      "destination": "/trip/fuel_cards.php",
+      "size": 824,
+      "sha256": "01fdfe395d0ffe1b38d13309df9b73e1fe752baf56a6b9d17b9e445698618660",
+      "classification": "runtime",
+      "uploadOrder": 5,
+      "rollbackOrder": 10
+    },
+    {
+      "path": "trip/fuel_card_save.php",
+      "destination": "/trip/fuel_card_save.php",
+      "size": 1020,
+      "sha256": "6ed10a9ebad47d4c68694a474cb3fcbe92aecb7b4fa24b2a705f8930e85a498f",
+      "classification": "runtime",
+      "uploadOrder": 6,
+      "rollbackOrder": 9
+    },
+    {
+      "path": "trip/fuel_bill.php",
+      "destination": "/trip/fuel_bill.php",
+      "size": 436,
+      "sha256": "1ca721d842fc3007b7b410063a4d3c2b44f11ad7dbbba90271205f4690d888f6",
+      "classification": "runtime",
+      "uploadOrder": 7,
+      "rollbackOrder": 8
+    },
+    {
+      "path": "config/authorization.php",
+      "destination": "/config/authorization.php",
+      "size": 4099,
+      "sha256": "4541ad27b8d0965f5711d540a5bcf35a8d2a4916bf05204a3ff96b054732650c",
+      "classification": "runtime",
+      "uploadOrder": 8,
+      "rollbackOrder": 7
+    },
+    {
+      "path": "config/api_routes.php",
+      "destination": "/config/api_routes.php",
+      "size": 17609,
+      "sha256": "6201eb81136b3ec67d6dc46a16029ca67af9aaa493df7f433a28e3c791461a88",
+      "classification": "runtime",
+      "uploadOrder": 9,
+      "rollbackOrder": 6
+    },
+    {
+      "path": "objects/ConductScore.php",
+      "destination": "/objects/ConductScore.php",
+      "size": 10215,
+      "sha256": "9a91e103148b552723fcebe170e436a85805d694b6eea5b7b8c550891b3a3b93",
+      "classification": "runtime",
+      "uploadOrder": 10,
+      "rollbackOrder": 5
+    },
+    {
+      "path": "trip/conduct_factories.php",
+      "destination": "/trip/conduct_factories.php",
+      "size": 784,
+      "sha256": "06900aa315d0f80dc08e5837392b487278cdb56e8d74c4bbe00db6a8205cf2d5",
+      "classification": "runtime",
+      "uploadOrder": 11,
+      "rollbackOrder": 4
+    },
+    {
+      "path": "trip/conduct_drivers.php",
+      "destination": "/trip/conduct_drivers.php",
+      "size": 2006,
+      "sha256": "4315810709232296e773df2ba48c0ef67f6207107a52f822291edefb81a9c820",
+      "classification": "runtime",
+      "uploadOrder": 12,
+      "rollbackOrder": 3
+    },
+    {
+      "path": "trip/conduct_history.php",
+      "destination": "/trip/conduct_history.php",
+      "size": 1702,
+      "sha256": "0918ea219bda9cf9888b40daf2d2b12e5b06895c1d071e539e89d26df694c666",
+      "classification": "runtime",
+      "uploadOrder": 13,
+      "rollbackOrder": 2
+    },
+    {
+      "path": "trip/conduct_record.php",
+      "destination": "/trip/conduct_record.php",
+      "size": 2758,
+      "sha256": "1d011ba95f0467382976f8a4376d10c583a267ea65ab6d99ff8100b20627798c",
+      "classification": "runtime",
+      "uploadOrder": 14,
+      "rollbackOrder": 1
+    }
+  ]
+}
