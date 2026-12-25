@@ -10,7 +10,7 @@ The score lives in KPN DRIVER (partner API §3.7). This Backend checks the ERP s
 - Each entry is a **deduct** or an **add**. The balance is walked by date from 100 and kept between 0 and 100 at every step, so an add only gives back what was lost.
 - There is no reset yet. The score is per person (employee code), not per vehicle.
 - **The driver sees each entry's date, its score and its reason**, never who recorded it. Don't put other people's names or private details in the reason.
-- Suggested incidents come from KPN DRIVER (`GET /conduct/cases`). They are suggestions only: OP may type any score from 1 to 100.
+- No fixed incidents or tariffs (the user, 2026-12-25): OP types how much (1–100) and the reason.
 
 ## Who is listed
 
@@ -20,7 +20,7 @@ The ERP's working drivers: `employee_mt` (kpattgroup_admin) with `TRIM(POSIT)` i
 
 | Method | Route | Permission | Purpose |
 | --- | --- | --- | --- |
-| GET | `/api/conduct/factories` | `conduct.read` | Factory picker (with number of drivers) + suggested incidents |
+| GET | `/api/conduct/factories` | `conduct.read` | Factory picker (with number of drivers) |
 | GET | `/api/conduct/drivers?company=` | `conduct.read` | One factory's drivers with their score |
 | GET | `/api/conduct/history?employeeCode=` | `conduct.read` | One driver's score and every entry |
 | POST | `/api/conduct/record` | `conduct.write` | Deduct or add score |
@@ -39,8 +39,7 @@ Handlers: `trip/conduct_*.php` (in the existing `trip/` folder, so the deploy to
 
 ```json
 { "full": 100, "today": "2026-12-18",
-  "factories": [ { "company": "SOLSTICE", "drivers": 14 } ],
-  "cases": [ { "key": "speeding", "label": "ขับเร็ว", "kind": "deduct", "min": 10, "max": 14 } ] }
+  "factories": [ { "company": "SOLSTICE", "drivers": 14 } ] }
 ```
 
 ## GET /api/conduct/drivers?company=SOLSTICE

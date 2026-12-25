@@ -27,7 +27,8 @@ foreach ($expected as $path => [$method, $file, $permission]) {
     conductContractAssert(strpos($source, 'requireTripPermission(' . $permission . ')') !== false, "{$file} does not require {$permission}.");
     // authorization, then the user's factory scope, then KPN DRIVER
     conductContractAssert(strpos($source, 'requireTripPermission(') < strpos($source, 'conductDirectoryAndScope($user)'), "{$file} reads ERP data before authorization.");
-    conductContractAssert(strpos($source, 'conductDirectoryAndScope($user)') < strpos($source, 'requireKpnDriverService()'), "{$file} reaches KPN DRIVER before the scope check.");
+    $kpnDriver = strpos($source, 'requireKpnDriverService()'); // the factory list comes from the ERP alone
+    conductContractAssert($kpnDriver === false ? $file === 'conduct_factories.php' : strpos($source, 'conductDirectoryAndScope($user)') < $kpnDriver, "{$file} reaches KPN DRIVER before the scope check.");
     conductContractAssert(strpos($source, 'KPN_DRIVER_API_TOKEN') === false && strpos($source, '$_ENV') === false, "{$file} reads the token itself.");
     $assertions += 6;
 }

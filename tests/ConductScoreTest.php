@@ -129,16 +129,6 @@ conductAssert(array_column($history['entries'], 'score') === [1, 2] && !array_ke
 conductAssert(ConductScore::history(null) === ['score' => 100, 'entries' => []], 'Empty history is wrong.');
 $assertions += 3;
 
-// cases
-$cases = ConductScore::cases(['cases' => [
-    ['key' => 'late', 'label' => 'มาสาย', 'kind' => 'deduct', 'minScore' => 2, 'maxScore' => 2, 'minPoints' => 1, 'maxPoints' => 1],
-    ['key' => 'alcohol', 'label' => 'เป่าไม่ผ่าน', 'kind' => 'deduct', 'minScore' => 26, 'maxScore' => 34, 'minPoints' => 13, 'maxPoints' => 17],
-    ['key' => 'bad', 'label' => 'x', 'minScore' => 5, 'maxScore' => 2],
-    ['key' => 'huge', 'label' => 'x', 'minScore' => 1, 'maxScore' => 101],
-]]);
-conductAssert(array_column($cases, 'key') === ['late', 'alcohol'] && $cases[1]['min'] === 26 && $cases[1]['max'] === 34, 'Cases are wrong.');
-$assertions++;
-
 // results
 conductAssert(ConductScore::recordResult(['status' => 201, 'data' => ['duplicate' => false, 'score' => 95, 'points' => 47, 'entry' => ['ref' => 'erp-1', 'scoreChange' => -5, 'date' => '2026-12-18']]])[2]['score'] === 95, 'Record result is wrong.');
 conductAssert(ConductScore::recordResult(['status' => 200, 'data' => ['duplicate' => true, 'score' => 95]])[2]['duplicate'] === true, 'Duplicate is lost.');

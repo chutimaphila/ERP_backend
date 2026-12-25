@@ -164,38 +164,6 @@ final class ConductScore
     }
 
     /**
-     * KPN DRIVER's GET /conduct/cases → the suggested incidents (suggestions only; OP may type any score).
-     *
-     * @param mixed $data
-     * @return list<array{key: string, label: string, kind: string, min: int, max: int}>
-     */
-    public static function cases($data): array
-    {
-        $cases = [];
-        foreach ((is_array($data) && is_array($data['cases'] ?? null)) ? $data['cases'] : [] as $case) {
-            if (!is_array($case)) {
-                continue;
-            }
-            $key = $case['key'] ?? null;
-            $label = $case['label'] ?? null;
-            $min = $case['minScore'] ?? null;
-            $max = $case['maxScore'] ?? null;
-            if (!is_string($key) || !is_string($label) || !is_int($min) || !is_int($max) || $min < 1 || $max < $min || $max > self::FULL_SCORE) {
-                continue;
-            }
-            $cases[] = [
-                'key' => $key,
-                'label' => $label,
-                'kind' => ($case['kind'] ?? 'deduct') === 'add' ? 'add' : 'deduct',
-                'min' => $min,
-                'max' => $max,
-            ];
-        }
-
-        return $cases;
-    }
-
-    /**
      * POST /conduct's answer → [HTTP status, code, data] for the page.
      *
      * @param array{status: int, data: array} $answer
