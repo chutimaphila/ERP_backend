@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-// GET /api/conduct/drivers?company=SOLSTICE: a factory's drivers (from the ERP) with their behaviour points (from KPN DRIVER).
+// GET /api/conduct/drivers?company=SOLSTICE: a factory's drivers (from the ERP) with their behaviour score (from KPN DRIVER).
 require_once __DIR__ . '/../config/core.php';
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     sendResponse(405, 'error', 'Method not allowed.');
@@ -35,7 +35,7 @@ try {
     }
     sendResponse(200, 'success', 'Drivers retrieved successfully.', [
         'company' => $company,
-        'fullPoints' => ConductScore::FULL_POINTS,
+        'full' => ConductScore::FULL_SCORE,
         'drivers' => ConductScore::driverRows($drivers, $people),
     ]);
 } catch (Throwable $exception) {

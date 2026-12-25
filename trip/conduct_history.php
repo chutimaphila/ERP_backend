@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-// GET /api/conduct/history?employeeCode=KPN030: one driver's points and every entry (newest first, with who recorded it).
+// GET /api/conduct/history?employeeCode=KPN030: one driver's score and every entry (newest first, with who recorded it).
 require_once __DIR__ . '/../config/core.php';
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     sendResponse(405, 'error', 'Method not allowed.');
@@ -30,8 +30,8 @@ try {
         'employeeCode' => $driver['employeeCode'],
         'name' => $driver['name'],
         'company' => $driver['company'],
-        'fullPoints' => ConductScore::FULL_POINTS,
-        'points' => $history['points'],
+        'full' => ConductScore::FULL_SCORE,
+        'score' => $history['score'],
         'entries' => $history['entries'],
     ]);
 } catch (Throwable $exception) {

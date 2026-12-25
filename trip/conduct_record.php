@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-// POST /api/conduct/record { employeeCode, kind, points, reason, date, requestId }: OP takes points off a driver
+// POST /api/conduct/record { employeeCode, kind, score, reason, date, requestId }: OP takes score (1-100) off a driver
 // (kind deduct) or gives some back (kind add). The driver sees the reason, never who recorded it (docs/conduct-score-api.md).
 require_once __DIR__ . '/../config/core.php';
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -44,7 +44,7 @@ try {
     $answer = $client->request('POST', '/conduct', [], [
         'employeeCode' => $driver['employeeCode'],
         'kind' => $request['kind'],
-        'points' => $request['points'],
+        'score' => $request['score'],
         'reason' => $request['reason'],
         'date' => $request['date'],
         'givenBy' => TripManagement::unlockedBy($user),

@@ -3,14 +3,14 @@
 declare(strict_types=1);
 
 /**
- * "คะแนนความประพฤติ" (OPERATION CONTROL): OP takes points off a driver for an incident, or gives some back.
- * KPN DRIVER keeps the score (docs/conduct-score-api.md): 50 points = the driver's 10, a balance never above 50 or below 0,
+ * "คะแนนความประพฤติ" (OPERATION CONTROL): OP takes score off a driver for an incident, or gives some back.
+ * KPN DRIVER keeps the score (docs/conduct-score-api.md): everyone starts at 100, never above 100 or below 0,
  * the driver sees each entry's reason (never who recorded it). This Backend only checks the request, keeps OP to the
  * factories assigned to them, forwards it with the server-side token and passes on the fields the page needs.
  */
 final class ConductScore
 {
-    public const FULL_POINTS = 50;
+    public const FULL_SCORE = 100;
     public const BATCH = 200;
 
     private const KINDS = ['deduct', 'add'];
@@ -35,20 +35,20 @@ final class ConductScore
      * after a network error is counted once (KPN DRIVER answers it as a duplicate).
      *
      * @param mixed $body decoded JSON
-     * @return array{employeeCode: string, kind: string, points: int, reason: string, date: string, ref: string}
+     * @return array{employeeCode: string, kind: string, score: int, reason: string, date: string, ref: string}
      */
     public static function recordRequest($body, string $today): array
     {
-        if (!is_array($body) || array_diff(array_keys($body), ['employeeCode', 'kind', 'points', 'reason', 'date', 'requestId'])) {
+        if (!is_array($body) || array_diff(array_keys($body), ['employeeCode', 'kind', 'score', 'reason', 'date', 'requestId'])) {
             throw new InvalidArgumentException('Invalid request body.');
         }
         $kind = $body['kind'] ?? null;
         if (!in_array($kind, self::KINDS, true)) {
             throw new InvalidArgumentException('Invalid kind.');
         }
-        $points = $body['points'] ?? null;
-        if (!is_int($points) || $points < 1 || $points > self::FULL_POINTS) {
-            throw new InvalidArgumentException('Points must be 1-' . self::FULL_POINTS . '.');
+        $score = $body['score'] ?? null;
+        if (!is_int($score) || $score < 1 || $score > self::FULL_SCORE) {
+            throw new InvalidArgumentException('Score must be 1-' . self::FULL_SCORE . '.');
         }
         $reason = $body['reason'] ?? null;
         if (!is_string($reason) || preg_match('//u', $reason) !== 1) {
@@ -76,7 +76,7 @@ final class ConductScore
         return [
             'employeeCode' => self::employeeCode($body['employeeCode'] ?? null),
             'kind' => $kind,
-            'points' => $points,
+            'score' => $score,
             'reason' => $reason,
             'date' => $date,
             'ref' => 'erp-' . $requestId,
@@ -104,7 +104,7 @@ final class ConductScore
 
     /**
      * The page's driver list: the factory's drivers (from the ERP) with their score (from KPN DRIVER; a person with no
-     * entry yet has full points). Lowest score first, then by employee code.
+     * entry yet has the full score). Lowest score first, then by employee code.
      *
      * @param list<array{employeeCode: string, name: string}> $drivers
      * @param list<mixed> $people KPN DRIVER's GET /conduct/scores people (every batch)
@@ -121,28 +121,28 @@ final class ConductScore
         $rows = [];
         foreach ($drivers as $driver) {
             $person = $byCode[$driver['employeeCode']] ?? [];
-            $points = self::points($person['points'] ?? null, self::FULL_POINTS);
+            $score = self::score($person['score'] ?? null, self::FULL_SCORE);
             $rows[] = [
                 'employeeCode' => $driver['employeeCode'],
                 'name' => $driver['name'],
-                'points' => $points,
+                'score' => $score,
                 'deducted' => self::count($person['deducted'] ?? null),
                 'added' => self::count($person['added'] ?? null),
                 'lastDate' => self::date($person['lastDate'] ?? null),
             ];
         }
         usort($rows, static function (array $a, array $b): int {
-            return [$a['points'], $a['employeeCode']] <=> [$b['points'], $b['employeeCode']];
+            return [$a['score'], $a['employeeCode']] <=> [$b['score'], $b['employeeCode']];
         });
 
         return $rows;
     }
 
     /**
-     * KPN DRIVER's GET /conduct?employeeCode= → { points, entries } (newest first; who recorded it is shown to OP only).
+     * KPN DRIVER's GET /conduct?employeeCode= → { score, entries } (newest first; who recorded it is shown to OP only).
      *
      * @param mixed $data
-     * @return array{points: int, entries: list<array<string, mixed>>}
+     * @return array{score: int, entries: list<array<string, mixed>>}
      */
     public static function history($data): array
     {
@@ -158,41 +158,9 @@ final class ConductScore
         });
 
         return [
-            'points' => self::points(is_array($data) ? ($data['points'] ?? null) : null, self::FULL_POINTS),
+            'score' => self::score(is_array($data) ? ($data['score'] ?? null) : null, self::FULL_SCORE),
             'entries' => $entries,
         ];
-    }
-
-    /**
-     * KPN DRIVER's GET /conduct/cases → the suggested incidents (suggestions only; OP may type any points).
-     *
-     * @param mixed $data
-     * @return list<array{key: string, label: string, kind: string, min: int, max: int}>
-     */
-    public static function cases($data): array
-    {
-        $cases = [];
-        foreach ((is_array($data) && is_array($data['cases'] ?? null)) ? $data['cases'] : [] as $case) {
-            if (!is_array($case)) {
-                continue;
-            }
-            $key = $case['key'] ?? null;
-            $label = $case['label'] ?? null;
-            $min = $case['minPoints'] ?? ($case['points'] ?? null);
-            $max = $case['maxPoints'] ?? ($case['points'] ?? null);
-            if (!is_string($key) || !is_string($label) || !is_int($min) || !is_int($max) || $min < 1 || $max < $min || $max > self::FULL_POINTS) {
-                continue;
-            }
-            $cases[] = [
-                'key' => $key,
-                'label' => $label,
-                'kind' => ($case['kind'] ?? 'deduct') === 'add' ? 'add' : 'deduct',
-                'min' => $min,
-                'max' => $max,
-            ];
-        }
-
-        return $cases;
     }
 
     /**
@@ -206,7 +174,7 @@ final class ConductScore
         if ($answer['status'] === 200 || $answer['status'] === 201) {
             return [200, 'CONDUCT_RECORDED', [
                 'duplicate' => ($answer['data']['duplicate'] ?? false) === true,
-                'points' => self::points($answer['data']['points'] ?? null, self::FULL_POINTS),
+                'score' => self::score($answer['data']['score'] ?? null, self::FULL_SCORE),
                 'entry' => self::entry($answer['data']['entry'] ?? null),
             ]];
         }
@@ -223,7 +191,7 @@ final class ConductScore
     public static function cancelResult(array $answer): array
     {
         if ($answer['status'] === 200) {
-            return [200, 'CONDUCT_CANCELLED', ['points' => self::points($answer['data']['points'] ?? null, self::FULL_POINTS)]];
+            return [200, 'CONDUCT_CANCELLED', ['score' => self::score($answer['data']['score'] ?? null, self::FULL_SCORE)]];
         }
 
         return self::error($answer);
@@ -244,19 +212,21 @@ final class ConductScore
     }
 
     /**
+     * One entry. KPN DRIVER sends scoreChange (−10 = taken off, 10 = given back); the page gets the amount and the kind.
+     *
      * @param mixed $entry
      * @return array<string, mixed>|null
      */
     private static function entry($entry): ?array
     {
-        if (!is_array($entry) || !is_string($entry['ref'] ?? null) || !is_int($entry['points'] ?? null)) {
+        if (!is_array($entry) || !is_string($entry['ref'] ?? null) || !is_int($entry['scoreChange'] ?? null)) {
             return null;
         }
 
         return [
             'ref' => $entry['ref'],
             'kind' => ($entry['kind'] ?? null) === 'add' ? 'add' : 'deduct',
-            'points' => $entry['points'],
+            'score' => abs($entry['scoreChange']),
             'reason' => is_string($entry['reason'] ?? null) ? $entry['reason'] : '',
             'date' => self::date($entry['date'] ?? null),
             'givenBy' => is_string($entry['givenBy'] ?? null) ? $entry['givenBy'] : null,
@@ -265,9 +235,9 @@ final class ConductScore
     }
 
     /** @param mixed $value */
-    private static function points($value, int $default): int
+    private static function score($value, int $default): int
     {
-        return is_int($value) && $value >= 0 && $value <= self::FULL_POINTS ? $value : $default;
+        return is_int($value) && $value >= 0 && $value <= self::FULL_SCORE ? $value : $default;
     }
 
     /** @param mixed $value */
