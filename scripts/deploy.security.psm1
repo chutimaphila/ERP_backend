@@ -141,6 +141,14 @@ function Assert-BackendManifest {
         $script:Allowed = @($candidate.files.path)
         $script:Release = $candidate.release
     }
+    if ($Manifest.release -ceq 'newerp-trip-billing-confirm-20261224') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-trip-billing-confirm-20261224.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine 'EFC68BAD31EBD6C58C0C47024B5508ACCBB05BD51EB9F2DA4088D98942DC79B6') { throw 'Pinned trip billing confirm manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Trip billing confirm manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-inspection-detail-vehicle-20261224') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-inspection-detail-vehicle-20261224.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine 'F6E1B973A24FB74B0AB608C4DDF4B869E474653E8CF72F7A7531F3E83DFE4C72') { throw 'Pinned inspection detail vehicle manifest rejected.' }

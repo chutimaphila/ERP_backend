@@ -309,6 +309,16 @@ final class TripManagement
     }
 
     /**
+     * KPN DRIVER's reason why one of many rounds was not confirmed → our error code (TripBilling, 2026-12-24)
+     *
+     * @param mixed $message
+     */
+    public static function actionErrorCode($message): string
+    {
+        return is_string($message) && isset(self::ACTION_ERRORS[$message]) ? self::ACTION_ERRORS[$message][1] : 'INVALID_REQUEST';
+    }
+
+    /**
      * { at, by, reason } of an OP confirmation or cut · null = none
      *
      * @param mixed $value

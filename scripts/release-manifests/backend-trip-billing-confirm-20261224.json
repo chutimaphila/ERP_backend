@@ -1,0 +1,60 @@
+{
+  "application": "NEWERP Backend",
+  "release": "newerp-trip-billing-confirm-20261224",
+  "version": "newerp-trip-billing-confirm-20261224",
+  "target": {
+    "host": "kpattgroup.com",
+    "protocol": "ExplicitTls",
+    "port": 21,
+    "username": "dev-kpatt-backend@kpattgroup.com",
+    "remoteRoot": "/",
+    "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+  },
+  "files": [
+    {
+      "path": "objects/TripManagement.php",
+      "destination": "/objects/TripManagement.php",
+      "size": 18619,
+      "sha256": "8fc132dcb5c2e1439bfca70c9249768f69fe463a6b52601de4279141e40e067c",
+      "classification": "runtime",
+      "uploadOrder": 1,
+      "rollbackOrder": 5
+    },
+    {
+      "path": "objects/TripBilling.php",
+      "destination": "/objects/TripBilling.php",
+      "size": 9419,
+      "sha256": "1c0387549743ac46a4e84bfed1fdfab2123788df09265941df05a1b49f47df56",
+      "classification": "runtime",
+      "uploadOrder": 2,
+      "rollbackOrder": 4
+    },
+    {
+      "path": "trip/billing.php",
+      "destination": "/trip/billing.php",
+      "size": 2689,
+      "sha256": "c513d144643b2b9d4bed3b550f21d0839366a4b9952ceab73176bf2345a3e8d9",
+      "classification": "runtime",
+      "uploadOrder": 3,
+      "rollbackOrder": 3
+    },
+    {
+      "path": "trip/confirm_many.php",
+      "destination": "/trip/confirm_many.php",
+      "size": 3299,
+      "sha256": "aac14f758291ad9ecbb6611262102adeb01f7494c8d2ac146466cd24d0e02aaf",
+      "classification": "runtime",
+      "uploadOrder": 4,
+      "rollbackOrder": 2
+    },
+    {
+      "path": "config/api_routes.php",
+      "destination": "/config/api_routes.php",
+      "size": 17226,
+      "sha256": "bc5a8044ae3f62d0141efcd748f3094062bcbbee16180d53dab734abd9192bab",
+      "classification": "runtime",
+      "uploadOrder": 5,
+      "rollbackOrder": 1
+    }
+  ]
+}

@@ -15,6 +15,8 @@ return [
     '/api/trip/confirm' => ['file' => __DIR__ . '/../trip/confirm.php', 'method' => 'POST'],
     '/api/trip/cut' => ['file' => __DIR__ . '/../trip/cut.php', 'method' => 'POST'],
     '/api/trip/summary' => ['file' => __DIR__ . '/../trip/summary.php', 'method' => 'GET'],
+    '/api/trip/billing' => ['file' => __DIR__ . '/../trip/billing.php', 'method' => 'GET'],
+    '/api/trip/confirm-many' => ['file' => __DIR__ . '/../trip/confirm_many.php', 'method' => 'POST'],
     '/api/trip/extra-vehicles' => ['file' => __DIR__ . '/../trip/extra_vehicles.php', 'method' => 'GET'],
     '/api/trip/extra-link' => ['file' => __DIR__ . '/../trip/extra_link_create.php', 'method' => 'POST'],
     '/api/trip/extra-link/show' => ['file' => __DIR__ . '/../trip/extra_link_show.php', 'method' => 'POST'],
