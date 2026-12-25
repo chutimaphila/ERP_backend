@@ -30,12 +30,15 @@ $assertions = 0;
 $request = TripExtraLinks::createRequest(['company' => 'AFT', 'date' => '2026-12-22', 'busNo' => 'AFT12', 'driverName' => "  สมชาย\u{200B} ใจดี ", 'plate' => '']);
 extraAssert($request === ['company' => 'AFT', 'date' => '2026-12-22', 'busNo' => 'AFT12', 'driverName' => 'สมชาย  ใจดี', 'plate' => null], 'A valid create request is read wrong.');
 extraAssert(TripExtraLinks::createRequest(['company' => 'AFT', 'date' => '2026-12-22', 'busNo' => 'AFT12'])['driverName'] === null, 'The driver name must be optional.');
-$assertions += 2;
+// a Thai plate typed as the bus number in the queue system (2026-12-25)
+extraAssert(TripExtraLinks::createRequest(['company' => 'HDMC', 'date' => '2026-12-22', 'busNo' => 'ฮธ5759'])['busNo'] === 'ฮธ5759', 'A plate must be accepted as the bus number.');
+$assertions += 3;
 foreach ([
     null,
     'x',
     ['company' => 'AFT', 'date' => '2026-12-22', 'busNo' => 'AFT12', 'by' => 'someone else'],
-    ['company' => 'AFT', 'date' => '2026-12-22', 'busNo' => 'AFT 12'],
+    ['company' => 'AFT', 'date' => '2026-12-22', 'busNo' => 'AFT12 '],
+    ['company' => 'AFT', 'date' => '2026-12-22', 'busNo' => ['AFT12']],
     ['company' => 'AFT', 'date' => '2026-12-22'],
     ['company' => 'AFT', 'date' => '22/12/2026', 'busNo' => 'AFT12'],
     ['company' => 'AFT', 'date' => '2026-12-22', 'busNo' => 'AFT12', 'driverName' => str_repeat('ก', 201)],
@@ -62,23 +65,24 @@ foreach ([null, [], ['id' => '7'], ['id' => 0], ['id' => -1], ['id' => 7.0], ['i
 $link = ['id' => 7, 'company' => 'AFT', 'date' => '2026-12-22', 'busNo' => 'AFT12', 'driverName' => 'สมชาย', 'plate' => null,
     'state' => 'active', 'validUntil' => '2026-12-23T16:59:59Z', 'lastLoginAt' => null, 'createdBy' => 'OP A', 'createdAt' => '2026-12-22T01:00:00Z', 'code' => '123456'];
 $vehicles = TripExtraLinks::vehicles([
-    ['busNo' => 'AFT12', 'passengerCount' => 14, 'confirmed' => 1, 'total' => 2, 'link' => $link, 'rounds' => [
+    ['busNo' => 'AFT12', 'extraNo' => 2, 'passengerCount' => 14, 'confirmed' => 1, 'total' => 2, 'link' => $link, 'rounds' => [
         ['date' => '2026-12-22', 'roundTime' => '08:00', 'direction' => 'in', 'route' => 'R1', 'from' => 'A', 'to' => 'B', 'passengerCount' => 9,
             'opensAt' => '2026-12-22T00:10:00Z', 'status' => 'confirmed', 'confirmedAt' => '2026-12-22T01:05:00Z'],
         ['roundTime' => '17:00', 'direction' => 'out', 'status' => 'nonsense'],
         ['roundTime' => '17:00', 'direction' => 'OUT', 'status' => 'open'],
         'x',
     ]],
-    ['busNo' => 'FC02', 'rounds' => 'x', 'link' => ['id' => '9'], 'passengerCount' => -3],
+    ['busNo' => 'FC02', 'extraNo' => '3', 'rounds' => 'x', 'link' => ['id' => '9'], 'passengerCount' => -3],
     ['busNo' => ''],
     'x',
 ]);
 extraAssert(count($vehicles) === 2, 'Wrong vehicles kept.');
+extraAssert($vehicles[0]['extraNo'] === 2 && $vehicles[1]['extraNo'] === null, 'The number of an extra vehicle is passed on wrong.');
 extraAssert($vehicles[0]['rounds'] === [['roundTime' => '08:00', 'direction' => 'in', 'route' => 'R1', 'from' => 'A', 'to' => 'B', 'passengerCount' => 9, 'status' => 'confirmed', 'confirmedAt' => '2026-12-22T01:05:00Z']], 'Rounds are passed on wrong.');
 extraAssert($vehicles[0]['link']['driverName'] === 'สมชาย' && !array_key_exists('code', $vehicles[0]['link']), 'The list must never carry the code.');
 extraAssert($vehicles[1]['link'] === null && $vehicles[1]['rounds'] === [] && $vehicles[1]['passengerCount'] === 0, 'A bad vehicle row is not cleaned.');
 extraAssert(TripExtraLinks::link(['id' => 1, 'state' => 'weird'])['state'] === 'expired', 'An unknown state must read as expired.');
-$assertions += 5;
+$assertions += 6;
 extraExpect(UnexpectedValueException::class, static function (): void {
     TripExtraLinks::vehicles(null);
 });
@@ -106,10 +110,10 @@ foreach ([['link' => $link, 'code' => '12345', 'url' => 'https://x'], ['link' =>
 
 // the trip pages: an extra vehicle's round carries the flag and the link's driver (never the code)
 $row = TripManagement::rows([['date' => '2026-12-22', 'busNo' => 'S12', 'roundTime' => '08:00', 'direction' => 'in', 'status' => 'confirmed',
-    'extraVehicle' => true, 'extraLink' => ['id' => 7, 'driverName' => 'สมชาย', 'plate' => '1กข 1234', 'code' => '123456']]], '2026-12-22')[0];
-extraAssert($row['extraVehicle'] === true && $row['extraLink'] === ['id' => 7, 'driverName' => 'สมชาย', 'plate' => '1กข 1234'], 'The trip page loses the extra vehicle.');
+    'extraVehicle' => true, 'extraNo' => 3, 'extraLink' => ['id' => 7, 'driverName' => 'สมชาย', 'plate' => '1กข 1234', 'code' => '123456']]], '2026-12-22')[0];
+extraAssert($row['extraVehicle'] === true && $row['extraNo'] === 3 && $row['extraLink'] === ['id' => 7, 'driverName' => 'สมชาย', 'plate' => '1กข 1234'], 'The trip page loses the extra vehicle.');
 $plain = TripManagement::rows([['date' => '2026-12-22', 'busNo' => 'S01', 'status' => 'missed']], '2026-12-22')[0];
-extraAssert($plain['extraVehicle'] === false && $plain['extraLink'] === null, 'A plain round must not be an extra vehicle.');
+extraAssert($plain['extraVehicle'] === false && $plain['extraNo'] === null && $plain['extraLink'] === null, 'A plain round must not be an extra vehicle.');
 $assertions += 2;
 
 echo "TripExtraLinks tests passed ({$assertions} assertions).\n";
