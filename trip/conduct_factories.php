@@ -21,7 +21,7 @@ try {
         throw new UnexpectedValueException('Invalid case list.');
     }
     sendResponse(200, 'success', 'Factories retrieved successfully.', [
-        'fullPoints' => ConductScore::FULL_POINTS,
+        'full' => ConductScore::FULL_SCORE,
         'factories' => $directory->factories($allowed),
         'cases' => ConductScore::cases($answer['data']),
         'today' => conductToday(),
