@@ -230,13 +230,17 @@ final class VehicleInspectionStore
         $corrections = $this->db->prepare('SELECT id FROM vi_inspections WHERE parent_id = ? ORDER BY created_at, id');
         $corrections->execute([$row['parent_id'] === null ? $id : (int) $row['parent_id']]);
         $detail['correctionIds'] = array_map('intval', $corrections->fetchAll(PDO::FETCH_COLUMN));
-        $images = $this->db->prepare('SELECT id, item_no, addition_id, file_size FROM vi_inspection_images WHERE inspection_id = ? ORDER BY id');
+        $images = $this->db->prepare(
+            'SELECT g.id, g.item_no, g.addition_id, g.file_size, d.name AS addition_name FROM vi_inspection_images g ' .
+            'LEFT JOIN vi_inspection_additions d ON d.id = g.addition_id WHERE g.inspection_id = ? ORDER BY g.id'
+        );
         $images->execute([$id]);
         $detail['images'] = array_map(static function (array $image): array {
             return [
                 'id' => (int) $image['id'],
                 'itemNo' => $image['item_no'] === null ? null : (int) $image['item_no'],
                 'additionId' => $image['addition_id'] === null ? null : (int) $image['addition_id'],
+                'additionName' => $image['addition_name'],
                 'size' => (int) $image['file_size'],
             ];
         }, $images->fetchAll(PDO::FETCH_ASSOC));
@@ -344,8 +348,9 @@ final class VehicleInspectionStore
                     $failedItems[] = $item['itemNo'];
                 }
             }
-            $orphans = 'inspection_id = ? AND ((item_no IS NOT NULL' . ($failedItems === [] ? '' : ' AND item_no NOT IN (' . self::marks($failedItems) . ')') . ')' .
-                ($removedAdditions === [] ? '' : ' OR addition_id IN (' . self::marks($removedAdditions) . ')') . ')';
+            // a removed Addition also takes the evidence photos its corrections hold (addition_id cascades)
+            $orphans = '(inspection_id = ? AND item_no IS NOT NULL' . ($failedItems === [] ? '' : ' AND item_no NOT IN (' . self::marks($failedItems) . ')') . ')' .
+                ($removedAdditions === [] ? '' : ' OR addition_id IN (' . self::marks($removedAdditions) . ')');
             $orphanParams = array_merge([$input['id']], $failedItems, $removedAdditions);
             $files = $this->db->prepare('SELECT filename FROM vi_inspection_images WHERE ' . $orphans);
             $files->execute($orphanParams);
@@ -376,9 +381,10 @@ final class VehicleInspectionStore
                 throw new VehicleInspectionNotFound('Inspection not found.');
             }
             $files = $this->db->prepare(
-                'SELECT g.filename FROM vi_inspection_images g JOIN vi_inspections i ON i.id = g.inspection_id WHERE i.id = ? OR i.parent_id = ?'
+                'SELECT g.filename FROM vi_inspection_images g JOIN vi_inspections i ON i.id = g.inspection_id WHERE i.id = ? OR i.parent_id = ? ' .
+                'OR g.addition_id IN (SELECT d.id FROM vi_inspection_additions d WHERE d.inspection_id = ?)'
             );
-            $files->execute([$id, $id]);
+            $files->execute([$id, $id, $id]);
             $filenames = $files->fetchAll(PDO::FETCH_COLUMN);
             // parent_id has no CASCADE (see migration), so corrections go first
             $this->db->prepare('DELETE FROM vi_inspections WHERE parent_id = ?')->execute([$id]);
@@ -393,7 +399,8 @@ final class VehicleInspectionStore
 
     /**
      * Links an already stored file to a FAIL item (any item of a correction: evidence of the fix) or an Addition of the
-     * entry; at most 10 images per item/Addition.
+     * entry (a correction: any Addition of its first inspection or sibling corrections, as a passed Addition has no row
+     * of its own); at most 10 images per item/Addition of one entry.
      */
     public function addImage(int $inspectionId, ?int $itemNo, ?int $additionId, string $filename, int $size): int
     {
@@ -413,13 +420,15 @@ final class VehicleInspectionStore
                 $count = $this->db->prepare('SELECT COUNT(*) FROM vi_inspection_images WHERE inspection_id = ? AND item_no = ?');
                 $count->execute([$inspectionId, $itemNo]);
             } else {
-                $target = $this->db->prepare('SELECT 1 FROM vi_inspection_additions WHERE id = ? AND inspection_id = ?');
-                $target->execute([$additionId, $inspectionId]);
+                $target = $this->db->prepare(
+                    'SELECT 1 FROM vi_inspection_additions d JOIN vi_inspections i ON i.id = d.inspection_id WHERE d.id = ? AND (i.id = ? OR i.id = ? OR i.parent_id = ?)'
+                );
+                $target->execute([$additionId, $inspectionId, $row['parent_id'], $row['parent_id']]);
                 if ($target->fetchColumn() === false) {
                     throw new VehicleInspectionNotFound('Addition not found.');
                 }
-                $count = $this->db->prepare('SELECT COUNT(*) FROM vi_inspection_images WHERE addition_id = ?');
-                $count->execute([$additionId]);
+                $count = $this->db->prepare('SELECT COUNT(*) FROM vi_inspection_images WHERE inspection_id = ? AND addition_id = ?');
+                $count->execute([$inspectionId, $additionId]);
             }
             if ((int) $count->fetchColumn() >= 10) {
                 throw new VehicleInspectionConflict('At most 10 images per item.');
