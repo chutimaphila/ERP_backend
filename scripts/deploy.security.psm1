@@ -141,6 +141,14 @@ function Assert-BackendManifest {
         $script:Allowed = @($candidate.files.path)
         $script:Release = $candidate.release
     }
+    if ($Manifest.release -ceq 'newerp-addition-evidence-20261227') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-addition-evidence-20261227.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine 'C59313DCF96344B08CE3153B4C8F91DA5F2B0808CFEECADE62F1383F7C14132B') { throw 'Pinned addition evidence manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Addition evidence manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-fuel-conduct-100-20261225') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-fuel-conduct-100-20261225.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine 'D056E6D2B9B791B5AE49951CA63F4588350F9972945261E7905FB066BFE40A22') { throw 'Pinned fuel + conduct-100 manifest rejected.' }
