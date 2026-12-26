@@ -137,6 +137,37 @@ try {
     storeAssert($store->updateInspection($correctionEdit, $actor)['removedImages'] === [] && count($store->getInspection($correction, null)['images']) === 1, 'Correction evidence photo dropped.');
     $assertions += 3;
 
+    // a passed Addition has no row on the correction: its evidence links to the first inspection's Addition
+    $firstAddition = $store->getInspection($first, null)['additions'][0];
+    $file = static function (int $n): string { return str_repeat('9', 31) . $n . '.jpg'; };
+    $store->addImage($correction, null, $firstAddition['id'], $file(1), 100);
+    $evidence = $store->getInspection($correction, null)['images'][1];
+    storeAssert($evidence['additionId'] === $firstAddition['id'] && $evidence['additionName'] === $firstAddition['name']
+        && $store->getInspection($first, null)['images'] === [], 'Addition evidence not on the correction.');
+    storeAssert($store->updateInspection($correctionEdit, $actor)['removedImages'] === [], 'Correction edit dropped the Addition evidence.');
+    $store->openRound($roundId);
+    $other = $store->createInspection(storeInput($roundId, $v2, null, [], [['id' => null, 'name' => 'Seat', 'description' => 'Torn']]), $actor)['id'];
+    $store->closeRound($roundId);
+    $otherAddition = $store->getInspection($other, null)['additions'][0]['id'];
+    storeExpect(VehicleInspectionNotFound::class, static function () use ($store, $correction, $otherAddition, $file): void {
+        $store->addImage($correction, null, $otherAddition, $file(2), 100);
+    }, "another vehicle's Addition");
+    storeExpect(VehicleInspectionNotFound::class, static function () use ($store, $other, $firstAddition, $file): void {
+        $store->addImage($other, null, $firstAddition['id'], $file(2), 100);
+    }, 'foreign Addition on a first inspection');
+    // evidence on a sibling correction's own Addition: deleting that sibling returns the file its cascade removes
+    $sibling = $store->createInspection(storeInput($roundId, $v1, $first, [], [['id' => null, 'name' => 'Late', 'description' => 'Loose']]), $actor);
+    $store->addImage($correction, null, $sibling['additionIds'][0], $file(3), 100);
+    storeAssert($store->deleteInspection($sibling['id']) === [$file(3)], 'Cascaded evidence file not returned on delete.');
+    // removing the Addition from the first inspection returns the correction's evidence file too
+    $noAddition = storeInput($roundId, $v1, null, [3 => 'Light still out']);
+    $noAddition['id'] = $first;
+    storeAssert($store->updateInspection($noAddition, $actor)['removedImages'] === [$file(1)], 'Evidence file of a removed Addition not returned.');
+    storeAssert(count($store->getInspection($correction, null)['images']) === 1, 'Evidence row of a removed Addition left.');
+    $store->updateInspection(['additions' => [['id' => null] + $firstAddition]] + $edit, $actor); // Addition back for the rest of the run
+    $store->deleteInspection($other);
+    $assertions += 7;
+
     // Operation scope: a factory outside the list sees nothing
     storeAssert($store->listInspections($roundId, ['~none']) === [] && count($store->listInspections($roundId, null)) === 2, 'Scope filter wrong.');
     storeExpect(VehicleInspectionNotFound::class, static function () use ($store, $first): void { $store->getInspection($first, ['~none']); }, 'scoped detail');
@@ -286,7 +317,8 @@ try {
     // registrations: pending is editable; accepted waits for AdminHR; decided ones are locked
     $registrations = new VehicleInspectionRegistrationStore($db);
     $regItems = array_map(static function (int $no): array { return ['itemNo' => $no, 'result' => $no === 5 ? 'FAIL' : 'PASS', 'problemType' => 'Test', 'description' => 'Synthetic']; }, range(1, 32));
-    $regInput = VehicleInspectionInput::registration(['registrationPlate' => 'SYN-2099', 'driverName' => 'Synthetic Driver', 'formType' => 'VAN',
+    $regInput = VehicleInspectionInput::registration(['registrationPlate' => 'SYN-2099', 'driverName' => 'Synthetic Driver', 'drivingLicenseType' => 'ท.2', 'formType' => 'VAN',
+        'mileage' => 100, 'customerCode' => 'SYN', 'customerName' => 'Synthetic Factory',
         'inspectionDate' => '2099-12-02', 'items' => $regItems], true);
     $regId = $registrations->create($regInput, $actor);
     $registrations->update(['id' => $regId, 'driverName' => 'Synthetic Driver 2'] + $regInput, $actor);
@@ -294,9 +326,7 @@ try {
     storeAssert($reg['driverName'] === 'Synthetic Driver 2' && $reg['result'] === 'PENDING_CORRECTION' && $reg['items'][4]['result'] === 'FAIL'
         && $reg['decision'] === 'pending' && $reg['updatedBy'] === 'Synthetic Tester', 'Registration create/update wrong.');
     storeExpect(VehicleInspectionConflict::class, static function () use ($registrations, $regId, $actor): void { $registrations->receive($regId, $actor); }, 'receive before accept');
-    storeExpect(VehicleInspectionConflict::class, static function () use ($registrations, $regId, $actor): void { $registrations->decide($regId, 'accepted', $actor); }, 'accept a failed registration');
-    $passedItems = array_map(static function (int $no): array { return ['itemNo' => $no, 'result' => 'PASS']; }, range(1, 32));
-    $registrations->update(['id' => $regId, 'driverName' => 'Synthetic Driver 2'] + VehicleInspectionInput::registration(['items' => $passedItems] + $regInput, true), $actor);
+    // accepted with a failed item: allowed since 2026-12-24
     $registrations->decide($regId, 'accepted', $actor);
     storeAssert(in_array($regId, array_column($registrations->list(true), 'id'), true), 'Accepted registration not waiting for HR.');
     storeExpect(VehicleInspectionConflict::class, static function () use ($registrations, $regId, $actor): void { $registrations->decide($regId, 'rejected', $actor); }, 'decide twice');
@@ -306,7 +336,7 @@ try {
     $pendingId = $registrations->create($regInput, $actor);
     $registrations->delete($pendingId);
     storeExpect(VehicleInspectionNotFound::class, static function () use ($registrations, $pendingId): void { $registrations->get($pendingId); }, 'deleted registration');
-    $assertions += 8;
+    $assertions += 7;
 } finally {
     $db->exec("DELETE FROM vi_registrations WHERE registration_plate = 'SYN-2099'");
     $cleanup();
