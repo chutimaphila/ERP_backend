@@ -408,6 +408,10 @@ foreach ($vehicleRoles as $role) {
     }
     // Payment requests (ใบเบิกเงิน): every office role
     $expectedProductionPolicy[$role][] = Permission::PAYMENT_REQUEST_USE;
+    // Spending dashboard: Managing Director only; AdminIT gets it on local (PaymentDashboardTest)
+    if ($role === 'Managing Director') {
+        $expectedProductionPolicy[$role][] = Permission::PAYMENT_DASHBOARD_USE;
+    }
 }
 rolePolicyAssert($productionPolicy === $expectedProductionPolicy, 'Production role policy does not match the approved Driver privacy permissions.');
 $productionPolicyObject = RoleAuthorizationPolicy::fromArray($productionPolicy);
