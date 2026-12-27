@@ -23,6 +23,7 @@
 - ลิงก์รถเสริม (extra vehicles, docs/trip-management-api.md): the list needs trip.read; making / showing / cancelling a link + code needs trip.confirm, Origin + CSRF and the factory scope (the code lets its holder confirm the vehicle's rounds).
 - conduct.read / conduct.write (คะแนนความประพฤติ, docs/conduct-score-api.md): AdminIT, Operation, Managing Director only (record and cancel need Origin + CSRF). Handlers live in trip/conduct_*.php.
 - fuel.read / fuel.write (จัดการน้ำมัน, docs/fuel-api.md): Account, Admin, AdminHR, Managing Director, AdminIT. Writes need Origin + CSRF. Handlers live in trip/fuel_*.php. Never ask for or store the fuel card PIN.
+- payment_request.use (ใบเบิกเงิน, docs/payment-request-api.md): every role; objects/PaymentRequestStore.php decides who sees and does what per request (department = role). Writes need Origin + CSRF. Bank account numbers stay masked except for the owner, Managing Director, AdminIT and the chosen accountant. AdminIT plays every part for testing.
 
 ## Feature flags: keep off
 - Signature storage stays in blob mode; dual-write and file-only disabled. No application migration.
