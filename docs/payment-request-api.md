@@ -39,7 +39,7 @@ Otherwise `note` is optional on every action. A stale action returns 409.
 
 | Route | Method | Input |
 |---|---|---|
-| `/api/payment-requests` | GET | none; returns `viewer` and `requests` |
+| `/api/payment-requests` | GET | none; returns `viewer` and `requests` (`submittedAt` = first submission, `completedAt` = when the accountant completed it) |
 | `/api/payment-request` | GET | `id`; returns fields, `items`, `files`, log and `can` |
 | `/api/payment-request/accountants` | GET | none; choices for the approver |
 | `/api/payment-request/save` | POST JSON | form below; without `id` it creates a draft |

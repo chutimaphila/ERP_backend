@@ -44,10 +44,13 @@ final class PaymentRequestStore
         } elseif ($actor['role'] === self::ACCOUNT_ROLE) {
             $where .= " OR status IN ('approved', 'processing', 'done')";
         }
-        $statement = $this->db->prepare("SELECT * FROM pr_requests WHERE {$where} ORDER BY id DESC");
+        $statement = $this->db->prepare(
+            "SELECT r.*, (SELECT MAX(l.created_at) FROM pr_logs l WHERE l.request_id = r.id AND l.action = 'complete') AS completed_at " .
+            "FROM pr_requests r WHERE {$where} ORDER BY r.id DESC"
+        );
         $statement->execute([$actor['id'], $actor['role']]);
         return array_map(static function (array $row) use ($actor): array {
-            return self::summary($row, $actor);
+            return self::summary($row, $actor) + ['completedAt' => $row['completed_at']];
         }, $statement->fetchAll());
     }
 

@@ -193,6 +193,7 @@ prAssert($done['paidAmount'] === '39999.50' && $done['total'] === '40000.00', 'T
 prAssert(end($done['log'])['changes'] === [['field' => 'paid_amount', 'before' => null, 'after' => '39999.50']], 'The paid amount is not logged.');
 prAssert(!in_array(true, $store->request($id, $accountant)['can'], true), 'A finished request is closed.');
 prThrows(PaymentRequestConflict::class, static function () use ($store, $changed, $accountant): void { $store->save($changed, $accountant); }, 'Edited after done.');
+prAssert($store->listRequests($otherAccountant)[0]['completedAt'] === end($done['log'])['createdAt'], 'The list must show when the money was paid.');
 prAssert($store->listRequests($otherAccountant)[0]['status'] === 'done' && $store->listRequests($stranger) === [], 'Wrong lists.');
 
 // the director may approve their own request; files of another request cannot be removed through this one
@@ -215,6 +216,7 @@ prThrows(InvalidArgumentException::class, static function () use ($store, $form,
     $act($waiting, 'submit', $owner);
     $act($waiting, 'approve', $director, ['accountantId' => 40]);
 }, 'The director chose an AdminIT user.');
+prAssert($store->listRequests($it)[0]['completedAt'] === null, 'Not paid yet.');
 prAssert($store->listRequests($it)[0]['status'] === 'submitted', 'AdminIT must see what waits for approval.');
 $test = $store->save($form(), $it)['id'];
 $store->addFile($test, 'x.pdf', $stored('f'), $it);
