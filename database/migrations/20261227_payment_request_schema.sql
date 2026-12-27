@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS pr_requests (
   approver_name VARCHAR(300) NULL,
   accountant_user_id INT UNSIGNED NULL COMMENT 'chosen by the approver; the only Account user who may edit',
   accountant_name VARCHAR(300) NULL,
+  paid_amount DECIMAL(14,2) NULL COMMENT 'transferred or paid; the accountant enters it to complete the request',
   created_at DATETIME NOT NULL,
   updated_at DATETIME NOT NULL,
   submitted_at DATETIME NULL COMMENT 'first submission; NULL = only its owner sees it',

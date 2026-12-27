@@ -14,9 +14,11 @@ Every role in `config/authorization.php` holds `payment_request.use`. The store 
 | `return` | Managing Director | submitted | returned |
 | `approve` (needs `accountantId`) | Managing Director, own requests included | submitted | approved |
 | `start` | chosen accountant | approved | processing |
-| `complete` | chosen accountant | approved, processing | done |
+| `complete` (needs `paidAmount`) | chosen accountant | approved, processing | done |
 
 **AdminIT plays every part** (user decision 2026-12-27, for testing): it approves and returns like the Managing Director, and an AdminIT approver may choose an AdminIT user as accountant. The Managing Director is only offered Account users. This is active in every environment; to remove it, drop `TEST_ROLE` from `PaymentRequestStore.php` and the AdminIT tabs from the frontend.
+
+`paidAmount` is the amount transferred or paid: a decimal string above 0. It may differ from the total; it is stored, returned and logged.
 
 `note` is optional on every action. A stale action returns 409.
 
@@ -41,7 +43,7 @@ Every role in `config/authorization.php` holds `payment_request.use`. The store 
 | `/api/payment-request` | GET | `id`; returns fields, `items`, `files`, log and `can` |
 | `/api/payment-request/accountants` | GET | none; choices for the approver |
 | `/api/payment-request/save` | POST JSON | form below; without `id` it creates a draft |
-| `/api/payment-request/action` | POST JSON | `id`, `action`, `note`, `accountantId` |
+| `/api/payment-request/action` | POST JSON | `id`, `action`, `note`, `accountantId`, `paidAmount` |
 | `/api/payment-request/files/upload` | POST multipart | `requestId`, `file` |
 | `/api/payment-request/file` | GET | file `id`; private, no-store |
 

@@ -38,7 +38,7 @@ $db->exec("INSERT INTO kpattgroup_user.users VALUES (30, 'Synthetic Accountant',
 $db->exec('CREATE TABLE pr_counters (year_be INTEGER PRIMARY KEY, last_no INTEGER)');
 $db->exec('CREATE TABLE pr_requests (id INTEGER PRIMARY KEY, request_no TEXT UNIQUE, status TEXT, title TEXT, owner_user_id INTEGER, owner_name TEXT, ' .
     'owner_position TEXT, department TEXT, expense_type TEXT, expense_type_other TEXT, pay_method TEXT, bank_name TEXT, account_name TEXT, ' .
-    'account_number TEXT, total TEXT, approver_user_id INTEGER, approver_name TEXT, accountant_user_id INTEGER, accountant_name TEXT, created_at TEXT, ' .
+    'account_number TEXT, total TEXT, approver_user_id INTEGER, approver_name TEXT, accountant_user_id INTEGER, accountant_name TEXT, paid_amount TEXT, created_at TEXT, ' .
     'updated_at TEXT, submitted_at TEXT)');
 $db->exec('CREATE TABLE pr_items (id INTEGER PRIMARY KEY, request_id INTEGER, line_no INTEGER, description TEXT, quantity TEXT, unit_price TEXT, amount TEXT, remark TEXT)');
 $db->exec('CREATE TABLE pr_files (id INTEGER PRIMARY KEY, request_id INTEGER, original_name TEXT, stored_name TEXT, mime_type TEXT, size INTEGER, ' .
@@ -180,7 +180,14 @@ $last = array_slice($store->request($id, $owner)['log'], -2);
 prAssert($last[0]['changes'][0]['after'] === 'receipt.pdf' && $last[1]['changes'][0]['before'] === 'quote.pdf', 'File changes are not logged.');
 
 // done is final
-$act($id, 'complete', $accountant);
+foreach ([[], ['paidAmount' => ''], ['paidAmount' => '0.00'], ['paidAmount' => '-5'], ['paidAmount' => '1.234'], ['paidAmount' => 40000]] as $bad) {
+    prThrows(InvalidArgumentException::class, static function () use ($act, $id, $accountant, $bad): void { $act($id, 'complete', $accountant, $bad); }, 'Completed with ' . json_encode($bad));
+}
+prAssert($store->request($id, $accountant)['status'] === 'processing', 'A refused completion must not move the request.');
+$act($id, 'complete', $accountant, ['paidAmount' => '39999.5']);
+$done = $store->request($id, $colleague);
+prAssert($done['paidAmount'] === '39999.50' && $done['total'] === '40000.00', 'The paid amount is stored next to the total.');
+prAssert(end($done['log'])['changes'] === [['field' => 'paid_amount', 'before' => null, 'after' => '39999.50']], 'The paid amount is not logged.');
 prAssert(!in_array(true, $store->request($id, $accountant)['can'], true), 'A finished request is closed.');
 prThrows(PaymentRequestConflict::class, static function () use ($store, $changed, $accountant): void { $store->save($changed, $accountant); }, 'Edited after done.');
 prAssert($store->listRequests($otherAccountant)[0]['status'] === 'done' && $store->listRequests($stranger) === [], 'Wrong lists.');
@@ -215,7 +222,7 @@ prAssert($store->request($test, $it)['can']['approve'] === true, 'AdminIT must b
 $act($test, 'approve', $it, ['accountantId' => 40]);
 $store->save($form(['id' => $test, 'title' => 'Edited by IT']), $it);
 $act($test, 'start', $it);
-$act($test, 'complete', $it);
+$act($test, 'complete', $it, ['paidAmount' => '51500']);
 prAssert($store->request($test, $it)['status'] === 'done', 'AdminIT must be able to finish the flow.');
 // a request handled by a real accountant stays theirs
 prThrows(PaymentRequestForbidden::class, static function () use ($act, $own, $it): void { $act($own, 'start', $it); }, 'AdminIT processed a request assigned to someone else.');

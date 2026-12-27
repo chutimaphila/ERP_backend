@@ -125,7 +125,7 @@ final class PaymentRequestInput
 
     /**
      * @param mixed $body
-     * @return array{id:int, action:string, note:?string, accountantId:?int}
+     * @return array{id:int, action:string, note:?string, accountantId:?int, paidAmount:?string}
      */
     public static function action($body): array
     {
@@ -134,11 +134,16 @@ final class PaymentRequestInput
         if (!in_array($action, self::ACTIONS, true)) {
             throw new InvalidArgumentException('Invalid action.');
         }
+        $paid = $action === 'complete' ? self::hundredths($body['paidAmount'] ?? null, 'paidAmount', 9) : null;
+        if ($paid === 0) {
+            throw new InvalidArgumentException('paidAmount is required to complete a request.');
+        }
         return [
             'id' => self::id($body['id'] ?? null),
             'action' => $action,
             'note' => self::text($body['note'] ?? null, 'note', 1000),
             'accountantId' => $action === 'approve' ? self::id($body['accountantId'] ?? null, 'accountantId') : null,
+            'paidAmount' => $paid === null ? null : self::decimal($paid),
         ];
     }
 

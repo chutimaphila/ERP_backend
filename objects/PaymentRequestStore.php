@@ -68,6 +68,7 @@ final class PaymentRequestStore
             'accountName' => $row['account_name'],
             'accountNumber' => $showAccount ? $row['account_number'] : self::mask($row['account_number']),
             'approverName' => $row['approver_name'],
+            'paidAmount' => $row['paid_amount'] === null ? null : self::money($row['paid_amount']),
             'items' => array_map(static function (array $item): array {
                 return [
                     'description' => $item['description'],
@@ -209,7 +210,7 @@ final class PaymentRequestStore
         return $file;
     }
 
-    /** @param array{id:int, action:string, note:?string, accountantId:?int} $input */
+    /** @param array{id:int, action:string, note:?string, accountantId:?int, paidAmount:?string} $input */
     public function act(array $input, array $actor): void
     {
         $this->transaction(function () use ($input, $actor): void {
@@ -232,6 +233,7 @@ final class PaymentRequestStore
                 throw new PaymentRequestConflict('The request has already moved on.');
             }
 
+            $changes = null;
             $now = self::now();
             $set = ['status' => $status, 'updated_at' => $now];
             if ($action === 'submit') {
@@ -243,13 +245,16 @@ final class PaymentRequestStore
                     'approver_user_id' => $actor['id'], 'approver_name' => $actor['name'],
                     'accountant_user_id' => $accountant['userId'], 'accountant_name' => $accountant['name'],
                 ];
+            } elseif ($action === 'complete') {
+                $set['paid_amount'] = $input['paidAmount'];
+                $changes = [['field' => 'paid_amount', 'before' => null, 'after' => $input['paidAmount']]];
             }
             $columns = implode(', ', array_map(static function (string $column): string {
                 return "{$column} = ?";
             }, array_keys($set)));
             $this->db->prepare("UPDATE pr_requests SET {$columns} WHERE id = ?")->execute(array_merge(array_values($set), [$id]));
             $logged = $action === 'submit' && $row['submitted_at'] !== null ? 'resubmit' : $action;
-            $this->writeLog($id, $logged, $input['note'], $actor);
+            $this->writeLog($id, $logged, $input['note'], $actor, $changes);
         });
     }
 
