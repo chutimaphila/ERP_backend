@@ -408,6 +408,10 @@ foreach ($vehicleRoles as $role) {
     }
     // Payment requests (ใบเบิกเงิน): every office role
     $expectedProductionPolicy[$role][] = Permission::PAYMENT_REQUEST_USE;
+    // Spending dashboard: Managing Director, and AdminIT for now (user decision 2026-12-27)
+    if (in_array($role, ['Managing Director', 'AdminIT'], true)) {
+        $expectedProductionPolicy[$role][] = Permission::PAYMENT_DASHBOARD_USE;
+    }
 }
 rolePolicyAssert($productionPolicy === $expectedProductionPolicy, 'Production role policy does not match the approved Driver privacy permissions.');
 $productionPolicyObject = RoleAuthorizationPolicy::fromArray($productionPolicy);

@@ -129,6 +129,8 @@ return [
     '/api/payment-request/save' => ['file' => __DIR__ . '/../payment-request/save.php', 'method' => 'POST'],
     '/api/payment-request/action' => ['file' => __DIR__ . '/../payment-request/action.php', 'method' => 'POST'],
     '/api/payment-request/files/upload' => ['file' => __DIR__ . '/../payment-request/file-upload.php', 'method' => 'POST'],
+    '/api/payment-dashboard' => ['file' => __DIR__ . '/../payment-dashboard/summary.php', 'method' => 'GET'],
+    '/api/payment-dashboard/budgets' => ['file' => __DIR__ . '/../payment-dashboard/budgets.php', 'method' => 'POST'],
     '/api/vehicle/read' => ['file' => __DIR__ . '/../vehicle/read.php', 'method' => 'GET'],
     '/api/vehicle/search' => ['file' => __DIR__ . '/../vehicle/read.php', 'method' => 'GET'],
     '/api/vehicle/filters' => ['file' => __DIR__ . '/../vehicle/filters.php', 'method' => 'GET'],

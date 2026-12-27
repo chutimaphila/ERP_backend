@@ -7,18 +7,19 @@ require_once __DIR__ . '/../config/core.php';
 require_once __DIR__ . '/../middleware/require_vehicle_inspection_permission.php';
 require_once __DIR__ . '/../config/erp_database.php';
 require_once __DIR__ . '/PaymentRequestStore.php';
+require_once __DIR__ . '/PaymentDashboardStore.php';
 
-/** Shared request plumbing for payment-request/*.php endpoints. Every office role holds payment_request.use; the store narrows it. */
+/** Shared request plumbing for payment-request/*.php and payment-dashboard/*.php endpoints. Every office role holds payment_request.use; the store narrows it. */
 final class PaymentRequestEndpoint
 {
     /** @return array{id:int, role:string, name:string, posit:?string} */
-    public static function begin(string $method, bool $json = true): array
+    public static function begin(string $method, bool $json = true, string $permission = Permission::PAYMENT_REQUEST_USE): array
     {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== $method) {
             header('Allow: ' . $method);
             sendResponse(405, 'error', 'Method not allowed.');
         }
-        $actor = requireVehicleInspectionPermission(Permission::PAYMENT_REQUEST_USE);
+        $actor = requireVehicleInspectionPermission($permission);
         if ($method === 'POST' && $json && !AuthRequestSecurity::hasJsonContentType()) {
             sendResponse(415, 'error', 'Content-Type must be application/json.');
         }
@@ -28,6 +29,11 @@ final class PaymentRequestEndpoint
     public static function store(): PaymentRequestStore
     {
         return new PaymentRequestStore(Database::connect('kpattgroup_payment'));
+    }
+
+    public static function dashboard(): PaymentDashboardStore
+    {
+        return new PaymentDashboardStore(Database::connect('kpattgroup_payment'), array_keys(require __DIR__ . '/../config/authorization.php'));
     }
 
     /** @return mixed decoded JSON; PaymentRequestInput checks its shape */
