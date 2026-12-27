@@ -46,6 +46,8 @@ final class Permission
     public const ARCHIVE_READ = 'archive.read';
     public const ARCHIVE_RESTORE = 'archive.restore';
     public const ARCHIVE_REASON_READ = 'archive.reason.read';
+    // ใบเบิกเงิน: every office role; PaymentRequestStore decides per request (owner, department, approver, accountant).
+    public const PAYMENT_REQUEST_USE = 'payment_request.use';
 
     /** @param mixed $permission */
     public static function isKnown($permission): bool
@@ -88,6 +90,7 @@ final class Permission
             self::ARCHIVE_READ,
             self::ARCHIVE_RESTORE,
             self::ARCHIVE_REASON_READ,
+            self::PAYMENT_REQUEST_USE,
         ], true);
     }
 }

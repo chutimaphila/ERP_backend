@@ -406,6 +406,8 @@ foreach ($vehicleRoles as $role) {
     if (in_array($role, ['Account', 'Admin', 'AdminHR', 'Managing Director', 'AdminIT'], true)) {
         array_push($expectedProductionPolicy[$role], Permission::FUEL_READ, Permission::FUEL_WRITE);
     }
+    // Payment requests (ใบเบิกเงิน): every office role
+    $expectedProductionPolicy[$role][] = Permission::PAYMENT_REQUEST_USE;
 }
 rolePolicyAssert($productionPolicy === $expectedProductionPolicy, 'Production role policy does not match the approved Driver privacy permissions.');
 $productionPolicyObject = RoleAuthorizationPolicy::fromArray($productionPolicy);

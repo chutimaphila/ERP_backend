@@ -17,6 +17,7 @@ class Database
         'kpattgroup_checkin',
         'kpattgroup_mk',
         'kpattgroup_op',
+        'kpattgroup_payment',
         'kpattgroup_user',
         'kpattgroup_vehicles',
     ];
