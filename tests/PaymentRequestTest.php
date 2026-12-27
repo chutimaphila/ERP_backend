@@ -183,8 +183,11 @@ prAssert($last[0]['changes'][0]['after'] === 'receipt.pdf' && $last[1]['changes'
 foreach ([[], ['paidAmount' => ''], ['paidAmount' => '0.00'], ['paidAmount' => '-5'], ['paidAmount' => '1.234'], ['paidAmount' => 40000]] as $bad) {
     prThrows(InvalidArgumentException::class, static function () use ($act, $id, $accountant, $bad): void { $act($id, 'complete', $accountant, $bad); }, 'Completed with ' . json_encode($bad));
 }
+prThrows(PaymentRequestIncomplete::class, static function () use ($act, $id, $accountant): void {
+    $act($id, 'complete', $accountant, ['paidAmount' => '39999.5', 'note' => '  ']);
+}, 'A different amount needs a note.');
 prAssert($store->request($id, $accountant)['status'] === 'processing', 'A refused completion must not move the request.');
-$act($id, 'complete', $accountant, ['paidAmount' => '39999.5']);
+$act($id, 'complete', $accountant, ['paidAmount' => '39999.5', 'note' => 'rounded']);
 $done = $store->request($id, $colleague);
 prAssert($done['paidAmount'] === '39999.50' && $done['total'] === '40000.00', 'The paid amount is stored next to the total.');
 prAssert(end($done['log'])['changes'] === [['field' => 'paid_amount', 'before' => null, 'after' => '39999.50']], 'The paid amount is not logged.');

@@ -246,6 +246,9 @@ final class PaymentRequestStore
                     'accountant_user_id' => $accountant['userId'], 'accountant_name' => $accountant['name'],
                 ];
             } elseif ($action === 'complete') {
+                if ($input['note'] === null && $input['paidAmount'] !== self::money($row['total'])) {
+                    throw new PaymentRequestIncomplete('A note is required when the paid amount differs from the total.');
+                }
                 $set['paid_amount'] = $input['paidAmount'];
                 $changes = [['field' => 'paid_amount', 'before' => null, 'after' => $input['paidAmount']]];
             }

@@ -18,9 +18,9 @@ Every role in `config/authorization.php` holds `payment_request.use`. The store 
 
 **AdminIT plays every part** (user decision 2026-12-27, for testing): it approves and returns like the Managing Director, and an AdminIT approver may choose an AdminIT user as accountant. The Managing Director is only offered Account users. This is active in every environment; to remove it, drop `TEST_ROLE` from `PaymentRequestStore.php` and the AdminIT tabs from the frontend.
 
-`paidAmount` is the amount transferred or paid: a decimal string above 0. It may differ from the total; it is stored, returned and logged.
+`paidAmount` is the amount transferred or paid: a decimal string above 0. It may differ from the total, but then `note` is required (422). It is stored, returned and logged.
 
-`note` is optional on every action. A stale action returns 409.
+Otherwise `note` is optional on every action. A stale action returns 409.
 
 ## Who sees and edits
 
