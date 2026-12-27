@@ -141,6 +141,14 @@ function Assert-BackendManifest {
         $script:Allowed = @($candidate.files.path)
         $script:Release = $candidate.release
     }
+    if ($Manifest.release -ceq 'newerp-payment-dashboard-20261227') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-payment-dashboard-20261227.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '696AA116EA4FB3289027C93DE0B38A36932A2501E87B7BEB80AD763374F42C6E') { throw 'Pinned payment dashboard manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Payment dashboard manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-payment-request-20261227') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-payment-request-20261227.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '3370E4C3B7DF5D90267D408CDA0D6BB5B4DC19EDB9D5DB3CB1C535C1BC8CA3E8') { throw 'Pinned payment request manifest rejected.' }

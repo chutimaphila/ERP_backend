@@ -1,0 +1,78 @@
+{
+  "application": "NEWERP Backend",
+  "release": "newerp-payment-dashboard-20261227",
+  "version": "newerp-payment-dashboard-20261227",
+  "target": {
+    "host": "kpattgroup.com",
+    "protocol": "ExplicitTls",
+    "port": 21,
+    "username": "dev-kpatt-backend@kpattgroup.com",
+    "remoteRoot": "/",
+    "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+  },
+  "files": [
+    {
+      "path": "objects/Permission.php",
+      "destination": "/objects/Permission.php",
+      "size": 4580,
+      "sha256": "1cc7919c411c53995bb5e2c8098d198c6c7488db133c1f596b9b1053e17ac0bb",
+      "classification": "runtime",
+      "uploadOrder": 1,
+      "rollbackOrder": 7
+    },
+    {
+      "path": "objects/PaymentDashboardStore.php",
+      "destination": "/objects/PaymentDashboardStore.php",
+      "size": 8346,
+      "sha256": "f3df2d77ce3bf19b48c8c6cffafd642a611163d87660fd933f09248ea2b00cf2",
+      "classification": "runtime",
+      "uploadOrder": 2,
+      "rollbackOrder": 6
+    },
+    {
+      "path": "objects/PaymentRequestEndpoint.php",
+      "destination": "/objects/PaymentRequestEndpoint.php",
+      "size": 3362,
+      "sha256": "55e02141cc6bbfe9c68087555f7b038770193ee97a6630da91c234da137a2163",
+      "classification": "runtime",
+      "uploadOrder": 3,
+      "rollbackOrder": 5
+    },
+    {
+      "path": "payment-dashboard/summary.php",
+      "destination": "/payment-dashboard/summary.php",
+      "size": 613,
+      "sha256": "c14a66f6c6f2a84624355a79138a02c7edfe7dde57d49c205da2b8aad74b923a",
+      "classification": "runtime",
+      "uploadOrder": 4,
+      "rollbackOrder": 4
+    },
+    {
+      "path": "payment-dashboard/budgets.php",
+      "destination": "/payment-dashboard/budgets.php",
+      "size": 597,
+      "sha256": "9a4fc7e0b5780ce43df89ebff5df765f84d8443ac8c7c878f45d2809536a14eb",
+      "classification": "runtime",
+      "uploadOrder": 5,
+      "rollbackOrder": 3
+    },
+    {
+      "path": "config/authorization.php",
+      "destination": "/config/authorization.php",
+      "size": 4759,
+      "sha256": "1426b7844afc1d4ecbda20cfc4831afa6f9f70b86e1d4dcf8288327fb73e0362",
+      "classification": "runtime",
+      "uploadOrder": 6,
+      "rollbackOrder": 2
+    },
+    {
+      "path": "config/api_routes.php",
+      "destination": "/config/api_routes.php",
+      "size": 18637,
+      "sha256": "025a6f2dacb3212d4e42858ee15085de46c80057c6b80c1194b024556c30a795",
+      "classification": "runtime",
+      "uploadOrder": 7,
+      "rollbackOrder": 1
+    }
+  ]
+}
