@@ -143,7 +143,7 @@ function Assert-BackendManifest {
     }
     if ($Manifest.release -ceq 'newerp-payment-request-20261227') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-payment-request-20261227.json'
-        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine 'AC010D89BF3651360DC1D093D1BA9C10FB80750DD3F3F3EECEC94B5DA7FC62E3') { throw 'Pinned payment request manifest rejected.' }
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '3370E4C3B7DF5D90267D408CDA0D6BB5B4DC19EDB9D5DB3CB1C535C1BC8CA3E8') { throw 'Pinned payment request manifest rejected.' }
         $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
         if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Payment request manifest rejected.' }
         $script:Allowed = @($candidate.files.path)
