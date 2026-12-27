@@ -34,7 +34,7 @@ $db = new PDO('sqlite::memory:', null, null, [
 $db->exec("ATTACH DATABASE ':memory:' AS kpattgroup_user");
 $db->exec('CREATE TABLE kpattgroup_user.users (ID INTEGER PRIMARY KEY, fullname TEXT, role TEXT, posit TEXT)');
 $db->exec("INSERT INTO kpattgroup_user.users VALUES (30, 'Synthetic Accountant', 'Account', 'Staff'), (31, 'Second Accountant', 'Account', ''), " .
-    "(32, '  ', 'Account', NULL), (10, 'Synthetic Owner', 'Marketing', 'Staff')");
+    "(32, '  ', 'Account', NULL), (40, 'Synthetic IT', 'AdminIT', 'Staff'), (10, 'Synthetic Owner', 'Marketing', 'Staff')");
 $db->exec('CREATE TABLE pr_counters (year_be INTEGER PRIMARY KEY, last_no INTEGER)');
 $db->exec('CREATE TABLE pr_requests (id INTEGER PRIMARY KEY, request_no TEXT UNIQUE, status TEXT, title TEXT, owner_user_id INTEGER, owner_name TEXT, ' .
     'owner_position TEXT, department TEXT, expense_type TEXT, expense_type_other TEXT, needed_date TEXT, pay_method TEXT, bank_name TEXT, account_name TEXT, ' .
@@ -195,6 +195,30 @@ $store->addFile($own, 'x.pdf', $stored('d'), $director);
 $act($own, 'submit', $director);
 $act($own, 'approve', $director, ['accountantId' => 31]);
 prAssert($store->request($own, $director)['status'] === 'approved', 'Self approval failed.');
+
+// AdminIT plays every part for testing; the director is never offered an AdminIT user as accountant
+$it = $user(40, 'AdminIT', 'Synthetic IT');
+prAssert(array_column($store->accountants($it), 'userId') === [31, 30, 40], 'AdminIT must be able to choose AdminIT.');
+prThrows(InvalidArgumentException::class, static function () use ($store, $form, $act, $stored, $owner, $director): void {
+    $waiting = $store->save($form(), $owner)['id'];
+    $store->addFile($waiting, 'x.pdf', $stored('e'), $owner);
+    $act($waiting, 'submit', $owner);
+    $act($waiting, 'approve', $director, ['accountantId' => 40]);
+}, 'The director chose an AdminIT user.');
+prAssert($store->listRequests($it)[0]['status'] === 'submitted', 'AdminIT must see what waits for approval.');
+$test = $store->save($form(), $it)['id'];
+$store->addFile($test, 'x.pdf', $stored('f'), $it);
+$act($test, 'submit', $it);
+$act($test, 'return', $it);
+$act($test, 'submit', $it);
+prAssert($store->request($test, $it)['can']['approve'] === true, 'AdminIT must be able to approve.');
+$act($test, 'approve', $it, ['accountantId' => 40]);
+$store->save($form(['id' => $test, 'title' => 'Edited by IT']), $it);
+$act($test, 'start', $it);
+$act($test, 'complete', $it);
+prAssert($store->request($test, $it)['status'] === 'done', 'AdminIT must be able to finish the flow.');
+// a request handled by a real accountant stays theirs
+prThrows(PaymentRequestForbidden::class, static function () use ($act, $own, $it): void { $act($own, 'start', $it); }, 'AdminIT processed a request assigned to someone else.');
 
 // storage: the type comes from the bytes
 $root = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'pr-test-' . bin2hex(random_bytes(6));

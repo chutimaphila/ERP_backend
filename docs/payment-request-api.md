@@ -16,6 +16,8 @@ Every role in `config/authorization.php` holds `payment_request.use`. The store 
 | `start` | chosen accountant | approved | processing |
 | `complete` | chosen accountant | approved, processing | done |
 
+**AdminIT plays every part** (user decision 2026-12-27, for testing): it approves and returns like the Managing Director, and an AdminIT approver may choose an AdminIT user as accountant. The Managing Director is only offered Account users. This is active in every environment; to remove it, drop `TEST_ROLE` from `PaymentRequestStore.php` and the AdminIT tabs from the frontend.
+
 `note` is optional on every action. A stale action returns 409.
 
 ## Who sees and edits
@@ -24,12 +26,12 @@ Every role in `config/authorization.php` holds `payment_request.use`. The store 
 |---|---|---|
 | Owner | own requests | draft, returned |
 | Same role | requests that were submitted | no |
-| Managing Director | every request that was submitted | no |
+| Managing Director, AdminIT | every request that was submitted | no |
 | Chosen accountant | approved and later | approved, processing (amounts included) |
 | Other Account users | approved and later | no |
 
 - An accountant's edit writes the old and new values to `pr_logs`. Everyone who can see the request sees that log.
-- The full account number goes only to the owner, Managing Director and the chosen accountant. Others get `xxxxxx` + the last 4 digits, in the log too.
+- The full account number goes only to the owner, Managing Director, AdminIT and the chosen accountant. Others get `xxxxxx` + the last 4 digits, in the log too.
 
 ## Endpoints
 

@@ -16,6 +16,8 @@ final class PaymentRequestStore
 {
     public const APPROVER_ROLE = 'Managing Director';
     public const ACCOUNT_ROLE = 'Account';
+    /** Plays every part so the whole flow can be tested by one person (user decision 2026-12-27). */
+    public const TEST_ROLE = 'AdminIT';
     private const USER_TABLE = 'kpattgroup_user.users';
     private const OWNER_EDITABLE = ['draft', 'returned'];
     private const ACCOUNT_STAGE = ['approved', 'processing', 'done'];
@@ -37,7 +39,7 @@ final class PaymentRequestStore
     {
         // shortcut: no paging; add a date range filter when requests reach the thousands.
         $where = 'owner_user_id = ? OR (submitted_at IS NOT NULL AND department = ?)';
-        if ($actor['role'] === self::APPROVER_ROLE) {
+        if (self::isApprover($actor)) {
             $where .= ' OR submitted_at IS NOT NULL';
         } elseif ($actor['role'] === self::ACCOUNT_ROLE) {
             $where .= " OR status IN ('approved', 'processing', 'done')";
@@ -56,7 +58,7 @@ final class PaymentRequestStore
         $status = $row['status'];
         $showAccount = self::seesAccountNumber($row, $actor);
         $ownerTurn = self::isOwner($row, $actor) && in_array($status, self::OWNER_EDITABLE, true);
-        $approverTurn = $actor['role'] === self::APPROVER_ROLE && $status === 'submitted';
+        $approverTurn = self::isApprover($actor) && $status === 'submitted';
         $accountTurn = self::isAccountant($row, $actor) && in_array($status, ['approved', 'processing'], true);
         return self::summary($row, $actor) + [
             'ownerPosition' => $row['owner_position'],
@@ -218,8 +220,8 @@ final class PaymentRequestStore
             // action => [who may press it, from which statuses, the new status]
             $rules = [
                 'submit' => [self::isOwner($row, $actor), self::OWNER_EDITABLE, 'submitted'],
-                'return' => [$actor['role'] === self::APPROVER_ROLE, ['submitted'], 'returned'],
-                'approve' => [$actor['role'] === self::APPROVER_ROLE, ['submitted'], 'approved'],
+                'return' => [self::isApprover($actor), ['submitted'], 'returned'],
+                'approve' => [self::isApprover($actor), ['submitted'], 'approved'],
                 'start' => [self::isAccountant($row, $actor), ['approved'], 'processing'],
                 'complete' => [self::isAccountant($row, $actor), ['approved', 'processing'], 'done'],
             ];
@@ -237,7 +239,7 @@ final class PaymentRequestStore
                 PaymentRequestInput::assertComplete($row, $this->items($id), count($this->files($id)));
                 $set['submitted_at'] = $row['submitted_at'] ?? $now;
             } elseif ($action === 'approve') {
-                $accountant = $this->accountant((int) $input['accountantId']);
+                $accountant = $this->accountant((int) $input['accountantId'], $actor);
                 $set += [
                     'approver_user_id' => $actor['id'], 'approver_name' => $actor['name'],
                     'accountant_user_id' => $accountant['userId'], 'accountant_name' => $accountant['name'],
@@ -255,33 +257,39 @@ final class PaymentRequestStore
     /** Account users the approver can choose from. @return list<array{userId:int, name:string, position:?string}> */
     public function accountants(array $actor): array
     {
-        if ($actor['role'] !== self::APPROVER_ROLE) {
+        if (!self::isApprover($actor)) {
             throw new PaymentRequestForbidden('Only the approver chooses the accountant.');
         }
-        return $this->accountUsers();
+        return $this->accountUsers($actor);
     }
 
-    /** @return list<array{userId:int, name:string, position:?string}> */
-    private function accountUsers(): array
+    /** AdminIT is a choice only for an AdminIT approver. @return list<array{userId:int, name:string, position:?string}> */
+    private function accountUsers(array $actor): array
     {
+        $roles = $actor['role'] === self::TEST_ROLE ? [self::ACCOUNT_ROLE, self::TEST_ROLE] : [self::ACCOUNT_ROLE];
         $statement = $this->db->prepare(
             'SELECT ID, TRIM(fullname) AS name, TRIM(posit) AS posit FROM ' . self::USER_TABLE .
-            " WHERE TRIM(role) = ? AND TRIM(COALESCE(fullname, '')) <> '' ORDER BY name, ID"
+            ' WHERE TRIM(role) IN (' . self::marks($roles) . ") AND TRIM(COALESCE(fullname, '')) <> '' ORDER BY name, ID"
         );
-        $statement->execute([self::ACCOUNT_ROLE]);
+        $statement->execute($roles);
         return array_map(static function (array $row): array {
             return ['userId' => (int) $row['ID'], 'name' => (string) $row['name'], 'position' => ($row['posit'] ?? '') === '' ? null : (string) $row['posit']];
         }, $statement->fetchAll());
     }
 
-    private function accountant(int $userId): array
+    private function accountant(int $userId, array $approver): array
     {
-        foreach ($this->accountUsers() as $user) {
+        foreach ($this->accountUsers($approver) as $user) {
             if ($user['userId'] === $userId) {
                 return $user;
             }
         }
         throw new InvalidArgumentException('Choose a user of the Account department.');
+    }
+
+    private static function isApprover(array $actor): bool
+    {
+        return in_array($actor['role'], [self::APPROVER_ROLE, self::TEST_ROLE], true);
     }
 
     private static function isOwner(array $row, array $actor): bool
@@ -292,7 +300,7 @@ final class PaymentRequestStore
     /** The chosen user, for as long as they are still in the Account department. */
     private static function isAccountant(array $row, array $actor): bool
     {
-        return $actor['role'] === self::ACCOUNT_ROLE && (int) $row['accountant_user_id'] === $actor['id'];
+        return in_array($actor['role'], [self::ACCOUNT_ROLE, self::TEST_ROLE], true) && (int) $row['accountant_user_id'] === $actor['id'];
     }
 
     private static function canSee(array $row, array $actor): bool
@@ -304,13 +312,13 @@ final class PaymentRequestStore
             return false; // a draft nobody was asked about yet
         }
         return $row['department'] === $actor['role']
-            || $actor['role'] === self::APPROVER_ROLE
+            || self::isApprover($actor)
             || ($actor['role'] === self::ACCOUNT_ROLE && in_array($row['status'], self::ACCOUNT_STAGE, true));
     }
 
     private static function seesAccountNumber(array $row, array $actor): bool
     {
-        return self::isOwner($row, $actor) || $actor['role'] === self::APPROVER_ROLE || self::isAccountant($row, $actor);
+        return self::isOwner($row, $actor) || self::isApprover($actor) || self::isAccountant($row, $actor);
     }
 
     /** Hidden and missing look the same (404). */
