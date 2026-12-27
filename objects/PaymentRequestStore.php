@@ -24,7 +24,7 @@ final class PaymentRequestStore
     private const MAX_FILES = 20;
     /** pr_requests columns whose changes are logged when the accountant edits */
     private const LOGGED = [
-        'title', 'expense_type', 'expense_type_other', 'needed_date', 'pay_method', 'bank_name', 'account_name', 'account_number', 'total',
+        'title', 'expense_type', 'expense_type_other', 'pay_method', 'bank_name', 'account_name', 'account_number', 'total',
     ];
 
     private PDO $db;
@@ -63,7 +63,6 @@ final class PaymentRequestStore
         return self::summary($row, $actor) + [
             'ownerPosition' => $row['owner_position'],
             'expenseTypeOther' => $row['expense_type_other'],
-            'neededDate' => $row['needed_date'],
             'payMethod' => $row['pay_method'],
             'bankName' => $row['bank_name'],
             'accountName' => $row['account_name'],

@@ -80,7 +80,6 @@ final class PaymentRequestInput
                 'title' => self::text($body['title'] ?? null, 'title', 255),
                 'expense_type' => $type,
                 'expense_type_other' => $type === 'other' ? self::text($body['expenseTypeOther'] ?? null, 'expenseTypeOther', 255) : null,
-                'needed_date' => self::date($body['neededDate'] ?? null),
                 'pay_method' => $method,
                 // cash keeps no bank details
                 'bank_name' => $transfer ? self::text($body['bankName'] ?? null, 'bankName', 100) : null,
@@ -99,7 +98,7 @@ final class PaymentRequestInput
      */
     public static function assertComplete(array $fields, array $items, int $fileCount): void
     {
-        $required = ['title', 'expense_type', 'needed_date'];
+        $required = ['title', 'expense_type'];
         if ($fields['expense_type'] === 'other') {
             $required[] = 'expense_type_other';
         }
@@ -200,19 +199,6 @@ final class PaymentRequestInput
     private static function decimal(int $hundredths): string
     {
         return intdiv($hundredths, 100) . '.' . str_pad((string) ($hundredths % 100), 2, '0', STR_PAD_LEFT);
-    }
-
-    /** @param mixed $value */
-    private static function date($value): ?string
-    {
-        if ($value === null || $value === '') {
-            return null;
-        }
-        if (!is_string($value) || preg_match('/\A(\d{4})-(\d{2})-(\d{2})\z/', $value, $m) !== 1
-            || !checkdate((int) $m[2], (int) $m[3], (int) $m[1]) || (int) $m[1] < 2000 || (int) $m[1] > 2100) {
-            throw new InvalidArgumentException('Invalid neededDate.'); // Gregorian YYYY-MM-DD only
-        }
-        return $value;
     }
 
     /** @param mixed $value */

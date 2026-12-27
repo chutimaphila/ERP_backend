@@ -28,7 +28,6 @@ CREATE TABLE IF NOT EXISTS pr_requests (
   department VARCHAR(50) NOT NULL COMMENT 'users.role at creation; the role is the department',
   expense_type ENUM('vehicle', 'allowance', 'salary', 'bonus', 'internal', 'other') NULL,
   expense_type_other VARCHAR(255) NULL,
-  needed_date DATE NULL,
   pay_method ENUM('cash', 'transfer') NOT NULL DEFAULT 'transfer',
   bank_name VARCHAR(100) NULL,
   account_name VARCHAR(255) NULL,

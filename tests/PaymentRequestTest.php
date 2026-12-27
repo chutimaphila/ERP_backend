@@ -37,7 +37,7 @@ $db->exec("INSERT INTO kpattgroup_user.users VALUES (30, 'Synthetic Accountant',
     "(32, '  ', 'Account', NULL), (40, 'Synthetic IT', 'AdminIT', 'Staff'), (10, 'Synthetic Owner', 'Marketing', 'Staff')");
 $db->exec('CREATE TABLE pr_counters (year_be INTEGER PRIMARY KEY, last_no INTEGER)');
 $db->exec('CREATE TABLE pr_requests (id INTEGER PRIMARY KEY, request_no TEXT UNIQUE, status TEXT, title TEXT, owner_user_id INTEGER, owner_name TEXT, ' .
-    'owner_position TEXT, department TEXT, expense_type TEXT, expense_type_other TEXT, needed_date TEXT, pay_method TEXT, bank_name TEXT, account_name TEXT, ' .
+    'owner_position TEXT, department TEXT, expense_type TEXT, expense_type_other TEXT, pay_method TEXT, bank_name TEXT, account_name TEXT, ' .
     'account_number TEXT, total TEXT, approver_user_id INTEGER, approver_name TEXT, accountant_user_id INTEGER, accountant_name TEXT, created_at TEXT, ' .
     'updated_at TEXT, submitted_at TEXT)');
 $db->exec('CREATE TABLE pr_items (id INTEGER PRIMARY KEY, request_id INTEGER, line_no INTEGER, description TEXT, quantity TEXT, unit_price TEXT, amount TEXT, remark TEXT)');
@@ -56,7 +56,7 @@ $accountant = $user(30, 'Account', 'Synthetic Accountant');
 $otherAccountant = $user(31, 'Account', 'Second Accountant');
 
 $body = [
-    'title' => ' Synthetic booth ', 'expenseType' => 'internal', 'neededDate' => '2027-01-08', 'payMethod' => 'transfer',
+    'title' => ' Synthetic booth ', 'expenseType' => 'internal', 'payMethod' => 'transfer',
     'bankName' => 'Synthetic Bank', 'accountName' => 'Synthetic Owner', 'accountNumber' => '000-1-23456-7',
     'items' => [
         ['description' => 'Rent', 'quantity' => '1', 'unitPrice' => '45000', 'remark' => 'three days'],
@@ -81,7 +81,7 @@ prAssert($input['fields']['title'] === 'Synthetic booth' && $input['fields']['ac
 prAssert($form(['items' => [['quantity' => '0.35', 'unitPrice' => '0.30']]])['fields']['total'] === '0.11', 'Half satang must round up.');
 prAssert($form(['payMethod' => 'cash'])['fields']['account_number'] === null, 'Cash must not keep an account number.');
 prAssert($form(['expenseTypeOther' => 'x'])['fields']['expense_type_other'] === null, 'Free text belongs to the other type only.');
-foreach ([['payMethod' => 'cheque'], ['expenseType' => 'party'], ['neededDate' => '2569-01-08'], ['neededDate' => '2027-02-30'], ['accountNumber' => '12ab'],
+foreach ([['payMethod' => 'cheque'], ['expenseType' => 'party'], ['accountNumber' => '12ab'],
     ['items' => [['quantity' => '-1', 'unitPrice' => '5']]], ['items' => [['quantity' => 1.5, 'unitPrice' => '5']]], ['items' => 'x'],
     ['items' => array_fill(0, 2, ['quantity' => '999999', 'unitPrice' => '99999999'])], ['title' => str_repeat('a', 256)], ['removeFileIds' => [0]]] as $bad) {
     prThrows(InvalidArgumentException::class, static function () use ($form, $bad): void { $form($bad); }, 'Accepted ' . json_encode($bad));

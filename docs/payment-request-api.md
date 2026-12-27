@@ -45,7 +45,7 @@ Every role in `config/authorization.php` holds `payment_request.use`. The store 
 | `/api/payment-request/files/upload` | POST multipart | `requestId`, `file` |
 | `/api/payment-request/file` | GET | file `id`; private, no-store |
 
-Form: `title`, `expenseType` (`vehicle`, `allowance`, `salary`, `bonus`, `internal`, `other` + `expenseTypeOther`), `neededDate` (Gregorian `YYYY-MM-DD`), `payMethod` (`cash`, or `transfer` + `bankName`, `accountName`, `accountNumber`), `items[]` (`description`, `quantity`, `unitPrice`, `remark`), `removeFileIds[]`. Quantity and price are decimal strings. The server calculates every amount.
+Form: `title`, `expenseType` (`vehicle`, `allowance`, `salary`, `bonus`, `internal`, `other` + `expenseTypeOther`), `payMethod` (`cash`, or `transfer` + `bankName`, `accountName`, `accountNumber`), `items[]` (`description`, `quantity`, `unitPrice`, `remark`), `removeFileIds[]`. Quantity and price are decimal strings. The server calculates every amount.
 
 A draft may be incomplete. Submitting needs all required fields, one item with an amount and **at least one attachment**, otherwise 422.
 
