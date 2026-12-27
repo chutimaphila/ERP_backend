@@ -55,7 +55,7 @@ Errors: 400 `INVALID_REQUEST`, 403 `NOT_ALLOWED`, 404 `NOT_FOUND` (also when the
 
 ## Files
 
-PDF, JPEG or PNG up to 10 MB; the type comes from the bytes, not the name. They are stored in `PAYMENT_REQUEST_FILE_PATH`, a private folder outside the web root. A file removed after the first submission is hidden but kept on disk.
+PDF, JPEG or PNG up to 10 MB; the type comes from the bytes, not the name. They are stored in `PAYMENT_REQUEST_FILE_PATH`, a private folder outside the web root, as `<unix time of upload>_payment.<ext>`; `pr_files.stored_name` holds that name in Base64, like the driver documents. `original_name` keeps the user's own file name for display. A file removed after the first submission is hidden but kept on disk.
 
 ## Before Production (not done)
 
