@@ -1,0 +1,150 @@
+{
+  "application": "NEWERP Backend",
+  "release": "newerp-payment-request-20261227",
+  "version": "newerp-payment-request-20261227",
+  "target": {
+    "host": "kpattgroup.com",
+    "protocol": "ExplicitTls",
+    "port": 21,
+    "username": "dev-kpatt-backend@kpattgroup.com",
+    "remoteRoot": "/",
+    "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+  },
+  "files": [
+    {
+      "path": "objects/Permission.php",
+      "destination": "/objects/Permission.php",
+      "size": 4427,
+      "sha256": "9fc641feb7a0e991e7f3445d736367c98a9d5cf297d90509204d4d7e2c7011a0",
+      "classification": "runtime",
+      "uploadOrder": 1,
+      "rollbackOrder": 15
+    },
+    {
+      "path": "config/erp_database.php",
+      "destination": "/config/erp_database.php",
+      "size": 5797,
+      "sha256": "0eb63c5ac9aa85e231c6d36c66f4fb534af58a2e84f48e6080cf12317f825ec9",
+      "classification": "runtime",
+      "uploadOrder": 2,
+      "rollbackOrder": 14
+    },
+    {
+      "path": "objects/PaymentRequestInput.php",
+      "destination": "/objects/PaymentRequestInput.php",
+      "size": 9803,
+      "sha256": "0fcff373a92ddbd55bcfe93f63cbe94c1712dd67b8e94f5ab09c2f2d0aaef482",
+      "classification": "runtime",
+      "uploadOrder": 3,
+      "rollbackOrder": 13
+    },
+    {
+      "path": "objects/PaymentRequestStore.php",
+      "destination": "/objects/PaymentRequestStore.php",
+      "size": 25196,
+      "sha256": "dbe63ef999d5ab1ea27a93f020d209b203fb4623cbad9fcbb01f887a1ed826cd",
+      "classification": "runtime",
+      "uploadOrder": 4,
+      "rollbackOrder": 12
+    },
+    {
+      "path": "objects/PaymentRequestFileStorage.php",
+      "destination": "/objects/PaymentRequestFileStorage.php",
+      "size": 3889,
+      "sha256": "a0763a7c5bacc8a5435049661f2d295675ece8e38914a5b9038d8cc920c203b3",
+      "classification": "runtime",
+      "uploadOrder": 5,
+      "rollbackOrder": 11
+    },
+    {
+      "path": "objects/PaymentRequestEndpoint.php",
+      "destination": "/objects/PaymentRequestEndpoint.php",
+      "size": 3021,
+      "sha256": "a9630b024bdc692be0f49c37348756b69e9343a40ee833147fbb10822f6887e8",
+      "classification": "runtime",
+      "uploadOrder": 6,
+      "rollbackOrder": 10
+    },
+    {
+      "path": "payment-request/requests.php",
+      "destination": "/payment-request/requests.php",
+      "size": 633,
+      "sha256": "d548e0487ccde21319c7135a0b4515d1ad38cec62e5a8c06113adebe88a8c313",
+      "classification": "runtime",
+      "uploadOrder": 7,
+      "rollbackOrder": 9
+    },
+    {
+      "path": "payment-request/request.php",
+      "destination": "/payment-request/request.php",
+      "size": 534,
+      "sha256": "bf32a178ed8ef3b06a3f7e9c5ff0b27d44693d857158af68bd33645891512c52",
+      "classification": "runtime",
+      "uploadOrder": 8,
+      "rollbackOrder": 8
+    },
+    {
+      "path": "payment-request/accountants.php",
+      "destination": "/payment-request/accountants.php",
+      "size": 494,
+      "sha256": "a2b612ecc7dc37bb53a8c622b25b3f308dded709b8e4ab2c515d4b2e0dd1029e",
+      "classification": "runtime",
+      "uploadOrder": 9,
+      "rollbackOrder": 7
+    },
+    {
+      "path": "payment-request/save.php",
+      "destination": "/payment-request/save.php",
+      "size": 823,
+      "sha256": "79e63894786a201ff75a66a2dac3f5d4619e0a82c6c579e3b5537bae438ddd0f",
+      "classification": "runtime",
+      "uploadOrder": 10,
+      "rollbackOrder": 6
+    },
+    {
+      "path": "payment-request/action.php",
+      "destination": "/payment-request/action.php",
+      "size": 680,
+      "sha256": "cb02039262032f1300155a990e8312c497676be6bc6319188269d2640770d294",
+      "classification": "runtime",
+      "uploadOrder": 11,
+      "rollbackOrder": 5
+    },
+    {
+      "path": "payment-request/file-upload.php",
+      "destination": "/payment-request/file-upload.php",
+      "size": 1686,
+      "sha256": "16c932a0015d480560a131c85608e48742da73fc188623763ea65c4bbcb0fcd2",
+      "classification": "runtime",
+      "uploadOrder": 12,
+      "rollbackOrder": 4
+    },
+    {
+      "path": "payment-request/file.php",
+      "destination": "/payment-request/file.php",
+      "size": 1006,
+      "sha256": "02f761c3a36d7b38aec5965dd3845fc117ee5e3110c8d1213acb9f9b3d0dc4dd",
+      "classification": "runtime",
+      "uploadOrder": 13,
+      "rollbackOrder": 3
+    },
+    {
+      "path": "config/authorization.php",
+      "destination": "/config/authorization.php",
+      "size": 4396,
+      "sha256": "275d8e341ea2484bead2589605446189e1cf4de3e570807cafd7970ee8e63c3b",
+      "classification": "runtime",
+      "uploadOrder": 14,
+      "rollbackOrder": 2
+    },
+    {
+      "path": "config/api_routes.php",
+      "destination": "/config/api_routes.php",
+      "size": 18406,
+      "sha256": "51a27a55eb588a02f25e2192dd80aa142b18f91b5c52e57900b6d16bdccb4a8c",
+      "classification": "runtime",
+      "uploadOrder": 15,
+      "rollbackOrder": 1
+    }
+  ]
+}
