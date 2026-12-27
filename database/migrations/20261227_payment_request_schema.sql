@@ -62,12 +62,12 @@ CREATE TABLE IF NOT EXISTS pr_items (
   CONSTRAINT fk_pr_items_request FOREIGN KEY (request_id) REFERENCES pr_requests (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- The bytes live in PAYMENT_REQUEST_FILE_PATH under stored_name.
+-- The bytes live in PAYMENT_REQUEST_FILE_PATH, named <unix time of upload>_payment.<ext>.
 CREATE TABLE IF NOT EXISTS pr_files (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT,
   request_id INT UNSIGNED NOT NULL,
   original_name VARCHAR(255) NOT NULL,
-  stored_name VARCHAR(40) NOT NULL,
+  stored_name VARCHAR(40) NOT NULL COMMENT 'Base64 of the name on disk, like the driver documents',
   mime_type VARCHAR(50) NOT NULL,
   size INT UNSIGNED NOT NULL,
   uploaded_by_user_id INT UNSIGNED NOT NULL,

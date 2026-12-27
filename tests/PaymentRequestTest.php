@@ -238,13 +238,21 @@ mkdir($root);
 $files = new PaymentRequestFileStorage($root);
 $saved = $files->write("%PDF-1.4\nsynthetic");
 prAssert($saved['mime'] === 'application/pdf' && $files->read($saved['name']) === "%PDF-1.4\nsynthetic", 'PDF not stored.');
+$diskName = (string) base64_decode($saved['name'], true);
+prAssert(preg_match('/\A[0-9]{10}_payment\.pdf\z/', $diskName) === 1 && abs((int) $diskName - time()) < 10 && is_file($root . DIRECTORY_SEPARATOR . $diskName),
+    'The file must be named by its upload time and referenced in Base64.');
+prAssert(strlen($saved['name']) <= 40, 'The reference must fit pr_files.stored_name.');
+$second = $files->write("%PDF-1.4\nsecond");
+prAssert($second['name'] !== $saved['name'] && $files->read($saved['name']) === "%PDF-1.4\nsynthetic", 'Two files in one second must both survive.');
 $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==');
 prAssert(PaymentRequestFileStorage::detect($png) === 'image/png', 'PNG not recognized.');
 foreach (['', '<?php echo 1;', 'GIF89a', '%PDF-' . str_repeat('a', PaymentRequestFileStorage::MAX_BYTES)] as $bad) {
     prThrows(InvalidArgumentException::class, static function () use ($files, $bad): void { $files->write($bad); }, 'Stored a bad file.');
 }
-prThrows(RuntimeException::class, static function () use ($files): void { $files->read('../secret.pdf'); }, 'Path traversal.');
-$files->deleteAll([$saved['name']]);
+foreach (['../secret.pdf', base64_encode('../secret.pdf'), base64_encode('../1798331700_payment.pdf'), $diskName] as $bad) {
+    prThrows(RuntimeException::class, static function () use ($files, $bad): void { $files->read($bad); }, 'Read a bad reference.');
+}
+$files->deleteAll([$saved['name'], $second['name']]);
 rmdir($root);
 
 echo "PaymentRequest tests passed.\n";
