@@ -69,7 +69,7 @@ $script:Allowed = @(
     'vehicle/filters.php',
     'config/api_routes.php'
 )
-$script:AllowedParentDirectories = @('account', 'auth', 'config', 'driver', 'middleware', 'objects', 'user', 'vehicle', 'trip', 'booking', 'op-access', 'vehicle-inspection', 'employee', 'checkin', 'payment-request')
+$script:AllowedParentDirectories = @('account', 'auth', 'config', 'driver', 'middleware', 'objects', 'user', 'vehicle', 'trip', 'booking', 'op-access', 'vehicle-inspection', 'employee', 'checkin', 'payment-request', 'payment-dashboard')
 $script:ExpectedRootMarkers = @('production_api.php', 'composer.json', 'config/api_routes.php', 'objects/ApiRouteDispatcher.php', 'objects/AccountProfileLookup.php', 'objects/UserSignatureEndpoint.php')
 $script:ExpectedForbiddenRootMarkers = @('index.html', 'static')
 
@@ -508,6 +508,7 @@ function Test-BackendPlannedRemoteParent {
         [int]$EmployeeRootEntryCount = -1,
         [int]$CheckinRootEntryCount = -1,
         [int]$PaymentRequestRootEntryCount = -1,
+        [int]$PaymentDashboardRootEntryCount = -1,
         [Parameter(Mandatory = $true)][bool]$VirtualRootVerified,
         [Parameter(Mandatory = $true)][bool]$BackendMarkersVerified
     )
@@ -517,7 +518,8 @@ function Test-BackendPlannedRemoteParent {
          ($RelativeParent -ceq 'vehicle-inspection' -and $VehicleInspectionRootEntryCount -eq 0) -or
          ($RelativeParent -ceq 'employee' -and $EmployeeRootEntryCount -eq 0) -or
          ($RelativeParent -ceq 'checkin' -and $CheckinRootEntryCount -eq 0) -or
-         ($RelativeParent -ceq 'payment-request' -and $PaymentRequestRootEntryCount -eq 0))
+         ($RelativeParent -ceq 'payment-request' -and $PaymentRequestRootEntryCount -eq 0) -or
+         ($RelativeParent -ceq 'payment-dashboard' -and $PaymentDashboardRootEntryCount -eq 0))
 }
 
 function Test-BackendTempPath {

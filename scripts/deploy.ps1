@@ -220,6 +220,16 @@ try {
     } else {
         $createPaymentRequestDirectory = $true
     }
+    $paymentDashboardRootEntries = @($rootListing.Files | Where-Object { $_.Name -ceq 'payment-dashboard' })
+    $createPaymentDashboardDirectory = $false
+    if ($paymentDashboardRootEntries.Count -gt 1) { throw 'Backend payment-dashboard directory entry is ambiguous.' }
+    if ($paymentDashboardRootEntries.Count -eq 1) {
+        $paymentDashboardEntryKind = Get-BackendRemoteEntryKind -FileType ([string]$paymentDashboardRootEntries[0].FileType)
+        if ($paymentDashboardEntryKind -ceq 'symbolic_link') { throw 'Backend payment-dashboard directory is a symbolic link.' }
+        if ($paymentDashboardEntryKind -cne 'directory') { throw 'Backend payment-dashboard directory entry has an unsupported type.' }
+    } else {
+        $createPaymentDashboardDirectory = $true
+    }
     foreach ($marker in $config.rootMarkers) {
         $script:CurrentSubStage = 'FileExists(root_marker)'
         $script:CurrentArtifact = if ($marker -in @('objects/AccountProfileLookup.php', 'objects/UserSignatureEndpoint.php')) { [string]$marker } else { $null }
@@ -266,7 +276,7 @@ try {
         $leaf = Split-Path -Leaf $entry.path
         $script:CurrentSubStage = 'RemoteParentVerification'
         if ($remoteParent -cnotin $presentEntries) {
-            if (Test-BackendPlannedRemoteParent -RelativeParent $remoteParent -VehicleRootEntryCount $vehicleRootEntries.Count -TripRootEntryCount $tripRootEntries.Count -BookingRootEntryCount $bookingRootEntries.Count -OpAccessRootEntryCount $opAccessRootEntries.Count -EmployeeRootEntryCount $employeeRootEntries.Count -CheckinRootEntryCount $checkinRootEntries.Count -PaymentRequestRootEntryCount $paymentRequestRootEntries.Count -VehicleInspectionRootEntryCount $vehicleInspectionRootEntries.Count -VirtualRootVerified $virtualRootVerified -BackendMarkersVerified $backendMarkersVerified) {
+            if (Test-BackendPlannedRemoteParent -RelativeParent $remoteParent -VehicleRootEntryCount $vehicleRootEntries.Count -TripRootEntryCount $tripRootEntries.Count -BookingRootEntryCount $bookingRootEntries.Count -OpAccessRootEntryCount $opAccessRootEntries.Count -EmployeeRootEntryCount $employeeRootEntries.Count -CheckinRootEntryCount $checkinRootEntries.Count -PaymentRequestRootEntryCount $paymentRequestRootEntries.Count -PaymentDashboardRootEntryCount $paymentDashboardRootEntries.Count -VehicleInspectionRootEntryCount $vehicleInspectionRootEntries.Count -VirtualRootVerified $virtualRootVerified -BackendMarkersVerified $backendMarkersVerified) {
                 $existing[$entry.path] = $false
                 $plan += [pscustomobject]@{ path = $entry.path; action = ('upload after create /' + $remoteParent); localSha256 = $entry.sha256; remoteSha256 = $null }
                 continue
@@ -324,7 +334,7 @@ try {
         manifestSha256 = $manifestHash
         capturedUtc = (Get-Date).ToUniversalTime().ToString('o')
         status = $(if ($missingParents.Count -gt 0) { 'blocked' } else { 'read_only_dry_run_passed' })
-        directories = @([pscustomobject]@{ path = '/vehicle'; action = $(if ($createVehicleDirectory) { 'create after production approval' } else { 'already exists; no operation' }) }; [pscustomobject]@{ path = '/trip'; action = $(if ($createTripDirectory) { 'create after production approval' } else { 'already exists; no operation' }) }; [pscustomobject]@{ path = '/booking'; action = $(if ($createBookingDirectory) { 'create after production approval' } else { 'already exists; no operation' }) }; [pscustomobject]@{ path = '/op-access'; action = $(if ($createOpAccessDirectory) { 'create after production approval' } else { 'already exists; no operation' }) }; [pscustomobject]@{ path = '/vehicle-inspection'; action = $(if ($createVehicleInspectionDirectory) { 'create after production approval' } else { 'already exists; no operation' }) }; [pscustomobject]@{ path = '/employee'; action = $(if ($createEmployeeDirectory) { 'create after production approval' } else { 'already exists; no operation' }) }; [pscustomobject]@{ path = '/checkin'; action = $(if ($createCheckinDirectory) { 'create after production approval' } else { 'already exists; no operation' }) }; [pscustomobject]@{ path = '/payment-request'; action = $(if ($createPaymentRequestDirectory) { 'create after production approval' } else { 'already exists; no operation' }) })
+        directories = @([pscustomobject]@{ path = '/vehicle'; action = $(if ($createVehicleDirectory) { 'create after production approval' } else { 'already exists; no operation' }) }; [pscustomobject]@{ path = '/trip'; action = $(if ($createTripDirectory) { 'create after production approval' } else { 'already exists; no operation' }) }; [pscustomobject]@{ path = '/booking'; action = $(if ($createBookingDirectory) { 'create after production approval' } else { 'already exists; no operation' }) }; [pscustomobject]@{ path = '/op-access'; action = $(if ($createOpAccessDirectory) { 'create after production approval' } else { 'already exists; no operation' }) }; [pscustomobject]@{ path = '/vehicle-inspection'; action = $(if ($createVehicleInspectionDirectory) { 'create after production approval' } else { 'already exists; no operation' }) }; [pscustomobject]@{ path = '/employee'; action = $(if ($createEmployeeDirectory) { 'create after production approval' } else { 'already exists; no operation' }) }; [pscustomobject]@{ path = '/checkin'; action = $(if ($createCheckinDirectory) { 'create after production approval' } else { 'already exists; no operation' }) }; [pscustomobject]@{ path = '/payment-request'; action = $(if ($createPaymentRequestDirectory) { 'create after production approval' } else { 'already exists; no operation' }) }; [pscustomobject]@{ path = '/payment-dashboard'; action = $(if ($createPaymentDashboardDirectory) { 'create after production approval' } else { 'already exists; no operation' }) })
         files = @($plan)
     }
     [IO.File]::WriteAllText($preflightPath, ((ConvertTo-Json -InputObject $preflightRecord -Depth 8) + [Environment]::NewLine), (New-Object System.Text.UTF8Encoding($false)))
@@ -399,6 +409,12 @@ try {
             $script:CurrentArtifact = $null
             if (-not $virtualRootVerified -or -not $backendMarkersVerified -or $paymentRequestRootEntries.Count -ne 0) { throw 'Backend payment-request directory creation gate rejected the remote state.' }
             $session.CreateDirectory('/payment-request')
+        }
+        if ($createPaymentDashboardDirectory) {
+            $script:CurrentSubStage = 'CreateDirectory(/payment-dashboard)'
+            $script:CurrentArtifact = $null
+            if (-not $virtualRootVerified -or -not $backendMarkersVerified -or $paymentDashboardRootEntries.Count -ne 0) { throw 'Backend payment-dashboard directory creation gate rejected the remote state.' }
+            $session.CreateDirectory('/payment-dashboard')
         }
         foreach ($entry in @($manifest.files | Sort-Object uploadOrder)) {
 
