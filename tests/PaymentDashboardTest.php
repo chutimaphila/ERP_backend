@@ -102,10 +102,22 @@ $amounts = array_column(array_filter($summary['spending'], static function (arra
 pdAssert($amounts === ['10.00', '20.00'] && in_array('IT', array_column($summary['waiting'], 'department'), true), 'Grouped figures are wrong.');
 pdAssert(in_array('HR&GA', array_column($summary['budgets'], 'department'), true), 'Grouped budget not stored.');
 
-// only the Managing Director and AdminIT hold the permission
-$holders = array_keys(array_filter(require __DIR__ . '/../config/authorization.php', static function (array $permissions): bool {
-    return in_array(Permission::PAYMENT_DASHBOARD_USE, $permissions, true);
-}));
-pdAssert($holders === ['Managing Director', 'AdminIT'] && Permission::isKnown(Permission::PAYMENT_DASHBOARD_USE), 'Wrong dashboard roles.');
+// only the Managing Director holds the permission; AdminIT also does where APP_ENV is exactly "local"
+pdAssert(Permission::isKnown(Permission::PAYMENT_DASHBOARD_USE), 'Unknown dashboard permission.');
+$savedEnvironment = $_ENV['APP_ENV'] ?? null;
+foreach ([[null, false], ['production', false], ['', false], ['LOCAL', false], ['local', true]] as [$environment, $adminIt]) {
+    unset($_ENV['APP_ENV']);
+    if ($environment !== null) {
+        $_ENV['APP_ENV'] = $environment;
+    }
+    $holders = array_keys(array_filter(require __DIR__ . '/../config/authorization.php', static function (array $permissions): bool {
+        return in_array(Permission::PAYMENT_DASHBOARD_USE, $permissions, true);
+    }));
+    pdAssert($holders === ($adminIt ? ['Managing Director', 'AdminIT'] : ['Managing Director']), 'Wrong dashboard roles for APP_ENV ' . json_encode($environment));
+}
+unset($_ENV['APP_ENV']);
+if ($savedEnvironment !== null) {
+    $_ENV['APP_ENV'] = $savedEnvironment;
+}
 
 echo "PaymentDashboard tests passed.\n";

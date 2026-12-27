@@ -2,7 +2,7 @@
 
 Code: `payment-dashboard/*.php`, `objects/PaymentDashboardStore.php`. Schema: `database/migrations/20261227_payment_budget_schema.sql` (table `pr_budgets` in `kpattgroup_payment`).
 
-Both routes need `payment_dashboard.use`, held by Managing Director and AdminIT (user decision 2026-12-27). POST needs Origin + CSRF.
+Both routes need `payment_dashboard.use`, held by Managing Director. AdminIT holds it only where `APP_ENV=local`, for testing (user decision 2026-12-27). POST needs Origin + CSRF.
 
 | Route | Method | Input |
 |---|---|---|
