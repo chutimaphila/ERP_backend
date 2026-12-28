@@ -7,7 +7,7 @@ final class PaymentRequestInput
 {
     public const EXPENSE_TYPES = ['vehicle', 'allowance', 'salary', 'bonus', 'internal', 'other'];
     public const PAY_METHODS = ['cash', 'transfer'];
-    public const ACTIONS = ['submit', 'return', 'approve', 'start', 'complete'];
+    public const ACTIONS = ['submit', 'review', 'return', 'approve', 'assign', 'start', 'complete'];
     private const MAX_ITEMS = 100;
     private const MAX_FILES = 50;
     /** satang; keeps every amount inside DECIMAL(14,2) */
@@ -30,14 +30,6 @@ final class PaymentRequestInput
             throw new InvalidArgumentException('payMethod must be cash or transfer.');
         }
         $transfer = $method === 'transfer';
-        $accountNumber = null;
-        if ($transfer) {
-            $raw = self::text($body['accountNumber'] ?? null, 'accountNumber', 40);
-            $accountNumber = $raw === null ? null : preg_replace('/[\s-]+/', '', $raw);
-            if ($accountNumber !== null && preg_match('/\A[0-9]{6,20}\z/', $accountNumber) !== 1) {
-                throw new InvalidArgumentException('Invalid accountNumber.');
-            }
-        }
 
         $rows = $body['items'] ?? null;
         if (!self::isList($rows) || count($rows) > self::MAX_ITEMS) {
@@ -84,7 +76,8 @@ final class PaymentRequestInput
                 // cash keeps no bank details
                 'bank_name' => $transfer ? self::text($body['bankName'] ?? null, 'bankName', 100) : null,
                 'account_name' => $transfer ? self::text($body['accountName'] ?? null, 'accountName', 255) : null,
-                'account_number' => $accountNumber,
+                'account_number' => $transfer ? self::accountNumber($body['accountNumber'] ?? null) : null,
+                'due_date' => self::date($body['dueDate'] ?? null, 'dueDate'),
                 'total' => self::decimal($total),
             ],
             'items' => $items,
@@ -142,7 +135,7 @@ final class PaymentRequestInput
             'id' => self::id($body['id'] ?? null),
             'action' => $action,
             'note' => self::text($body['note'] ?? null, 'note', 1000),
-            'accountantId' => $action === 'approve' ? self::id($body['accountantId'] ?? null, 'accountantId') : null,
+            'accountantId' => in_array($action, ['approve', 'assign'], true) ? self::id($body['accountantId'] ?? null, 'accountantId') : null,
             'paidAmount' => $paid === null ? null : self::decimal($paid),
         ];
     }
@@ -154,6 +147,30 @@ final class PaymentRequestInput
             $value = (int) $value;
         }
         if (!is_int($value) || $value < 1 || $value > 4294967295) {
+            throw new InvalidArgumentException("Invalid {$field}.");
+        }
+        return $value;
+    }
+
+    /** "123-4-56789-0" -> digits only. @param mixed $value */
+    public static function accountNumber($value): ?string
+    {
+        $raw = self::text($value, 'accountNumber', 40);
+        $number = $raw === null ? null : preg_replace('/[\s-]+/', '', $raw);
+        if ($number !== null && preg_match('/\A[0-9]{6,20}\z/', $number) !== 1) {
+            throw new InvalidArgumentException('Invalid accountNumber.');
+        }
+        return $number;
+    }
+
+    /** @param mixed $value "2026-12-31"; blank = not set yet */
+    private static function date($value, string $field): ?string
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+        if (!is_string($value) || preg_match('/\A(20[0-9]{2})-([0-9]{2})-([0-9]{2})\z/', $value, $m) !== 1
+            || !checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
             throw new InvalidArgumentException("Invalid {$field}.");
         }
         return $value;
@@ -207,7 +224,7 @@ final class PaymentRequestInput
     }
 
     /** @param mixed $value */
-    private static function text($value, string $field, int $max): ?string
+    public static function text($value, string $field, int $max): ?string
     {
         if ($value === null) {
             return null;

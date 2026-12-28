@@ -8,11 +8,12 @@ require_once __DIR__ . '/../middleware/require_vehicle_inspection_permission.php
 require_once __DIR__ . '/../config/erp_database.php';
 require_once __DIR__ . '/PaymentRequestStore.php';
 require_once __DIR__ . '/PaymentDashboardStore.php';
+require_once __DIR__ . '/VehicleBankAccountStore.php';
 
-/** Shared request plumbing for payment-request/*.php and payment-dashboard/*.php endpoints. Every office role holds payment_request.use; the store narrows it. */
+/** Shared request plumbing of the endpoints on kpattgroup_account (payment-request/, payment-dashboard/, op-access/account-*, vehicle/bank-account*). Every office role holds payment_request.use; the store narrows it. */
 final class PaymentRequestEndpoint
 {
-    /** @return array{id:int, role:string, name:string, posit:?string} */
+    /** @return array{id:int, role:string, name:string, posit:?string, duties:list<string>} */
     public static function begin(string $method, bool $json = true, string $permission = Permission::PAYMENT_REQUEST_USE): array
     {
         if (($_SERVER['REQUEST_METHOD'] ?? '') !== $method) {
@@ -23,17 +24,36 @@ final class PaymentRequestEndpoint
         if ($method === 'POST' && $json && !AuthRequestSecurity::hasJsonContentType()) {
             sendResponse(415, 'error', 'Content-Type must be application/json.');
         }
-        return $actor;
+        try {
+            return $actor + ['duties' => (new AccountDutyStore(Database::connectAccount()))->dutiesOf($actor['id'], $actor['role'])];
+        } catch (Throwable $exception) {
+            self::unavailable($exception);
+        }
+    }
+
+    /** The spending dashboard: by role, or by the spending duty of an Account user. */
+    public static function beginDashboard(): void
+    {
+        $actor = self::begin('GET');
+        $policy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/authorization.php');
+        if (!$policy->allows($actor['role'], Permission::PAYMENT_DASHBOARD_USE) && !in_array('spending', $actor['duties'], true)) {
+            sendResponse(403, 'error', 'Permission denied.', ['code' => 'PERMISSION_DENIED']);
+        }
     }
 
     public static function store(): PaymentRequestStore
     {
-        return new PaymentRequestStore(Database::connect('kpattgroup_payment'));
+        return new PaymentRequestStore(Database::connectAccount(), Database::connect('kpattgroup_user'));
     }
 
     public static function dashboard(): PaymentDashboardStore
     {
-        return new PaymentDashboardStore(Database::connect('kpattgroup_payment'), array_keys(require __DIR__ . '/../config/authorization.php'));
+        return new PaymentDashboardStore(Database::connectAccount(), array_keys(require __DIR__ . '/../config/authorization.php'));
+    }
+
+    public static function bankAccounts(): VehicleBankAccountStore
+    {
+        return new VehicleBankAccountStore(Database::connectAccount(), Database::connect('kpattgroup_admin'));
     }
 
     /** @return mixed decoded JSON; PaymentRequestInput checks its shape */
@@ -62,8 +82,15 @@ final class PaymentRequestEndpoint
         } catch (PaymentRequestConflict $exception) {
             sendResponse(409, 'error', $exception->getMessage(), ['code' => 'CONFLICT']);
         } catch (Throwable $exception) {
-            error_log('[Payment Request] Request failed: ' . get_class($exception));
-            sendResponse(503, 'error', 'Payment requests are unavailable.', ['code' => 'PAYMENT_REQUEST_UNAVAILABLE']);
+            self::unavailable($exception);
         }
+    }
+
+    /** @return never */
+    private static function unavailable(Throwable $exception): void
+    {
+        error_log('[Payment Request] Request failed: ' . get_class($exception));
+        sendResponse(503, 'error', 'Payment requests are unavailable.', ['code' => 'PAYMENT_REQUEST_UNAVAILABLE']);
+        exit;
     }
 }

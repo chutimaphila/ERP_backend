@@ -65,7 +65,7 @@ final class PaymentDashboardStore
         $waiting = array_map(static function (array $row): array {
             return ['department' => self::department($row['department']), 'count' => (int) $row['requests'], 'total' => self::money($row['total'])];
         }, $this->db->query(
-            "SELECT department, COUNT(*) AS requests, SUM(total) AS total FROM pr_requests WHERE status = 'submitted' GROUP BY department ORDER BY department"
+            "SELECT department, COUNT(*) AS requests, SUM(total) AS total FROM pr_requests WHERE status = 'reviewed' GROUP BY department ORDER BY department"
         )->fetchAll());
 
         $budgets = $this->budgets($year);

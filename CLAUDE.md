@@ -11,6 +11,7 @@
 - Restore (2026-12-22, user request): archive.restore for Admin, AdminHR and AdminIT moves one row from employee_mt_resign or vehicles_data_bk back to the active table and deletes it from the archive (objects/ArchiveRepository.php). Needs DELETE on both archive tables: database/migrations/20261222_archive_restore_grants.sql.
 - Approved exception (2026-12-23, owner approved): the GPS Admin system writes vehicles_data (VH_CODE, VH_REGIS_PLATE, VH_REGIS_PROVINCE, DRIVER_NAME) and employee_mt.TEL server-to-server with X-API-Key (GPS_ADMIN_API_*), not a user session. DRIVER_CODE stays read-only; plate/province are editable here only. See docs/gps-admin-vehicle-api.md.
 - Accounts (user decision 2026-12-22): ERP_WRITE_DB_USERNAME stays kpattgroup_vehicle on Production and local; do not switch to kpattgroup_admin (shared with the legacy ERP). DB_USERNAME is kpattgroup_read; despite the name it also writes kpattgroup_vehicles, kpattgroup_checkin and user_signatures.
+- kpattgroup_account (ใบเบิกเงิน, งบ, ข้อมูลผู้รับเงิน; was kpattgroup_payment) is reached only through Database::connectAccount() with its own account ACCOUNT_DB_* (user decision 2026-12-28). No fallback to DB_USERNAME.
 - Use prepared statements. Inspect the real schema before writing queries.
 
 ## Auth
@@ -23,7 +24,9 @@
 - ลิงก์รถเสริม (extra vehicles, docs/trip-management-api.md): the list needs trip.read; making / showing / cancelling a link + code needs trip.confirm, Origin + CSRF and the factory scope (the code lets its holder confirm the vehicle's rounds).
 - conduct.read / conduct.write (คะแนนความประพฤติ, docs/conduct-score-api.md): AdminIT, Operation, Managing Director only (record and cancel need Origin + CSRF). Handlers live in trip/conduct_*.php.
 - fuel.read / fuel.write (จัดการน้ำมัน, docs/fuel-api.md): Account, Admin, AdminHR, Managing Director, AdminIT. Writes need Origin + CSRF. Handlers live in trip/fuel_*.php. Never ask for or store the fuel card PIN.
-- payment_request.use (ใบเบิกเงิน, docs/payment-request-api.md): every role; objects/PaymentRequestStore.php decides who sees and does what per request (department = role). Writes need Origin + CSRF. Bank account numbers stay masked except for the owner, Managing Director, AdminIT and the chosen accountant. AdminIT plays every part for testing.
+- payment_request.use (ใบเบิกเงิน, docs/payment-request-api.md): every role; objects/PaymentRequestStore.php decides who sees and does what per request: only the owner, Account users with the review duty, Managing Director and the chosen accountant see it. Writes need Origin + CSRF. AdminIT plays every part for testing.
+- Duties of Account users (review, pay, spending; docs/account-access-api.md) are data, set by the Managing Director with op_access.manage, not roles in config/authorization.php.
+- payee.read / payee.write (ข้อมูลผู้รับเงิน, docs/vehicle-bank-account-api.md): Account writes, Managing Director reads. Never writes vehicles_data.
 
 ## Feature flags: keep off
 - Signature storage stays in blob mode; dual-write and file-only disabled. No application migration.

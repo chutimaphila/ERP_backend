@@ -34,6 +34,7 @@ final class Permission
     public const VEHICLE_UPDATE = 'vehicle.update';
     public const VEHICLE_DELETE = 'vehicle.delete';
     public const VEHICLE_EXPORT = 'vehicle.export';
+    // จัดการสิทธิ์พนักงาน: factories of Operation users and duties of Account users
     public const OP_ACCESS_MANAGE = 'op_access.manage';
     public const VEHICLE_INSPECTION_READ = 'vehicle_inspection.read';
     public const VEHICLE_INSPECTION_WRITE = 'vehicle_inspection.write';
@@ -48,8 +49,12 @@ final class Permission
     public const ARCHIVE_REASON_READ = 'archive.reason.read';
     // ใบเบิกเงิน: every office role; PaymentRequestStore decides per request (owner, department, approver, accountant).
     public const PAYMENT_REQUEST_USE = 'payment_request.use';
-    // Spending dashboard and its budgets.
+    // Spending dashboard (an Account user gets it through the spending duty, AccountDutyStore) and its budgets.
     public const PAYMENT_DASHBOARD_USE = 'payment_dashboard.use';
+    public const PAYMENT_BUDGET_WRITE = 'payment_budget.write';
+    // ข้อมูลผู้รับเงิน (เจ้าของรถ): bank accounts of vehicle owners; never allows changing the vehicle itself.
+    public const PAYEE_READ = 'payee.read';
+    public const PAYEE_WRITE = 'payee.write';
 
     /** @param mixed $permission */
     public static function isKnown($permission): bool
@@ -94,6 +99,9 @@ final class Permission
             self::ARCHIVE_REASON_READ,
             self::PAYMENT_REQUEST_USE,
             self::PAYMENT_DASHBOARD_USE,
+            self::PAYMENT_BUDGET_WRITE,
+            self::PAYEE_READ,
+            self::PAYEE_WRITE,
         ], true);
     }
 }

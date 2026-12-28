@@ -9,7 +9,7 @@ require_once __DIR__ . '/../objects/PaymentRequestEndpoint.php';
 $actor = PaymentRequestEndpoint::begin('GET');
 PaymentRequestEndpoint::run(static function () use ($actor): void {
     sendResponse(200, 'success', 'Requests retrieved.', [
-        'viewer' => ['name' => $actor['name'], 'position' => $actor['posit'], 'department' => $actor['role']],
+        'viewer' => ['name' => $actor['name'], 'position' => $actor['posit'], 'department' => $actor['role'], 'duties' => $actor['duties']],
         'requests' => PaymentRequestEndpoint::store()->listRequests($actor),
     ]);
 });

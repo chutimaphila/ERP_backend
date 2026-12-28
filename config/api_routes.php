@@ -149,6 +149,13 @@ return [
     '/api/vehicle/document-replace' => ['file' => __DIR__ . '/../vehicle/document-replace.php', 'method' => 'POST'],
     '/api/vehicle/export' => ['file' => __DIR__ . '/../vehicle/export.php', 'method' => 'POST'],
     '/api/booking/customers' => ['file' => __DIR__ . '/../booking/customers.php', 'method' => 'GET'],
+    '/api/account-access/users' => ['file' => __DIR__ . '/../op-access/account-users.php', 'method' => 'GET'],
+    '/api/account-access/user' => ['file' => __DIR__ . '/../op-access/account-user.php', 'method' => 'POST'],
+    '/api/account-access/transfer' => ['file' => __DIR__ . '/../op-access/account-transfer.php', 'method' => 'POST'],
+    '/api/vehicle/bank-accounts' => ['file' => __DIR__ . '/../vehicle/bank-accounts.php', 'method' => 'GET'],
+    '/api/vehicle/bank-account/history' => ['file' => __DIR__ . '/../vehicle/bank-account-history.php', 'method' => 'GET'],
+    '/api/vehicle/bank-account/save' => ['file' => __DIR__ . '/../vehicle/bank-account-save.php', 'method' => 'POST'],
+    '/api/vehicle/bank-account/delete' => ['file' => __DIR__ . '/../vehicle/bank-account-delete.php', 'method' => 'POST'],
     '/api/op-access/users' => ['file' => __DIR__ . '/../op-access/users.php', 'method' => 'GET'],
     '/api/op-access/user' => ['file' => __DIR__ . '/../op-access/user.php', 'method' => 'PUT'],
 
