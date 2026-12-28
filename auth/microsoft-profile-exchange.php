@@ -6,6 +6,7 @@ require_once __DIR__ . '/../config/use_local_profile_session.php';
 require_once __DIR__ . '/../config/core.php';
 require_once __DIR__ . '/../config/erp_database.php';
 require_once __DIR__ . '/../config/microsoft_auth.php';
+require_once __DIR__ . '/../objects/AccountDutyStore.php';
 require_once __DIR__ . '/../objects/AuthSession.php';
 require_once __DIR__ . '/../objects/AccountProfileLookup.php';
 require_once __DIR__ . '/../objects/LocalMicrosoftProfileSession.php';
@@ -79,6 +80,9 @@ try {
     );
     $profile = $exchange->exchange($payload['id_token']);
     $profile['permissions'] = $rolePolicy->permissionsFor($profile['role'] ?? null, $profile['posit'] ?? null);
+    $profile['permissions'] = AccountDutyStore::withDutyPermissions($profile['permissions'], $profile['role'] ?? null, static function (): int {
+        return AccountDutyStore::userIdByEmail(Database::connect('kpattgroup_user'), (string) (LocalMicrosoftProfileSession::identity()['email'] ?? ''));
+    });
     $profile['csrfToken'] = LocalMicrosoftProfileSession::csrfToken();
     sendResponse(200, 'success', 'Account profile retrieved successfully.', $profile);
 } catch (MicrosoftProfileAuthenticationException $exception) {

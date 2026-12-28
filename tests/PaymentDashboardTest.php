@@ -36,9 +36,9 @@ $add('done', 'Marketing', 'other', '5.00', '5.00', '2025-01-01 00:00:00');
 $add('done', 'Marketing', 'other', '7.00', '7.00', '2024-12-31 23:59:59'); // two years back
 $add('done', 'Marketing', 'other', '8.00', '8.00', '2027-01-01 00:00:00'); // next year
 $add('processing', 'Safety', 'vehicle', '999.00', null, null);
-$add('submitted', 'Safety', 'bonus', '40.00', null, null);
-$add('submitted', 'Safety', 'bonus', '2.50', null, null);
-$add('submitted', 'Old team', 'bonus', '1.00', null, null);
+$add('reviewed', 'Safety', 'bonus', '40.00', null, null);
+$add('reviewed', 'Safety', 'bonus', '2.50', null, null);
+$add('reviewed', 'Old team', 'bonus', '1.00', null, null);
 
 $store = new PaymentDashboardStore($db, ['Safety', 'Marketing']);
 $summary = $store->summary(2026);
@@ -91,7 +91,7 @@ pdAssert($store->summary(2026)['budgets'] === $budgets, 'A refused save changed 
 // Admin and AdminHR are one department on the dashboard, with one budget; AdminIT is shown as IT
 $add('done', 'Admin', 'internal', '10.00', '10.00', '2026-03-01 00:00:00');
 $add('done', 'AdminHR', 'internal', '20.00', '20.00', '2026-03-01 00:00:00');
-$add('submitted', 'AdminIT', 'internal', '3.00', null, null);
+$add('reviewed', 'AdminIT', 'internal', '3.00', null, null);
 $grouped = new PaymentDashboardStore($db, ['Admin', 'AdminHR', 'AdminIT']);
 $grouped->saveBudgets(['year' => 2026, 'budgets' => [['department' => 'HR&GA'] + $good]], $actor);
 $summary = $grouped->summary(2026);
@@ -102,7 +102,7 @@ $amounts = array_column(array_filter($summary['spending'], static function (arra
 pdAssert($amounts === ['10.00', '20.00'] && in_array('IT', array_column($summary['waiting'], 'department'), true), 'Grouped figures are wrong.');
 pdAssert(in_array('HR&GA', array_column($summary['budgets'], 'department'), true), 'Grouped budget not stored.');
 
-// only the Managing Director holds the permission; AdminIT also does where APP_ENV is exactly "local"
+// by role only the Managing Director sees the dashboard, sets budgets and (with Account) sees payees; AdminIT also does where APP_ENV is exactly "local"
 pdAssert(Permission::isKnown(Permission::PAYMENT_DASHBOARD_USE), 'Unknown dashboard permission.');
 $savedEnvironment = $_ENV['APP_ENV'] ?? null;
 foreach ([[null, false], ['production', false], ['', false], ['LOCAL', false], ['local', true]] as [$environment, $adminIt]) {
@@ -110,10 +110,16 @@ foreach ([[null, false], ['production', false], ['', false], ['LOCAL', false], [
     if ($environment !== null) {
         $_ENV['APP_ENV'] = $environment;
     }
-    $holders = array_keys(array_filter(require __DIR__ . '/../config/authorization.php', static function (array $permissions): bool {
-        return in_array(Permission::PAYMENT_DASHBOARD_USE, $permissions, true);
-    }));
-    pdAssert($holders === ($adminIt ? ['Managing Director', 'AdminIT'] : ['Managing Director']), 'Wrong dashboard roles for APP_ENV ' . json_encode($environment));
+    $policy = require __DIR__ . '/../config/authorization.php';
+    foreach ([
+        Permission::PAYMENT_DASHBOARD_USE => ['Managing Director'], Permission::PAYMENT_BUDGET_WRITE => ['Managing Director'],
+        Permission::PAYEE_READ => ['Account', 'Managing Director'], Permission::PAYEE_WRITE => ['Account'],
+    ] as $permission => $expected) {
+        $holders = array_keys(array_filter($policy, static function (array $permissions) use ($permission): bool {
+            return in_array($permission, $permissions, true);
+        }));
+        pdAssert($holders === array_merge($expected, $adminIt ? ['AdminIT'] : []), "Wrong roles for {$permission} and APP_ENV " . json_encode($environment));
+    }
 }
 unset($_ENV['APP_ENV']);
 if ($savedEnvironment !== null) {

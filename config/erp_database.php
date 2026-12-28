@@ -11,13 +11,13 @@ class Database
     private static array $connections = [];
     private static ?PDO $vehicleWriteConnection = null;
     private static ?PDO $userAccessWriteConnection = null;
+    private static ?PDO $accountConnection = null;
 
     private const ALLOWED_DATABASES = [
         'kpattgroup_admin',
         'kpattgroup_checkin',
         'kpattgroup_mk',
         'kpattgroup_op',
-        'kpattgroup_payment',
         'kpattgroup_user',
         'kpattgroup_vehicles',
     ];
@@ -73,6 +73,41 @@ class Database
                 $e
             );
         }
+    }
+
+    /**
+     * The Account department's own database, through its own account (ACCOUNT_DB_*), which has no other database.
+     * No fallback to DB_USERNAME: that would quietly undo the separation (user decision 2026-12-28).
+     */
+    public static function connectAccount(): PDO
+    {
+        if (self::$accountConnection instanceof PDO) {
+            return self::$accountConnection;
+        }
+        $env = $_ENV;
+        $configuration = DatabaseConfig::fromEnvironment([
+            'DB_HOST' => $env['ACCOUNT_DB_HOST'] ?? $env['DB_HOST'] ?? null,
+            'DB_PORT' => $env['ACCOUNT_DB_PORT'] ?? $env['DB_PORT'] ?? '3306',
+            'DB_USERNAME' => $env['ACCOUNT_DB_USERNAME'] ?? null,
+            'DB_PASSWORD' => $env['ACCOUNT_DB_PASSWORD'] ?? '',
+        ] + $env);
+        try {
+            self::$accountConnection = new PDO(
+                sprintf('mysql:host=%s;port=%d;dbname=kpattgroup_account;charset=utf8mb4', $configuration->host(), $configuration->port()),
+                $configuration->username(),
+                $configuration->password(),
+                [
+                    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                    PDO::ATTR_EMULATE_PREPARES => false,
+                    PDO::ATTR_TIMEOUT => 5,
+                ]
+            );
+        } catch (PDOException $exception) {
+            // Do not chain the driver exception: it can contain connection details.
+            throw new RuntimeException('Unable to connect to the account database.');
+        }
+        return self::$accountConnection;
     }
 
     public static function connectDriverWrite(): PDO

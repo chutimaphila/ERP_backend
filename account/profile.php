@@ -15,6 +15,7 @@ require_once __DIR__ . '/../config/standalone_auth.php';
 require_once __DIR__ . '/../objects/AuthSession.php';
 require_once __DIR__ . '/../objects/AccountProfileLookup.php';
 require_once __DIR__ . '/../objects/StandalonePrincipalResolver.php';
+require_once __DIR__ . '/../objects/AccountDutyStore.php';
 require_once __DIR__ . '/../objects/Permission.php';
 require_once __DIR__ . '/../objects/RoleAuthorizationPolicy.php';
 require_once __DIR__ . '/../objects/LocalMicrosoftProfileSession.php';
@@ -65,7 +66,11 @@ try {
             'role' => $principal->role(),
             'posit' => $principal->posit(),
             'csrfToken' => AuthSession::csrfToken(),
-            'permissions' => $rolePolicy->permissionsFor($principal->role(), $principal->posit()),
+            'permissions' => AccountDutyStore::withDutyPermissions(
+                $rolePolicy->permissionsFor($principal->role(), $principal->posit()),
+                $principal->role(),
+                static function () use ($principal): int { return (int) $principal->userId(); }
+            ),
         ]);
     }
     $identity = LocalMicrosoftProfileSession::identity();
@@ -81,6 +86,9 @@ try {
     $profile['csrfToken'] = LocalMicrosoftProfileSession::csrfToken();
     $rolePolicy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/authorization.php');
     $profile['permissions'] = $rolePolicy->permissionsFor($profile['role'], $profile['posit'] ?? null);
+    $profile['permissions'] = AccountDutyStore::withDutyPermissions($profile['permissions'], $profile['role'], static function () use ($identity): int {
+        return AccountDutyStore::userIdByEmail(Database::connect('kpattgroup_user'), $identity['email']);
+    });
     sendResponse(200, 'success', 'Account profile retrieved successfully.', $profile);
 } catch (AccountProfileNotFoundException $compatException) {
     if (!$localProfileMode) {

@@ -408,9 +408,12 @@ foreach ($vehicleRoles as $role) {
     }
     // Payment requests (ใบเบิกเงิน): every office role
     $expectedProductionPolicy[$role][] = Permission::PAYMENT_REQUEST_USE;
-    // Spending dashboard: Managing Director only; AdminIT gets it on local (PaymentDashboardTest)
+    // Spending dashboard, budgets and payees: AdminIT gets them on local only (PaymentDashboardTest)
     if ($role === 'Managing Director') {
-        $expectedProductionPolicy[$role][] = Permission::PAYMENT_DASHBOARD_USE;
+        array_push($expectedProductionPolicy[$role], Permission::PAYMENT_DASHBOARD_USE, Permission::PAYMENT_BUDGET_WRITE, Permission::PAYEE_READ);
+    }
+    if ($role === 'Account') {
+        array_push($expectedProductionPolicy[$role], Permission::PAYEE_READ, Permission::PAYEE_WRITE);
     }
 }
 rolePolicyAssert($productionPolicy === $expectedProductionPolicy, 'Production role policy does not match the approved Driver privacy permissions.');
