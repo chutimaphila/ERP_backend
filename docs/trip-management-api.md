@@ -18,6 +18,7 @@ The data lives in KPN DRIVER. This Backend only checks the ERP session and permi
 | GET | `/api/trip/billing?company=&start=` | `trip.read` | One billing cycle of a factory, person by person, for "ยืนยันรอบบิล" on "สรุปเที่ยววิ่ง" (2026-12-24) |
 | POST | `/api/trip/confirm-many` | `trip.confirm` | OP confirms up to 100 rounds for their drivers with one reason (2026-12-24) |
 | POST | `/api/trip/extra-link`, `/extra-link/show`, `/extra-link/revoke` | `trip.confirm` | Make / show again / cancel an extra vehicle's link + code (2026-12-22) |
+| POST | `/api/trip/extra-slip`, `/extra-slip/show` | `trip.confirm` | Make or change / open the payment slip of an extra vehicle's day (2026-12-28) |
 
 Authorization follows Vehicle Information exactly (`middleware/require_trip_permission.php`): Production standalone ERP session only, the role is read from the refreshed server-side principal (`StandalonePrincipalResolver`), never from the client. Outside Production the routes answer 503 `TRIP_ACCESS_UNAVAILABLE` (fail closed).
 
@@ -276,6 +277,24 @@ Round `status`: `upcoming` · `open` · `confirmed` · `missed` · `cut`. Link `
 Files: new `objects/TripExtraLinks.php`, `trip/extra_vehicles.php`, `trip/extra_link_create.php`, `trip/extra_link_show.php`, `trip/extra_link_revoke.php`, `tests/TripExtraLinksTest.php`; changed `config/api_routes.php` (4 routes), `objects/TripManagement.php` / `objects/TripSummary.php` (`extraVehicle`, `extraLink` on rows; `extraVehicle` on the summary's vehicles), `tests/TripAuthorizationContractTest.php`, `tests/TripSummaryTest.php`. The deploy file list and a new release manifest must add the new files.
 
 KPN DRIVER side (`docs/partner-api.md` 3.12): `GET /extra-vehicles?company=&date=`, `POST /extra-vehicles/link`, `GET /extra-vehicles/link?id=`, `POST /extra-vehicles/revoke { id }`; `/trips` rows carry `extraVehicle` + `extraNo` + `extraLink`, `/drivers` rows carry `extraVehicle`.
+
+## Payment slip of an extra vehicle: "ใบส่งบัญชี" (2026-12-28)
+
+On ลิงก์รถเสริม, OP types where to pay an extra vehicle's outside driver and prints **ใบสรุปเที่ยวรถเสริม** to hand to accounting themselves. Nothing is sent to accounting and there is no accounting page. One slip per vehicle per day; saving again replaces it. Only confirmed rounds count, and a vehicle with none has no slip. There is no amount of money on it.
+
+KPN DRIVER keeps the slip (the account number is encrypted there). The day's list only says that a slip was made: `vehicles[].slip` = `{ tripCount, by, at }` or `null`. The account comes only from the two POST routes, which need `trip.confirm`, Origin + JSON + CSRF and the user's factory scope.
+
+- `POST /api/trip/extra-slip` `{ company, date, busNo, bank, accountNumber, accountName, phone? }`: `accountNumber` 10–15 digits (spaces and dashes are dropped), `phone` optional. "Who made it" comes from the server session.
+- `POST /api/trip/extra-slip/show` `{ company, date, busNo }`
+
+Both answer 200 `{ slip: { company, date, busNo, bank, accountNumber, accountName, phone, tripCount, by, at } }`. `tripCount` = the confirmed rounds when it was saved.
+
+| HTTP | Code | When |
+| --- | --- | --- |
+| 404 | `EXTRA_SLIP_NOT_FOUND` | Show: no slip yet · save: not an extra vehicle of that day |
+| 409 | `EXTRA_SLIP_NO_TRIPS` | Save: no confirmed round |
+
+New files: `objects/TripExtraSlips.php`, `trip/extra_slip_common.php`, `trip/extra_slip_save.php`, `trip/extra_slip_show.php`, `tests/TripExtraSlipsTest.php`; changed `config/api_routes.php` (2 routes), `objects/TripExtraLinks.php`, `tests/TripAuthorizationContractTest.php`. The deploy file list and a new release manifest must add the new files. No new `.env` value or table in the ERP. KPN DRIVER side: `GET` / `POST /extra-vehicles/slip`.
 
 ## Billing cycle confirmation (2026-12-24)
 
