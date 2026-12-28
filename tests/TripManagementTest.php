@@ -53,7 +53,11 @@ $badBodies = [
     null,
     'text',
     [],
-    ['busNo' => 'S 05'] + $ok,
+    ['busNo' => ' S05'] + $ok,
+    ['busNo' => "S05\n"] + $ok,
+    ['busNo' => "S\u{200B}05"] + $ok,
+    ['busNo' => "S05\xff"] + $ok,
+    ['busNo' => str_repeat('ก', 21)] + $ok,
     ['busNo' => ''] + $ok,
     ['busNo' => 5] + $ok,
     ['roundTime' => '1700'] + $ok,
@@ -73,6 +77,11 @@ foreach ($badBodies as $body) {
     $assertions++;
 }
 tripAssert(TripManagement::unlockRequest(['reason' => str_repeat('ก', 255)] + $ok)['reason'] === str_repeat('ก', 255), '255 Thai characters must fit.');
+// OP may type a plate, or any other name, as the bus number in the queue system (2026-12-25)
+foreach (['ฮธ5759', '1นค8055', '30-2255', '27', 'D01/D02', 'รถเสริม 1', str_repeat('ก', 20)] as $typed) {
+    tripAssert(TripManagement::unlockRequest(['busNo' => $typed] + $ok)['busNo'] === $typed, "The bus number {$typed} must be accepted.");
+    $assertions++;
+}
 $assertions++;
 
 // who unlocked
@@ -194,7 +203,7 @@ $assertions++;
 $action = TripManagement::actionRequest(['reason' => "  มือถือคนขับพัง\u{0007} "] + $ok);
 tripAssert($action['reason'] === 'มือถือคนขับพัง' && $action['busNo'] === 'S05' && $action['direction'] === 'out', 'Action body is not cleaned.');
 $assertions++;
-foreach ([$noReason, ['reason' => '   '] + $ok, ['reason' => null] + $ok, ['reason' => str_repeat('ก', 256)] + $ok, ['by' => 'Someone'] + $ok, ['busNo' => 'S 05'] + $ok] as $body) {
+foreach ([$noReason, ['reason' => '   '] + $ok, ['reason' => null] + $ok, ['reason' => str_repeat('ก', 256)] + $ok, ['by' => 'Someone'] + $ok, ['busNo' => 'S05 '] + $ok] as $body) {
     tripExpectInvalid(static function () use ($body): void {
         TripManagement::actionRequest($body);
     });

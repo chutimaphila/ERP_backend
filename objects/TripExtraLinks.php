@@ -38,15 +38,11 @@ final class TripExtraLinks
         if (!is_array($body) || array_diff(array_keys($body), ['company', 'date', 'busNo', 'driverName', 'plate'])) {
             throw new InvalidArgumentException('Invalid request body.');
         }
-        $busNo = $body['busNo'] ?? null;
-        if (!is_string($busNo) || preg_match('/\A[A-Za-z0-9-]{1,20}\z/', $busNo) !== 1) {
-            throw new InvalidArgumentException('Invalid bus number.');
-        }
 
         return [
             'company' => TripManagement::company($body['company'] ?? null),
             'date' => TripManagement::date($body['date'] ?? null),
-            'busNo' => $busNo,
+            'busNo' => TripManagement::busNo($body['busNo'] ?? null),
             'driverName' => self::optionalText($body['driverName'] ?? null, 200, 'driver name'),
             'plate' => self::optionalText($body['plate'] ?? null, 30, 'plate'),
         ];
@@ -107,6 +103,7 @@ final class TripExtraLinks
             }
             $list[] = [
                 'busNo' => $busNo,
+                'extraNo' => TripManagement::extraNo($vehicle['extraNo'] ?? null),
                 'passengerCount' => self::count($vehicle, 'passengerCount'),
                 'confirmed' => self::count($vehicle, 'confirmed'),
                 'total' => self::count($vehicle, 'total'),

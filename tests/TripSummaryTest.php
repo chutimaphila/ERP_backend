@@ -78,7 +78,7 @@ summaryAssert($rows[0] === [
     'driver' => ['name' => 'Driver A', 'employeeCode' => 'KPN001'],
     'confirmedBy' => ['name' => 'Driver A', 'employeeCode' => 'KPN001'],
     'confirmedAtThai' => '07:20', 'opConfirm' => null, 'cut' => null,
-    'extraVehicle' => false, 'extraLink' => null,
+    'extraVehicle' => false, 'extraNo' => null, 'extraLink' => null,
 ], 'A scanned round is not passed on as expected.');
 summaryAssert($rows[1]['opConfirm'] === ['by' => 'OP A', 'reason' => 'โทรศัพท์พัง'] && $rows[1]['confirmedBy'] === null, 'An OP confirm is lost.');
 summaryAssert($rows[2]['status'] === 'cut' && $rows[2]['cut'] === ['by' => 'OP B', 'reason' => 'ไม่ได้วิ่ง'], 'A cut is lost.');
@@ -93,9 +93,13 @@ unset($older['shiftDate']);
 summaryAssert(TripSummary::rows([$older])[0]['shiftDate'] === null, 'An answer without shiftDate must give null.');
 $assertions += 2;
 // an extra vehicle (2026-12-22): flagged, with the link's driver name and plate (never the code)
-$extra = TripSummary::rows([['busNo' => 'S12', 'extraVehicle' => true, 'extraLink' => ['id' => 7, 'driverName' => 'สมชาย', 'plate' => '', 'code' => '123456']] + $base])[0];
-summaryAssert($extra['extraVehicle'] === true && $extra['extraLink'] === ['id' => 7, 'driverName' => 'สมชาย', 'plate' => null], 'An extra vehicle is not passed on.');
+$extra = TripSummary::rows([['busNo' => 'S12', 'extraVehicle' => true, 'extraNo' => 2, 'extraLink' => ['id' => 7, 'driverName' => 'สมชาย', 'plate' => '', 'code' => '123456']] + $base])[0];
+summaryAssert($extra['extraVehicle'] === true && $extra['extraNo'] === 2 && $extra['extraLink'] === ['id' => 7, 'driverName' => 'สมชาย', 'plate' => null], 'An extra vehicle is not passed on.');
 summaryAssert(TripSummary::rows([['extraVehicle' => 'yes', 'extraLink' => ['id' => '7']] + $base])[0]['extraLink'] === null, 'A bad extra link must give null.');
+foreach ([null, 0, -1, '2', 2.0] as $bad) {
+    summaryAssert(TripSummary::rows([['extraVehicle' => true, 'extraNo' => $bad] + $base])[0]['extraNo'] === null, 'A bad extra number must give null.');
+    $assertions++;
+}
 $assertions += 2;
 foreach ($rows as $row) {
     summaryAssert(!array_key_exists('location', $row) && !array_key_exists('passengerCount', $row) && !array_key_exists('unlock', $row), 'A field the tables do not need is passed on.');
@@ -113,10 +117,12 @@ $vehicles = TripSummary::vehicles([
     ['busNo' => 'VE02', 'plate' => '', 'driver' => ['name' => '', 'employeeCode' => '']],
     ['busNo' => 'BE01', 'driver' => null],
     ['busNo' => 'S12', 'extraVehicle' => true, 'driver' => null],
+    ['busNo' => '27', 'driver' => null], // digits only: an integer key in PHP
     ['busNo' => ''],
     'x',
 ]);
 summaryAssert($vehicles === [
+    ['busNo' => '27', 'plate' => null, 'plateProvince' => null, 'extraVehicle' => false, 'driver' => null],
     ['busNo' => 'BE01', 'plate' => '30-3201', 'plateProvince' => 'ชบ', 'extraVehicle' => false, 'driver' => ['name' => 'Driver A', 'employeeCode' => 'KPN001']],
     ['busNo' => 'S12', 'plate' => null, 'plateProvince' => null, 'extraVehicle' => true, 'driver' => null],
     ['busNo' => 'VE02', 'plate' => null, 'plateProvince' => null, 'extraVehicle' => false, 'driver' => null],

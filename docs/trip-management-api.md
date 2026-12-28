@@ -99,7 +99,7 @@ Successful response (synthetic values):
 | --- | --- |
 | `driver` | The driver who held the vehicle at the round's time (their latest card scan before it); `null` = nobody had bound the vehicle then |
 | `status` | `confirmed` · `missed` (scan window closed, no scan) · `pending` (window not closed yet) · `unlocked` (OP unlocked it; waiting for the driver) · `cut` (OP cut it; not counted, 2026-12-14) |
-| `scanUntil` | End of the normal scan window (UTC): 1 h 30 after the last stop's planned time (it opens 30 min before the departure) |
+| `scanUntil` | End of the normal scan window (UTC): 2 h after the last stop's planned time (it opens at the planned departure; both since 2026-12-24) |
 | `confirmedAt` / `confirmedAtThai` | Scan time (UTC / `HH:MM` Bangkok) |
 | `confirmedBy` | Who scanned (name + employee code at that time) |
 | `location` | Where the round was scanned, else `null` (2026-12-16, for the map in the round's panel): `{status, distanceM, nearMeters, phone: {lat, lng, accuracyM} \| null, vehicle: {lat, lng, at} \| null}`. `phone` = the driver's phone at the scan, `vehicle` = the vehicle's GPS (XSENSE) at that moment. Only these two points; never a track. `status` = `at_vehicle` · `away` · `no_phone_location` · `no_vehicle_gps` |
@@ -176,7 +176,7 @@ Request:
 { "company": "SOLSTICE", "date": "2026-12-10", "busNo": "S05", "roundTime": "17:00", "direction": "out", "reason": "ลืมสแกน โทรมาแจ้ง" }
 ```
 
-`reason` is optional (up to 255 characters; control characters are removed). `busNo` is `A–Z a–z 0–9 -` up to 20, `roundTime` is `H:MM`/`HH:MM`, `direction` is `in` or `out`.
+`reason` is optional (up to 255 characters; control characters are removed). `busNo` is sent back exactly as the row has it: 1–20 printable characters, no space at either end (since 2026-12-25; OP may type a plate such as `ฮธ5759` in the queue system, before that only `A–Z a–z 0–9 -` passed), `roundTime` is `H:MM`/`HH:MM`, `direction` is `in` or `out`.
 
 What KPN DRIVER does: the round stays unconfirmed, but its driver sees it (the person who held the vehicle at the round's time, on whichever LINE account carries their employee code; nobody held it = whoever is bound to the vehicle now) at the top of their trip sheet for **24 hours** with "🔓 OP ปลดล็อกให้สแกน" and can confirm it by scanning their own card. Unlocking an already-unlocked round within its 24 hours answers `duplicate: true` and changes nothing. After 24 hours without a scan the round is `missed` again and can be unlocked again. There is no "cancel unlock" yet.
 
@@ -234,16 +234,16 @@ Errors of confirm / cut (`data.code`), besides 400 / 401 / 403 / 415 / 503 as fo
 | --- | --- | --- |
 | 404 | `TRIP_NOT_FOUND` | No such round in the plan (or a future date) |
 | 409 | `TRIP_ALREADY_CONFIRMED` | Confirm only: already confirmed (by the driver or OP) |
-| 409 | `TRIP_NOT_YET` | Confirm only: the round's scan window hasn't opened (30 min before departure) |
+| 409 | `TRIP_NOT_YET` | Confirm only: the round's scan window hasn't opened (it opens at the planned departure) |
 | 409 | `TRIP_CUT` | The round was cut (also answered by unlock) |
 | 409 | `TRIP_REMOVED_FROM_PLAN` | The round left the plan |
 | 409 | `TRIP_OUTSIDE_BILLING_CYCLE` | The day is in a billing cycle that has ended |
 
 ## Extra vehicles: "ลิงก์รถเสริม" (2026-12-22)
 
-An extra vehicle (รถเสริม) is driven by an outside driver with no employee code and no LINE. KPN DRIVER marks it from Bus Master (the plate field says "รถเสริม", e.g. AFT12, FC02, S12) until the queue system marks it in the plan. OP makes a **link + 6-digit code** for one vehicle's day on the page **OPERATION CONTROL → ลิงก์รถเสริม** (`/app/operation-control/extra-links`) and sends both to the driver. The driver opens the link on any phone, types the code (5 wrong codes lock the link) and presses "ยืนยันวิ่งแล้ว" on each round, from 30 minutes before departure until the link ends (the end of the next day, Bangkok time). A new link for the same vehicle-day cancels the old one. A round confirmed from a link counts as run for the factory, never for an employee.
+An extra vehicle (รถเสริม) is driven by an outside driver with no employee code and no LINE. KPN DRIVER marks it: a bus number or plate in the queue system's plan that matches no vehicle with one of our drivers in Bus Master + the ERP, or a Bus Master vehicle whose plate field says "รถเสริม" (AFT12, FC02, S12). Each extra vehicle of a factory has a number, `extraNo` = 1, 2, 3, … (2026-12-25, in the order they first came into its plan): the same one on every page and every day, shown as "รถเสริม 2" with the bus number or plate OP typed beneath it. KPN DRIVER works the numbers out when asked: once a vehicle gets a driver in the ERP it is not extra any more, and the ones after it move up. `extraNo` is null for other vehicles, for a round taken out of the plan, and from a KPN DRIVER older than 2026-12-25 (the pages then read "รถเสริม"). OP makes a **link + 6-digit code** for one vehicle's day on the page **OPERATION CONTROL → ลิงก์รถเสริม** (`/app/operation-control/extra-links`) and sends both to the driver. The driver opens the link on any phone, types the code (5 wrong codes lock the link) and presses "ยืนยันวิ่งแล้ว" on each round, from the planned departure until the link ends (the end of the next day, Bangkok time). A new link for the same vehicle-day cancels the old one. A round confirmed from a link counts as run for the factory, never for an employee.
 
-On จัดการเที่ยววิ่ง the bus column of such a round reads "รถเสริม" with the driver's name OP typed; on สรุปเที่ยววิ่ง every extra vehicle's rounds go into one "รถเสริม" column after the last bus.
+On จัดการเที่ยววิ่ง and สรุปเที่ยววิ่ง each extra vehicle has its own column after the last bus: "รถเสริม 1", "รถเสริม 2", … with the driver's name OP typed.
 
 | Method | Route | Permission | Purpose |
 | --- | --- | --- | --- |
@@ -257,7 +257,7 @@ The three POST routes need Origin + JSON + CSRF like unlock. The code lets anyon
 `GET /api/trip/extra-vehicles` → `data`:
 ```json
 { "company": "AFT", "date": "2026-12-22", "today": "2026-12-22", "vehicles": [{
-  "busNo": "AFT12", "passengerCount": 14, "confirmed": 1, "total": 2,
+  "busNo": "AFT12", "extraNo": 1, "passengerCount": 14, "confirmed": 1, "total": 2,
   "rounds": [{ "roundTime": "08:00", "direction": "in", "route": "…", "from": "…", "to": "…", "passengerCount": 9,
                "status": "confirmed", "confirmedAt": "2026-12-22T01:05:00Z" }],
   "link": { "id": 7, "company": "AFT", "date": "2026-12-22", "busNo": "AFT12", "driverName": "สมชาย ใจดี", "plate": "1กข 1234",
@@ -275,7 +275,7 @@ Round `status`: `upcoming` · `open` · `confirmed` · `missed` · `cut`. Link `
 
 Files: new `objects/TripExtraLinks.php`, `trip/extra_vehicles.php`, `trip/extra_link_create.php`, `trip/extra_link_show.php`, `trip/extra_link_revoke.php`, `tests/TripExtraLinksTest.php`; changed `config/api_routes.php` (4 routes), `objects/TripManagement.php` / `objects/TripSummary.php` (`extraVehicle`, `extraLink` on rows; `extraVehicle` on the summary's vehicles), `tests/TripAuthorizationContractTest.php`, `tests/TripSummaryTest.php`. The deploy file list and a new release manifest must add the new files.
 
-KPN DRIVER side (`docs/partner-api.md` 3.12): `GET /extra-vehicles?company=&date=`, `POST /extra-vehicles/link`, `GET /extra-vehicles/link?id=`, `POST /extra-vehicles/revoke { id }`; `/trips` rows carry `extraVehicle` + `extraLink`, `/drivers` rows carry `extraVehicle`.
+KPN DRIVER side (`docs/partner-api.md` 3.12): `GET /extra-vehicles?company=&date=`, `POST /extra-vehicles/link`, `GET /extra-vehicles/link?id=`, `POST /extra-vehicles/revoke { id }`; `/trips` rows carry `extraVehicle` + `extraNo` + `extraLink`, `/drivers` rows carry `extraVehicle`.
 
 ## Billing cycle confirmation (2026-12-24)
 

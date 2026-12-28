@@ -64,6 +64,32 @@ final class TripManagement
     }
 
     /**
+     * The vehicle's number as KPN DRIVER sends it. OP may type a plate in the queue system instead of a bus number
+     * ("ฮธ5759", 2026-12-25), so: 1–20 printable characters, no space at either end.
+     *
+     * @param mixed $value
+     */
+    public static function busNo($value): string
+    {
+        if (!is_string($value) || trim($value) !== $value || preg_match('/\A[^\p{C}]{1,20}\z/u', $value) !== 1) {
+            throw new InvalidArgumentException('Invalid bus number.');
+        }
+
+        return $value;
+    }
+
+    /**
+     * The number an extra vehicle goes by at its factory, "รถเสริม 1", "รถเสริม 2", … (2026-12-25) · null = not an
+     * extra vehicle, or an older KPN DRIVER.
+     *
+     * @param mixed $value
+     */
+    public static function extraNo($value): ?int
+    {
+        return is_int($value) && $value > 0 ? $value : null;
+    }
+
+    /**
      * How rounds are put on days (2026-12-18): `shift` = KPN DRIVER's shift day (an out round before the cut-off,
      * 12:00, belongs to the day before: the night shift that came in at 20:00), `date` = the calendar day of the round.
      * Nothing sent = `date`, as before.
@@ -93,13 +119,10 @@ final class TripManagement
         if (!is_array($body) || array_diff(array_keys($body), ['company', 'date', 'busNo', 'roundTime', 'direction', 'reason'])) {
             throw new InvalidArgumentException('Invalid request body.');
         }
-        $busNo = $body['busNo'] ?? null;
+        $busNo = self::busNo($body['busNo'] ?? null);
         $roundTime = $body['roundTime'] ?? null;
         $direction = $body['direction'] ?? null;
         $reason = $body['reason'] ?? null;
-        if (!is_string($busNo) || preg_match('/\A[A-Za-z0-9-]{1,20}\z/', $busNo) !== 1) {
-            throw new InvalidArgumentException('Invalid bus number.');
-        }
         if (!is_string($roundTime) || preg_match('/\A(?:[01]?[0-9]|2[0-3]):[0-5][0-9]\z/', $roundTime) !== 1) {
             throw new InvalidArgumentException('Invalid round time.');
         }
@@ -222,8 +245,9 @@ final class TripManagement
                 // OP confirmed it for the driver / OP cut it (2026-12-14)
                 'opConfirm' => self::opAction($trip['opConfirm'] ?? null),
                 'cut' => self::opAction($trip['cut'] ?? null),
-                // an extra vehicle (รถเสริม, 2026-12-22): the bus column reads "รถเสริม"; its link's driver name / plate
+                // an extra vehicle (รถเสริม, 2026-12-22): the bus column reads "รถเสริม 2"; its link's driver name / plate
                 'extraVehicle' => ($trip['extraVehicle'] ?? false) === true,
+                'extraNo' => self::extraNo($trip['extraNo'] ?? null),
                 'extraLink' => self::extraLink($trip['extraLink'] ?? null),
                 // any missed round of today or before (2026-12-14: no day limit, a round with no driver too)
                 'canUnlock' => $status === 'missed' && !$removed && $date !== '' && $date <= $today,
