@@ -26,18 +26,23 @@ function vbThrows(string $class, callable $action, string $message): void
 
 $db = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $db->exec("ATTACH DATABASE ':memory:' AS kpattgroup_admin");
-$db->exec('CREATE TABLE kpattgroup_admin.vehicles_data (ID INTEGER PRIMARY KEY, VH_CODE TEXT, VH_TYPE TEXT, VH_REGIS_PLATE TEXT, VH_REGIS_PROVINCE TEXT, OWNER_NAME TEXT)');
-$db->exec("INSERT INTO kpattgroup_admin.vehicles_data VALUES (1, 'S1', 'Bus', '10-0001', 'Synthetic', ' Owner A '), (2, 'S2', '', '10-0002', '', NULL)");
+$db->exec('CREATE TABLE kpattgroup_admin.vehicles_data (ID INTEGER PRIMARY KEY, VH_CODE TEXT, VH_TYPE TEXT, VH_REGIS_PLATE TEXT, VH_REGIS_PROVINCE TEXT, OWNER_NAME TEXT, VH_GPS TEXT, M_CUSTOMER TEXT)');
+$db->exec("INSERT INTO kpattgroup_admin.vehicles_data VALUES (1, 'S1', 'Bus', '10-0001', 'Synthetic', ' Owner A ', ' GPS A ', 'C1'), (2, 'S2', '', '10-0002', '', NULL, '', 'C9')");
+$db->exec('CREATE TABLE customer_data (ID INTEGER PRIMARY KEY, CODE TEXT, SHORT_NAME TEXT, FULL_NAME TEXT)');
+$db->exec("INSERT INTO customer_data VALUES (1, 'C1', 'SYN', 'Synthetic Customer')");
 $db->exec('CREATE TABLE vehicle_bank_accounts (vehicle_id INTEGER PRIMARY KEY, bank_name TEXT, account_name TEXT, account_number TEXT, owner_name TEXT, ' .
     'updated_by_user_id INTEGER, updated_by_name TEXT, updated_at TEXT)');
 $db->exec('CREATE TABLE vehicle_bank_account_logs (id INTEGER PRIMARY KEY, vehicle_id INTEGER, action TEXT, changes TEXT, actor_user_id INTEGER, actor_name TEXT, created_at TEXT)');
 
-$store = new VehicleBankAccountStore($db, $db);
+$store = new VehicleBankAccountStore($db, $db, $db);
 $actor = ['id' => 30, 'name' => 'Synthetic Accountant'];
 $body = ['vehicleId' => 1, 'bankName' => ' Synthetic Bank ', 'accountName' => 'Owner A', 'accountNumber' => '012-3-45678-9'];
 
 vbAssert(array_column($store->vehicles(), 'account') === [null, null], 'Every vehicle is listed before it has an account.');
 vbAssert($store->vehicles()[1]['ownerName'] === null && $store->vehicles()[0]['ownerName'] === 'Owner A', 'Owner names are not cleaned.');
+[$known, $unknown] = $store->vehicles();
+vbAssert([$known['gps'], $known['customerCode'], $known['customerShortName'], $known['customerFullName']] === ['GPS A', 'C1', 'SYN', 'Synthetic Customer'], 'GPS or customer is missing.');
+vbAssert([$unknown['gps'], $unknown['customerCode'], $unknown['customerShortName']] === [null, 'C9', null], 'An unknown customer must keep its code only.');
 
 $store->save($body, $actor);
 $account = $store->vehicles()[0]['account'];
@@ -48,13 +53,24 @@ $store->save(['accountNumber' => '9876543210'] + $body, $actor);
 $history = $store->history(1);
 vbAssert($history[0]['action'] === 'update' && $history[0]['changes'] === [['field' => 'account_number', 'before' => '0123456789', 'after' => '9876543210']], 'The change is not logged.');
 
+vbAssert(array_column($store->vehicles(), 'companyOwned') === [false, false], 'A vehicle without an owner is not a company vehicle.');
+foreach ([VehicleInformationRepository::COMPANY_OWNER, 'บริษัท กุ้งพัฒนา โลจิสติกส์ จำกัด', 'บริษัท กุ้งพัฒนา โลจิสติกส์'] as $companyOwner) {
+    $db->prepare('UPDATE kpattgroup_admin.vehicles_data SET OWNER_NAME = ? WHERE ID = 2')->execute([$companyOwner]);
+    vbAssert(array_column($store->vehicles(), 'companyOwned') === [false, true], "Not a company vehicle: {$companyOwner}");
+}
+
 // a new vehicle shows up by itself; a new owner is flagged until the account is saved again
-$db->exec("INSERT INTO kpattgroup_admin.vehicles_data VALUES (3, 'S3', 'Van', '10-0003', 'Synthetic', 'Owner C')");
+$db->exec("INSERT INTO kpattgroup_admin.vehicles_data VALUES (3, 'S3', 'Van', '10-0003', 'Synthetic', 'Owner C', NULL, NULL)");
 $db->exec("UPDATE kpattgroup_admin.vehicles_data SET OWNER_NAME = 'Owner B' WHERE ID = 1");
 $rows = $store->vehicles();
 vbAssert(count($rows) === 3 && $rows[2]['ownerName'] === 'Owner C' && $rows[2]['account'] === null, 'The new vehicle is missing.');
 vbAssert($rows[0]['account']['ownerChanged'] === true && $rows[0]['account']['savedOwnerName'] === 'Owner A', 'The new owner is not flagged.');
-$store->save(['accountNumber' => '9876543210'] + $body, $actor);
+$seen = ['ownerName' => 'Owner B', 'updatedAt' => $rows[0]['account']['updatedAt']];
+foreach ([['ownerName' => 'Owner A'] + $seen, ['updatedAt' => '2000-01-01 00:00:00'] + $seen, ['updatedAt' => null] + $seen] as $stale) {
+    vbThrows(PaymentRequestConflict::class, static function () use ($store, $body, $stale, $actor): void { $store->save(['accountNumber' => '9876543210', 'seen' => $stale] + $body, $actor); }, 'Confirmed what the user did not see.');
+}
+vbAssert($store->vehicles()[0]['account']['ownerChanged'] === true, 'A refused confirmation must keep the flag.');
+$store->save(['accountNumber' => '9876543210', 'seen' => $seen] + $body, $actor);
 vbAssert($store->vehicles()[0]['account']['ownerChanged'] === false && $store->history(1)[0]['changes'][0]['field'] === 'owner_name', 'Confirming the account must clear the flag.');
 
 $store->delete(1, $actor);

@@ -53,7 +53,7 @@ final class PaymentRequestEndpoint
 
     public static function bankAccounts(): VehicleBankAccountStore
     {
-        return new VehicleBankAccountStore(Database::connectAccount(), Database::connect('kpattgroup_admin'));
+        return new VehicleBankAccountStore(Database::connectAccount(), Database::connect('kpattgroup_admin'), Database::connect('kpattgroup_mk'));
     }
 
     /** @return mixed decoded JSON; PaymentRequestInput checks its shape */

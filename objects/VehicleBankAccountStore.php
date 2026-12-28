@@ -4,23 +4,33 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/PaymentRequestInput.php';
 require_once __DIR__ . '/PaymentRequestStore.php';
+require_once __DIR__ . '/VehicleCustomerLookup.php';
+require_once __DIR__ . '/VehicleInformationRepository.php';
 
 /**
  * ข้อมูลผู้รับเงิน (เจ้าของรถ), docs/vehicle-bank-account-api.md: every vehicle with the bank account that receives its money.
- * Vehicles are only read (kpattgroup_admin); accounts and their history live in kpattgroup_account.
+ * Vehicles (kpattgroup_admin) and customer names (kpattgroup_mk) are only read; accounts and their history live in kpattgroup_account.
  */
 final class VehicleBankAccountStore
 {
     private const FIELDS = ['bank_name', 'account_name', 'account_number'];
+    /** Wider than the owner filter of Vehicle Information: the logistics company of the group counts too, in both stored spellings. */
+    private const COMPANY_OWNERS = [
+        VehicleInformationRepository::COMPANY_OWNER,
+        'บริษัท กุ้งพัฒนา โลจิสติกส์ จำกัด',
+        'บริษัท กุ้งพัฒนา โลจิสติกส์',
+    ];
     private const VEHICLE_TABLE = 'kpattgroup_admin.vehicles_data';
 
     private PDO $db;
     private PDO $vehicleDb;
+    private VehicleCustomerLookup $customers;
 
-    public function __construct(PDO $accountDb, PDO $vehicleDb)
+    public function __construct(PDO $accountDb, PDO $vehicleDb, PDO $customerDb)
     {
         $this->db = $accountDb;
         $this->vehicleDb = $vehicleDb;
+        $this->customers = new VehicleCustomerLookup($customerDb);
     }
 
     /** @return list<array<string,mixed>> every vehicle, so a new one shows up by itself */
@@ -30,20 +40,28 @@ final class VehicleBankAccountStore
         foreach ($this->db->query('SELECT * FROM vehicle_bank_accounts')->fetchAll(PDO::FETCH_ASSOC) as $row) {
             $accounts[(int) $row['vehicle_id']] = $row;
         }
+        $customers = array_column($this->customers->uniqueCustomers(), null, 'CODE');
         // shortcut: no paging, the page filters in the browser; add paging if vehicles reach several thousands.
         $vehicles = $this->vehicleDb->query(
-            'SELECT ID, VH_CODE, VH_TYPE, VH_REGIS_PLATE, VH_REGIS_PROVINCE, OWNER_NAME FROM ' . self::VEHICLE_TABLE . ' ORDER BY VH_CODE, VH_REGIS_PLATE, ID'
+            'SELECT ID, VH_CODE, VH_TYPE, VH_REGIS_PLATE, VH_REGIS_PROVINCE, VH_GPS, M_CUSTOMER, OWNER_NAME FROM ' . self::VEHICLE_TABLE . ' ORDER BY VH_CODE, VH_REGIS_PLATE, ID'
         )->fetchAll(PDO::FETCH_ASSOC);
-        return array_map(static function (array $vehicle) use ($accounts): array {
+        return array_map(static function (array $vehicle) use ($accounts, $customers): array {
             $account = $accounts[(int) $vehicle['ID']] ?? null;
             $owner = self::blankToNull($vehicle['OWNER_NAME']);
+            $customerCode = self::blankToNull($vehicle['M_CUSTOMER']);
+            $customer = $customers[$customerCode ?? ''] ?? [];
             return [
                 'vehicleId' => (int) $vehicle['ID'],
                 'code' => self::blankToNull($vehicle['VH_CODE']),
                 'type' => self::blankToNull($vehicle['VH_TYPE']),
                 'plate' => self::blankToNull($vehicle['VH_REGIS_PLATE']),
                 'province' => self::blankToNull($vehicle['VH_REGIS_PROVINCE']),
+                'gps' => self::blankToNull($vehicle['VH_GPS']),
+                'customerCode' => $customerCode,
+                'customerShortName' => self::blankToNull($customer['SHORT_NAME'] ?? null),
+                'customerFullName' => self::blankToNull($customer['FULL_NAME'] ?? null),
                 'ownerName' => $owner,
+                'companyOwned' => in_array($owner, self::COMPANY_OWNERS, true),
                 'account' => $account === null ? null : [
                     'bankName' => $account['bank_name'],
                     'accountName' => $account['account_name'],
@@ -58,7 +76,11 @@ final class VehicleBankAccountStore
         }, $vehicles);
     }
 
-    /** @param mixed $body { vehicleId, bankName, accountName, accountNumber } */
+    /**
+     * Saving, even unchanged, confirms the account for the vehicle's current owner.
+     * @param mixed $body { vehicleId, bankName, accountName, accountNumber, seen?: { ownerName, updatedAt } };
+     *                    with `seen`, the owner and the account must still be the ones the user looked at
+     */
     public function save($body, array $actor): void
     {
         $input = self::input($body);
@@ -71,8 +93,12 @@ final class VehicleBankAccountStore
         }
         $owner = self::blankToNull($vehicle['OWNER_NAME']);
 
-        $this->transaction(function () use ($input, $vehicleId, $owner, $actor): void {
+        $seen = $body['seen'] ?? null;
+        $this->transaction(function () use ($input, $vehicleId, $owner, $actor, $seen): void {
             $before = $this->account($vehicleId);
+            if (is_array($seen) && (($seen['ownerName'] ?? null) !== $owner || ($seen['updatedAt'] ?? null) !== ($before['updated_at'] ?? null))) {
+                throw new PaymentRequestConflict('The owner or the account has changed since it was shown.');
+            }
             $changes = self::changes($before, $input);
             if ($before !== null && $before['owner_name'] !== $owner) {
                 $changes[] = ['field' => 'owner_name', 'before' => $before['owner_name'], 'after' => $owner];
