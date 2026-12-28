@@ -141,6 +141,14 @@ function Assert-BackendManifest {
         $script:Allowed = @($candidate.files.path)
         $script:Release = $candidate.release
     }
+    if ($Manifest.release -ceq 'newerp-payment-request-head-step-20261228') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-payment-request-head-step-20261228.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine 'FCD6042473FC8192E1A5849B809B53CD5BEDC9135C7EA62B531B2825D8B72DCE') { throw 'Pinned payment request head step manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Payment request head step manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-adminit-payee-read-20261228') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-adminit-payee-read-20261228.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '60403E30205E6C72D7416E79A04AD606CFC4A74910D69DF4329B2D7D9548B053') { throw 'Pinned AdminIT payee read manifest rejected.' }
