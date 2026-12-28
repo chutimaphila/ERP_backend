@@ -141,6 +141,14 @@ function Assert-BackendManifest {
         $script:Allowed = @($candidate.files.path)
         $script:Release = $candidate.release
     }
+    if ($Manifest.release -ceq 'newerp-extra-numbers-20261228') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-extra-numbers-20261228.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '374A72A993FFA5D01E923AE4D733A1783C40CA90222DC8DF6629F69D0E696CCA') { throw 'Pinned extra numbers manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Extra numbers manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-payment-dashboard-20261227') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-payment-dashboard-20261227.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '696AA116EA4FB3289027C93DE0B38A36932A2501E87B7BEB80AD763374F42C6E') { throw 'Pinned payment dashboard manifest rejected.' }
