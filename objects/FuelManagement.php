@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 /**
  * "จัดการน้ำมัน" (HR & GA, 2026-12-24): the fuel fills drivers save in the K-PATT Driver app (receipt number and card
- * included), what they changed afterwards, and the fuel cards. Everything is stored in KPN DRIVER (partner API §3.14); here: request validation and the fields the page needs.
+ * included), every change made afterwards, confirming a fill with its petrol station, and the fuel cards. Everything is stored in KPN DRIVER (partner API §3.14); here: request validation and the fields the page needs.
  * The card PIN is never asked for or stored.
  */
 final class FuelManagement
 {
     public const MAX_BODY_BYTES = 4096;
     private const MAX_RANGE_DAYS = 93;
-    private const EDITED_FIELDS = ['filledAt', 'odometer', 'liters', 'amount', 'billNo', 'card'];
+    private const EDITED_FIELDS = ['filledAt', 'odometer', 'liters', 'amount', 'billNo', 'card', 'station'];
 
     /**
      * ?from=Y-m-d&to=Y-m-d, at most 93 days
@@ -31,14 +31,18 @@ final class FuelManagement
     }
 
     /**
+     * Confirms a fill. A page older than 2026-12-28 sends no station / odometer: both stay as they are.
+     *
      * @param mixed $body
-     * @return array{id: int, billNo: string, cardId: int}
+     * @return array{id: int, billNo: string, cardId: int, station?: string, odometer?: int}
      */
     public static function billRequest($body): array
     {
-        self::fields($body, ['id', 'billNo', 'cardId']);
+        $confirms = is_array($body) && (array_key_exists('station', $body) || array_key_exists('odometer', $body));
+        self::fields($body, array_merge(['id', 'billNo', 'cardId'], $confirms ? ['station', 'odometer'] : []));
+        $bill = ['id' => self::id($body['id']), 'billNo' => self::text($body['billNo'], 30, true), 'cardId' => self::id($body['cardId'])];
 
-        return ['id' => self::id($body['id']), 'billNo' => self::text($body['billNo'], 30, true), 'cardId' => self::id($body['cardId'])];
+        return $confirms ? $bill + ['station' => self::text($body['station'], 50, true), 'odometer' => self::id($body['odometer'])] : $bill;
     }
 
     /**
@@ -106,6 +110,7 @@ final class FuelManagement
             'amount' => $row['amount'] ?? null,
             'billNo' => $row['billNo'] ?? null,
             'card' => $card === null ? null : ['id' => $card['id'] ?? null, 'name' => $card['name'] ?? null],
+            'station' => $row['station'] ?? null,
             'billedBy' => $row['billedBy'] ?? null,
             'billedAt' => $row['billedAt'] ?? null,
             'edits' => array_values(array_filter(array_map([self::class, 'edit'], is_array($row['edits'] ?? null) ? $row['edits'] : []))),
@@ -113,7 +118,7 @@ final class FuelManagement
     }
 
     /**
-     * One change by the driver: who, when, and each field before → after. Unreadable = left out (null).
+     * One change by the driver or the office: who, when, and each field before → after. Unreadable = left out (null).
      *
      * @param mixed $edit
      * @return array<string, mixed>|null
@@ -132,7 +137,7 @@ final class FuelManagement
         }
         $by = is_array($edit['by'] ?? null) ? $edit['by'] : [];
 
-        return ['at' => $edit['at'], 'by' => ['name' => $by['name'] ?? null, 'employeeCode' => $by['employeeCode'] ?? null], 'changes' => $changes];
+        return ['at' => $edit['at'], 'by' => ['name' => $by['name'] ?? null, 'employeeCode' => $by['employeeCode'] ?? null, 'office' => ($by['office'] ?? false) === true], 'changes' => $changes];
     }
 
     /**
@@ -167,6 +172,9 @@ final class FuelManagement
             'not_found' => [404, 'FUEL_NOT_FOUND'],
             'unknown_card' => [404, 'FUEL_CARD_NOT_FOUND'],
             'duplicate_name' => [409, 'FUEL_CARD_NAME_TAKEN'],
+            'duplicate' => [409, 'FUEL_DUPLICATE'],
+            'odometer_too_low' => [422, 'FUEL_ODOMETER_TOO_LOW'],
+            'odometer_too_high' => [422, 'FUEL_ODOMETER_TOO_HIGH'],
         ];
         $message = $answer['data']['message'] ?? null;
         if (is_string($message) && isset($codes[$message])) {

@@ -36,6 +36,11 @@ foreach ([[], ['from' => '2026-12-24'], ['from' => '2026-12-24', 'to' => '2026-1
 // bill
 $bill = ['id' => 5, 'billNo' => " 000965\t", 'cardId' => 2];
 fuelAssert(FuelManagement::billRequest($bill) === ['id' => 5, 'billNo' => '000965', 'cardId' => 2], 'Bill was not cleaned.');
+$confirm = $bill + ['station' => ' ปตท. ', 'odometer' => 181724];
+fuelAssert(FuelManagement::billRequest($confirm) === ['id' => 5, 'billNo' => '000965', 'cardId' => 2, 'station' => 'ปตท.', 'odometer' => 181724], 'Station / odometer lost.');
+foreach ([['station' => ''] + $confirm, ['station' => null] + $confirm, ['odometer' => '181724'] + $confirm, ['odometer' => 0] + $confirm, $bill + ['station' => 'ปตท.'], $bill + ['odometer' => 5]] as $bad) {
+    fuelThrows(static function () use ($bad): void { FuelManagement::billRequest($bad); }, InvalidArgumentException::class, 'Bad confirmation accepted: ' . json_encode($bad));
+}
 foreach ([null, 'x', ['id' => '5'] + $bill, ['id' => 0] + $bill, ['billNo' => ' '] + $bill, ['billNo' => str_repeat('1', 31)] + $bill, ['cardId' => null] + $bill, ['by' => 'someone else'] + $bill, ['replace' => true] + $bill] as $bad) {
     fuelThrows(static function () use ($bad): void { FuelManagement::billRequest($bad); }, InvalidArgumentException::class, 'Bad bill accepted: ' . json_encode($bad));
 }
@@ -56,11 +61,16 @@ fuelAssert(!isset($record['secret'], $record['driver']['phone']) && $record['dri
 fuelAssert($record['edits'] === [], 'A fill without changes must have an empty log.');
 $edit = ['at' => '2026-12-24 16:10', 'by' => ['name' => 'สมชาย ตัวอย่าง', 'employeeCode' => 'KPN901', 'lineUserId' => 'x'], 'changes' => [['field' => 'liters', 'from' => 40, 'to' => 45.5], ['field' => 'secret', 'from' => 1, 'to' => 2], ['field' => 'card', 'from' => 'VIP01', 'to' => ['x']]]];
 fuelAssert(FuelManagement::record(['edits' => [$edit, 'x', ['at' => 1]]] + $row)['edits'] === [
-    ['at' => '2026-12-24 16:10', 'by' => ['name' => 'สมชาย ตัวอย่าง', 'employeeCode' => 'KPN901'], 'changes' => [['field' => 'liters', 'from' => 40, 'to' => 45.5]]],
+    ['at' => '2026-12-24 16:10', 'by' => ['name' => 'สมชาย ตัวอย่าง', 'employeeCode' => 'KPN901', 'office' => false], 'changes' => [['field' => 'liters', 'from' => 40, 'to' => 45.5]]],
 ], 'The change log was not limited to its known fields.');
+$office = FuelManagement::record(['station' => 'ปตท.', 'edits' => [['at' => '2026-12-28 09:40', 'by' => ['name' => 'บัญชี', 'employeeCode' => null, 'office' => true], 'changes' => [['field' => 'station', 'from' => '', 'to' => 'ปตท.']]]]] + $row);
+fuelAssert($office['station'] === 'ปตท.' && $office['edits'][0]['by']['office'] === true && count($office['edits'][0]['changes']) === 1, 'Station or office change lost.');
+fuelAssert($record['station'] === null, 'A fill without a station must say so.');
 fuelThrows(static function (): void { FuelManagement::records(['message' => 'x']); }, UnexpectedValueException::class, 'Invalid answer accepted.');
 fuelAssert(FuelManagement::cards(['cards' => [['id' => 1, 'name' => 'VIP01', 'pin' => '1']]]) === [['id' => 1, 'name' => 'VIP01']], 'Card fields were not limited.');
 fuelAssert(FuelManagement::refusal(['status' => 409, 'data' => ['message' => 'duplicate_name']]) === [409, 'FUEL_CARD_NAME_TAKEN'], 'Refusal code changed.');
+fuelAssert(FuelManagement::refusal(['status' => 422, 'data' => ['message' => 'odometer_too_low', 'limit' => 5]]) === [422, 'FUEL_ODOMETER_TOO_LOW'], 'Odometer refusal changed.');
+fuelAssert(FuelManagement::refusal(['status' => 409, 'data' => ['message' => 'duplicate']]) === [409, 'FUEL_DUPLICATE'], 'Duplicate refusal changed.');
 fuelAssert(FuelManagement::refusal(['status' => 422, 'data' => ['message' => 'x']])[0] === 422, 'Validation answer changed.');
 fuelThrows(static function (): void { FuelManagement::refusal(['status' => 404, 'data' => ['message' => 'The route could not be found.']]); }, UnexpectedValueException::class, 'A missing route must mean unavailable.');
 
