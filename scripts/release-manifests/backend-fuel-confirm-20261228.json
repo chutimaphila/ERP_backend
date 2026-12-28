@@ -1,0 +1,42 @@
+{
+  "application": "NEWERP Backend",
+  "release": "newerp-fuel-confirm-20261228",
+  "version": "newerp-fuel-confirm-20261228",
+  "target": {
+    "host": "kpattgroup.com",
+    "protocol": "ExplicitTls",
+    "port": 21,
+    "username": "dev-kpatt-backend@kpattgroup.com",
+    "remoteRoot": "/",
+    "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+  },
+  "files": [
+    {
+      "path": "objects/FuelManagement.php",
+      "destination": "/objects/FuelManagement.php",
+      "size": 9958,
+      "sha256": "f60fc856102bbacf71e3fe2cdf519622094454073f5c053c01ba04bbcffa25a1",
+      "classification": "runtime",
+      "uploadOrder": 1,
+      "rollbackOrder": 3
+    },
+    {
+      "path": "trip/fuel_common.php",
+      "destination": "/trip/fuel_common.php",
+      "size": 2926,
+      "sha256": "a6ba9063608d973abee83c11e4a22540c1c3e05470080c513f5ce4f0a132f89e",
+      "classification": "runtime",
+      "uploadOrder": 2,
+      "rollbackOrder": 2
+    },
+    {
+      "path": "trip/fuel_bill.php",
+      "destination": "/trip/fuel_bill.php",
+      "size": 452,
+      "sha256": "6d1aa6f01726abeed739e9cae17ac0e3669a68620b2ee9b7f09f604b64181704",
+      "classification": "runtime",
+      "uploadOrder": 3,
+      "rollbackOrder": 1
+    }
+  ]
+}

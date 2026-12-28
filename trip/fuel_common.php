@@ -46,7 +46,7 @@ function fuelUnavailable(): void
 }
 
 /**
- * Corrects the receipt number / card the driver typed. "by" comes from the session.
+ * Confirms a fill: its petrol station, and what the driver typed wrong (odometer, receipt number, card). "by" comes from the session.
  *
  * @param array<string, mixed> $user
  */
@@ -66,7 +66,8 @@ function fuelSaveBill(array $user): void
         fuelUnavailable();
     }
     if ($refusal !== null) {
-        sendResponse($refusal[0], 'error', 'The bill cannot be saved.', ['code' => $refusal[1]]);
+        $limit = $answer['data']['limit'] ?? null; // the odometer of the fill before / after
+        sendResponse($refusal[0], 'error', 'The bill cannot be saved.', ['code' => $refusal[1]] + (is_int($limit) ? ['limit' => $limit] : []));
     }
     sendResponse(200, 'success', 'Bill saved.', ['record' => $record]);
 }
