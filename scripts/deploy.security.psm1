@@ -141,6 +141,14 @@ function Assert-BackendManifest {
         $script:Allowed = @($candidate.files.path)
         $script:Release = $candidate.release
     }
+    if ($Manifest.release -ceq 'newerp-extra-payment-slip-20261228') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-extra-payment-slip-20261228.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine 'CFF175A7F58726929E3DC7CD367D031E098D24727B276F412E2EB0A105B38F95') { throw 'Pinned extra payment slip manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Extra payment slip manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-fuel-confirm-20261228') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-fuel-confirm-20261228.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '1738CD16C43D1BCA42B71FD7509D0E48A46FE98D909B210A2DA70E768537D5B8') { throw 'Pinned fuel confirm manifest rejected.' }
