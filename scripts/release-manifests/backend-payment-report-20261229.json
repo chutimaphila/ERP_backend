@@ -1,0 +1,51 @@
+{
+  "application": "NEWERP Backend",
+  "release": "newerp-payment-report-20261229",
+  "version": "newerp-payment-report-20261229",
+  "target": {
+    "host": "kpattgroup.com",
+    "protocol": "ExplicitTls",
+    "port": 21,
+    "username": "dev-kpatt-backend@kpattgroup.com",
+    "remoteRoot": "/",
+    "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+  },
+  "files": [
+    {
+      "path": "objects/PaymentRequestStore.php",
+      "destination": "/objects/PaymentRequestStore.php",
+      "size": 39324,
+      "sha256": "0418fe82fed4db50a04343374055904a61359b806cbd194355863895e54799ff",
+      "classification": "runtime",
+      "uploadOrder": 1,
+      "rollbackOrder": 4
+    },
+    {
+      "path": "payment-request/report.php",
+      "destination": "/payment-request/report.php",
+      "size": 575,
+      "sha256": "49c82f9f1e8f9aa2b56becdb692d2a7a45ff2aa8215788b67e3cbc3083603863",
+      "classification": "runtime",
+      "uploadOrder": 2,
+      "rollbackOrder": 3
+    },
+    {
+      "path": "payment-request/requests.php",
+      "destination": "/payment-request/requests.php",
+      "size": 727,
+      "sha256": "b67dd1511ab18c4b8d1d14a79bc987b337beef7005f755ed61e7610b7f36a607",
+      "classification": "runtime",
+      "uploadOrder": 3,
+      "rollbackOrder": 2
+    },
+    {
+      "path": "config/api_routes.php",
+      "destination": "/config/api_routes.php",
+      "size": 20229,
+      "sha256": "e2adddc23809c99d9e028b9266164b7b91ea3818cf694ed4c9630cedcf345d68",
+      "classification": "runtime",
+      "uploadOrder": 4,
+      "rollbackOrder": 1
+    }
+  ]
+}
