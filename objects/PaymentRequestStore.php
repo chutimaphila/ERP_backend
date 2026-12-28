@@ -26,10 +26,6 @@ final class PaymentRequestStore
     /** the chosen accountant works on it; processing = started before the start button was removed */
     private const WITH_ACCOUNTANT = ['approved', 'processing'];
     private const MAX_FILES = 20;
-    /** pr_requests columns whose changes are logged when the reviewer or the accountant edits */
-    private const LOGGED = [
-        'title', 'expense_type', 'expense_type_other', 'pay_method', 'bank_name', 'account_name', 'account_number', 'total',
-    ];
 
     private PDO $db;
     private PDO $userDb;
@@ -112,11 +108,11 @@ final class PaymentRequestStore
             }, $this->files($id)),
             'log' => $this->log($id),
             'can' => [
-                'edit' => $ownerTurn || $reviewerTurn || $accountTurn,
+                'edit' => $ownerTurn,
                 'submit' => $ownerTurn,
                 'headApprove' => $headTurn,
                 'review' => $reviewerTurn,
-                'return' => $headTurn || $reviewerTurn || $approverTurn,
+                'return' => $headTurn || $reviewerTurn || $approverTurn || $accountTurn,
                 'approve' => $approverTurn,
                 'assign' => in_array($status, self::WITH_ACCOUNTANT, true) && $this->isDirectorOf($row, $actor),
                 'complete' => $accountTurn,
@@ -125,7 +121,7 @@ final class PaymentRequestStore
     }
 
     /**
-     * Creates (id null) or updates a request. The owner's edits are not logged; the reviewer's and the accountant's are.
+     * Creates (id null) or updates a request: only its owner, while it is a draft or was returned. Not logged.
      * @param array $input PaymentRequestInput::form()
      * @return array{id:int, removedFiles:list<string>} stored names whose bytes the caller may delete
      */
@@ -159,20 +155,12 @@ final class PaymentRequestStore
 
             $id = $input['id'];
             $row = $this->lockEditable($id, $actor);
-            $byAccount = !in_array($row['status'], self::OWNER_EDITABLE, true);
-            if ($byAccount) {
-                $fields['due_date'] = $row['due_date']; // only the owner sets it (user decision 2026-12-28)
-            }
-            $before = $this->items($id);
             $files = $this->files($id);
             $removed = array_values(array_filter($files, static function (array $file) use ($input): bool {
                 return in_array((int) $file['id'], $input['removeFileIds'], true);
             }));
             if (count($removed) !== count($input['removeFileIds'])) {
                 throw new InvalidArgumentException('Invalid removeFileIds.');
-            }
-            if ($byAccount) {
-                PaymentRequestInput::assertComplete($fields, $input['items'], count($files) - count($removed));
             }
 
             $sets = implode(', ', array_map(static function (string $column): string {
@@ -194,15 +182,6 @@ final class PaymentRequestStore
                 }
             }
 
-            if ($byAccount) {
-                $changes = self::changes($row, $fields, $before, $input['items']);
-                foreach ($removed as $file) {
-                    $changes[] = ['field' => 'file', 'before' => $file['original_name'], 'after' => null];
-                }
-                if ($changes !== []) {
-                    $this->writeLog($id, 'edit', null, $actor, $changes);
-                }
-            }
             return ['id' => $id, 'removedFiles' => $deletable];
         });
     }
@@ -219,14 +198,11 @@ final class PaymentRequestStore
     public function addFile(int $id, string $originalName, array $stored, array $actor): array
     {
         return $this->transaction(function () use ($id, $originalName, $stored, $actor): array {
-            $row = $this->lockForNewFile($id, $actor);
+            $this->lockForNewFile($id, $actor);
             $this->db->prepare(
                 'INSERT INTO pr_files (request_id, original_name, stored_name, mime_type, size, uploaded_by_user_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
             )->execute([$id, $originalName, $stored['name'], $stored['mime'], $stored['size'], $actor['id'], self::now()]);
             $fileId = (int) $this->db->lastInsertId();
-            if (!in_array($row['status'], self::OWNER_EDITABLE, true)) {
-                $this->writeLog($id, 'edit', null, $actor, [['field' => 'file', 'before' => null, 'after' => $originalName]]);
-            }
             return ['id' => $fileId, 'name' => $originalName, 'mimeType' => $stored['mime'], 'size' => $stored['size']];
         });
     }
@@ -255,7 +231,8 @@ final class PaymentRequestStore
             $returnable = array_merge(
                 $this->isHeadOf($row, $actor) ? ['waiting_head'] : [],
                 $this->isReviewer($actor) ? ['submitted'] : [],
-                $this->isDirectorOf($row, $actor) ? ['reviewed'] : []
+                $this->isDirectorOf($row, $actor) ? ['reviewed'] : [],
+                $this->isAccountant($row, $actor) ? self::WITH_ACCOUNTANT : []
             );
             // action => [who may press it, from which statuses, the new status]
             $rules = [
@@ -329,6 +306,94 @@ final class PaymentRequestStore
             }
             $this->writeLog($id, $logged, $input['note'], $actor, $changes);
         });
+    }
+
+    /** The payment report is for the approvers and the Account users who pay. */
+    public function canReport(array $actor): bool
+    {
+        return $this->isApprover($actor)
+            || ($actor['role'] === self::ACCOUNT_ROLE && in_array('pay', $actor['duties'] ?? [], true));
+    }
+
+    /**
+     * What was paid in one day or month, with one box to sign for who paid and one for who approved.
+     * @param mixed $period YYYY-MM-DD or YYYY-MM
+     * @return array<string,mixed>
+     */
+    public function paymentReport($period, array $actor): array
+    {
+        if (!$this->canReport($actor)) {
+            throw new PaymentRequestForbidden('You cannot export the payment report.');
+        }
+        $format = is_string($period) && strlen($period) === 7 ? 'Y-m' : 'Y-m-d';
+        $first = is_string($period) ? DateTimeImmutable::createFromFormat('!' . $format, $period) : false;
+        if ($first === false || $first->format($format) !== $period) {
+            throw new InvalidArgumentException('Invalid period.');
+        }
+        $next = $first->modify($format === 'Y-m' ? '+1 month' : '+1 day');
+        $statement = $this->db->prepare(
+            "SELECT r.*, l.created_at AS paid_at FROM pr_requests r JOIN pr_logs l ON l.request_id = r.id AND l.action = 'complete' " .
+            "WHERE r.status = 'done' AND l.created_at >= ? AND l.created_at < ? ORDER BY l.created_at, r.id"
+        );
+        $statement->execute([$first->format('Y-m-d H:i:s'), $next->format('Y-m-d H:i:s')]);
+        $rows = $statement->fetchAll();
+        // requests paid before the amount was recorded (2026-12-27) count with their total
+        $amounts = array_map(static function (array $row): string {
+            return self::money($row['paid_amount'] ?? $row['total']);
+        }, $rows);
+        return [
+            'period' => $period,
+            'rows' => array_map(static function (array $row, string $amount): array {
+                return [
+                    'requestNo' => $row['request_no'], 'pvNo' => $row['pv_no'], 'title' => $row['title'],
+                    'ownerName' => $row['owner_name'], 'department' => $row['department'],
+                    'payMethod' => $row['pay_method'], 'amount' => $amount, 'paidAt' => $row['paid_at'],
+                ];
+            }, $rows, $amounts),
+            'total' => self::money(array_sum(array_map(static function (string $amount): int {
+                return (int) round((float) $amount * 100);
+            }, $amounts)) / 100),
+            'signers' => array_merge($this->signer($rows, 'accountant', $actor), $this->signer($rows, 'approver', $actor)),
+        ];
+    }
+
+    /**
+     * The one box of that part: the actor's own if they took part, otherwise whoever handled most of the rows.
+     * The stored signature comes only with the actor's own box; nobody gets another person's (user decision 2026-12-29).
+     * @return list<array{part:string, isSelf:bool, name:string, position:?string, requests:int, signature:?array{image:string, width:int, height:int}}>
+     */
+    private function signer(array $rows, string $part, array $actor): array
+    {
+        if ($rows === []) {
+            return [];
+        }
+        $counts = array_count_values(array_map('intval', array_column($rows, "{$part}_user_id")));
+        $id = isset($counts[$actor['id']]) ? $actor['id'] : (int) array_search(max($counts), $counts, true);
+        $isSelf = $id === $actor['id'];
+        $find = $this->userDb->prepare('SELECT TRIM(posit) AS posit, m365_oid FROM ' . self::USER_TABLE . ' WHERE ID = ?');
+        $find->execute([$id]);
+        $user = $find->fetch() ?: [];
+        return [[
+            'part' => $part, 'isSelf' => $isSelf, 'name' => (string) array_column($rows, "{$part}_name", "{$part}_user_id")[$id],
+            'position' => ($user['posit'] ?? '') === '' ? null : $user['posit'], 'requests' => $counts[$id],
+            'signature' => $isSelf ? $this->storedSignature((string) ($user['m365_oid'] ?? '')) : null,
+        ]];
+    }
+
+    /** A signature belongs to a Microsoft object ID (docs/user-signature-api.md). @return ?array{image:string, width:int, height:int} */
+    private function storedSignature(string $oid): ?array
+    {
+        if ($oid === '') {
+            return null;
+        }
+        $stored = $this->userDb->prepare('SELECT signature_image, mime_type FROM kpattgroup_user.user_signatures WHERE m365_oid = ?');
+        $stored->execute([$oid]);
+        $signature = $stored->fetch();
+        $size = $signature === false || !is_string($signature['signature_image']) ? false : getimagesizefromstring($signature['signature_image']);
+        return $size === false ? null : [
+            'image' => "data:{$signature['mime_type']};base64," . base64_encode($signature['signature_image']),
+            'width' => $size[0], 'height' => $size[1],
+        ];
     }
 
     /** Account users the approver can choose from. @return list<array{userId:int, name:string, position:?string}> */
@@ -561,27 +626,22 @@ final class PaymentRequestStore
     private function lockEditable(int $id, array $actor): array
     {
         $row = $this->visible($id, $actor, true);
-        $owner = self::isOwner($row, $actor);
-        $reviewer = $this->isReviewer($actor);
-        $accountant = $this->isAccountant($row, $actor);
-        if (!$owner && !$reviewer && !$accountant) {
-            throw new PaymentRequestForbidden('You cannot edit this request.');
+        // everyone else sends it back to the owner instead (user decision 2026-12-28)
+        if (!self::isOwner($row, $actor)) {
+            throw new PaymentRequestForbidden('Only the owner edits a request.');
         }
-        if (!($owner && in_array($row['status'], self::OWNER_EDITABLE, true))
-            && !($reviewer && $row['status'] === 'submitted')
-            && !($accountant && in_array($row['status'], self::WITH_ACCOUNTANT, true))) {
+        if (!in_array($row['status'], self::OWNER_EDITABLE, true)) {
             throw new PaymentRequestConflict('The request cannot be edited now.');
         }
         return $row;
     }
 
-    private function lockForNewFile(int $id, array $actor): array
+    private function lockForNewFile(int $id, array $actor): void
     {
-        $row = $this->lockEditable($id, $actor);
+        $this->lockEditable($id, $actor);
         if (count($this->files($id)) >= self::MAX_FILES) {
             throw new InvalidArgumentException('A request holds at most ' . self::MAX_FILES . ' files.');
         }
-        return $row;
     }
 
     /** @return list<array<string,mixed>> */
@@ -634,37 +694,6 @@ final class PaymentRequestStore
         }, $statement->fetchAll());
     }
 
-    /**
-     * Item lines are compared by position: "before" null = added, "after" null = removed.
-     * @return list<array{field:string, before:mixed, after:mixed}>
-     */
-    private static function changes(array $row, array $fields, array $oldItems, array $newItems): array
-    {
-        $changes = [];
-        foreach (self::LOGGED as $column) {
-            $before = $column === 'total' ? self::money($row[$column]) : $row[$column];
-            if ($before !== $fields[$column]) {
-                $changes[] = ['field' => $column, 'before' => $before, 'after' => $fields[$column]];
-            }
-        }
-        $line = static function (?array $item): ?array {
-            return $item === null ? null : [
-                'description' => $item['description'],
-                'quantity' => self::money($item['quantity']),
-                'unitPrice' => self::money($item['unit_price']),
-                'remark' => $item['remark'],
-            ];
-        };
-        for ($index = 0; $index < max(count($oldItems), count($newItems)); $index++) {
-            $before = $line($oldItems[$index] ?? null);
-            $after = $line($newItems[$index] ?? null);
-            if ($before !== $after) {
-                $changes[] = ['field' => 'item', 'line' => $index + 1, 'before' => $before, 'after' => $after];
-            }
-        }
-        return $changes;
-    }
-
     /** @param mixed $value DECIMAL as the driver returns it */
     private static function money($value): string
     {
@@ -713,6 +742,7 @@ final class PaymentRequestStore
         }
     }
 
+    /** PR-2026-0003. The counter row keeps its Buddhist year, so numbers go on after the older EXP-2569-0002. */
     private function nextNumber(): string
     {
         $year = (int) substr(self::now(), 0, 4) + 543;
@@ -722,7 +752,7 @@ final class PaymentRequestStore
         $this->db->prepare('UPDATE pr_counters SET last_no = last_no + 1 WHERE year_be = ?')->execute([$year]);
         $statement = $this->db->prepare('SELECT last_no FROM pr_counters WHERE year_be = ?');
         $statement->execute([$year]);
-        return sprintf('EXP-%d-%04d', $year, (int) $statement->fetchColumn());
+        return sprintf('PR-%d-%04d', $year - 543, (int) $statement->fetchColumn());
     }
 
     private static function position(array $actor): ?string

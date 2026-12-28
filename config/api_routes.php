@@ -127,6 +127,7 @@ return [
     '/api/payment-requests' => ['file' => __DIR__ . '/../payment-request/requests.php', 'method' => 'GET'],
     '/api/payment-request' => ['file' => __DIR__ . '/../payment-request/request.php', 'method' => 'GET'],
     '/api/payment-request/accountants' => ['file' => __DIR__ . '/../payment-request/accountants.php', 'method' => 'GET'],
+    '/api/payment-request/report' => ['file' => __DIR__ . '/../payment-request/report.php', 'method' => 'GET'],
     '/api/payment-request/file' => ['file' => __DIR__ . '/../payment-request/file.php', 'method' => 'GET'],
     '/api/payment-request/save' => ['file' => __DIR__ . '/../payment-request/save.php', 'method' => 'POST'],
     '/api/payment-request/action' => ['file' => __DIR__ . '/../payment-request/action.php', 'method' => 'POST'],

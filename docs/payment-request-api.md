@@ -13,7 +13,7 @@ Every role in `config/authorization.php` holds `payment_request.use`. The store 
 | `submit` | owner | draft, returned | waiting_head, or submitted when the head step is skipped |
 | `head_approve` | department head | waiting_head | submitted |
 | `review` | Account user with the `review` duty, own requests included | submitted | reviewed |
-| `return` (needs `note`) | head / reviewer / Managing Director in charge | waiting_head / submitted / reviewed | returned |
+| `return` (needs `note`) | head / reviewer / Managing Director in charge / chosen accountant | waiting_head / submitted / reviewed / approved, processing | returned |
 | `approve` (needs `accountantId`) | Managing Director in charge, own requests included | reviewed | approved |
 | `assign` (needs `accountantId`) | Managing Director in charge | approved, processing | unchanged |
 | `complete` (needs `paidAmount`, `pvNo`) | chosen accountant | approved, processing | done |
@@ -37,14 +37,14 @@ Otherwise `note` is optional, except on `return`. A stale action returns 409.
 | Actor | Sees | Edits |
 |---|---|---|
 | Owner | own requests | draft, returned |
-| Account user with the `review` duty | every request that was submitted | submitted |
+| Account user with the `review` duty | every request that was submitted | no |
 | Department head | what waits for them and what they approved or returned | no |
 | Managing Director | every request that was submitted; acts only on departments they are in charge of | no |
-| Chosen accountant | approved and later | approved, processing (amounts included) |
+| Chosen accountant | approved and later | no |
 | Anyone else, also in the owner's department | nothing (404) | no |
 
-- `dueDate` (วันที่ต้องทำจ่าย) belongs to the owner: today or later when submitting, and ignored in a reviewer's or accountant's save (user decision 2026-12-28).
-- A reviewer's or accountant's edit writes the old and new values to `pr_logs`. Everyone who can see the request sees that log.
+- `dueDate` (วันที่ต้องทำจ่าย) belongs to the owner: today or later when submitting.
+- Only the owner edits, and only a draft or a returned request; everyone else returns it with a reason (user decision 2026-12-28). `edit` entries in `pr_logs` are from before that rule.
 - Everyone who can see a request sees its full account number.
 
 ## Endpoints
@@ -52,6 +52,7 @@ Otherwise `note` is optional, except on `return`. A stale action returns 409.
 | Route | Method | Input |
 |---|---|---|
 | `/api/payment-requests` | GET | none; returns `viewer` (with its `duties`) and `requests` (`todo` = waits for this user, `submittedAt` = first submission, `completedAt` = when the accountant completed it) |
+| `/api/payment-request/report` | GET | `period` (YYYY-MM-DD or YYYY-MM); what was completed in that day or month (`rows`, `total`) and `signers`: one box per `part` (accountant, approver), the caller's own if they took part, otherwise whoever handled most of the rows (`requests` = how many). `isSelf` marks the caller's own box: the only one with the stored `signature` (null = none stored) and the only one the page shows and lets them sign; that signature stays in the exported file. Only Managing Directors and Account users with the `pay` duty (`viewer.canReport`); others 403 (user decision 2026-12-29) |
 | `/api/payment-request` | GET | `id`; returns fields, `items`, `files`, log and `can` |
 | `/api/payment-request/accountants` | GET | none; choices for `approve` and `assign` |
 | `/api/payment-request/save` | POST JSON | form below; without `id` it creates a draft |

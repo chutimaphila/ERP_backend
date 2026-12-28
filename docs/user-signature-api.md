@@ -2,6 +2,8 @@
 
 Signature data is private to the verified Microsoft account. Ownership uses the verified `m365_oid`; email is stored as account reference only and is refreshed on every successful PUT. The API does not use `users.ID` or `driver.read` for ownership or authorization.
 
+The payment report (`GET /api/payment-request/report`, docs/payment-request-api.md) also returns the caller's own stored signature, never someone else's (user decision 2026-12-29). It reads the BLOB only; in file-only storage mode it would leave the signature blank.
+
 ## Endpoints
 
 All responses use JSON and `Cache-Control: no-store`. GET returns the image as a data URI inside JSON.

@@ -111,9 +111,9 @@ prAssert(PaymentRequestInput::fileName("..\\x/ใบเสร็จ\r\n\"1\".pdf
 
 // draft: only the owner sees it, and it cannot be sent without a file
 $id = $store->save($form(), $owner)['id'];
-$year = (int) (new DateTimeImmutable('now', new DateTimeZone('Asia/Bangkok')))->format('Y') + 543;
+$year = (int) (new DateTimeImmutable('now', new DateTimeZone('Asia/Bangkok')))->format('Y');
 $draft = $store->request($id, $owner);
-prAssert($draft['requestNo'] === "EXP-{$year}-0001" && $draft['department'] === 'Marketing' && $draft['ownerPosition'] === 'Supervisor', 'Wrong new draft.');
+prAssert($draft['requestNo'] === "PR-{$year}-0001" && $draft['department'] === 'Marketing' && $draft['ownerPosition'] === 'Supervisor', 'Wrong new draft.');
 prAssert($draft['can'] === ['edit' => true, 'submit' => true, 'headApprove' => false, 'review' => false, 'return' => false, 'approve' => false, 'assign' => false, 'complete' => false], 'Wrong owner rights.');
 foreach ([$colleague, $director, $accountant, $reviewer, $stranger] as $actor) {
     prThrows(PaymentRequestNotFound::class, static function () use ($store, $id, $actor): void { $store->request($id, $actor); }, 'A draft is private.');
@@ -153,19 +153,15 @@ prThrows(PaymentRequestConflict::class, static function () use ($act, $id, $dire
 prThrows(PaymentRequestConflict::class, static function () use ($act, $id, $director): void { $act($id, 'return', $director, ['note' => 'x']); }, 'The director returned before the review.');
 prThrows(PaymentRequestForbidden::class, static function () use ($act, $id, $director): void { $act($id, 'review', $director); }, 'The director reviewed.');
 
-// the reviewer edits with a log, but not the pay-by date, then passes it on
-prAssert($store->request($id, $reviewer)['can'] === ['edit' => true, 'submit' => false, 'headApprove' => false, 'review' => true, 'return' => true, 'approve' => false, 'assign' => false, 'complete' => false], 'Wrong reviewer rights.');
-$store->save($form(['id' => $id, 'title' => 'Reviewed booth', 'dueDate' => '2099-01-01']), $reviewer);
-$reviewed = $store->request($id, $reviewer);
-prAssert($reviewed['dueDate'] === $today, 'The reviewer changed the pay-by date.');
-prAssert(end($reviewed['log'])['changes'] === [['field' => 'title', 'before' => 'Synthetic booth', 'after' => 'Reviewed booth']], 'The reviewer edit is not logged.');
-prThrows(PaymentRequestIncomplete::class, static function () use ($store, $form, $id, $reviewer): void { $store->save($form(['id' => $id, 'title' => '']), $reviewer); }, 'The reviewer left it incomplete.');
+// the reviewer cannot edit, only return it or pass it on
+prAssert($store->request($id, $reviewer)['can'] === ['edit' => false, 'submit' => false, 'headApprove' => false, 'review' => true, 'return' => true, 'approve' => false, 'assign' => false, 'complete' => false], 'Wrong reviewer rights.');
+prThrows(PaymentRequestForbidden::class, static function () use ($store, $form, $id, $reviewer): void { $store->save($form(['id' => $id]), $reviewer); }, 'The reviewer edited.');
+prThrows(PaymentRequestForbidden::class, static function () use ($store, $stored, $id, $reviewer): void { $store->addFile($id, 'x.pdf', $stored('9'), $reviewer); }, 'The reviewer added a file.');
 $act($id, 'review', $reviewer, ['note' => 'checked']);
 prAssert($store->request($id, $owner)['reviewerName'] === 'Synthetic Reviewer' && $store->request($id, $owner)['status'] === 'reviewed', 'Review not stored.');
 foreach (['return', 'review'] as $late) {
     prThrows(PaymentRequestConflict::class, static function () use ($act, $id, $reviewer, $late): void { $act($id, $late, $reviewer, ['note' => 'x']); }, "The reviewer may not {$late} after the review.");
 }
-prThrows(PaymentRequestConflict::class, static function () use ($store, $form, $id, $reviewer): void { $store->save($form(['id' => $id]), $reviewer); }, 'Edited after the review.');
 
 // return with a reason, fix, send again: it is reviewed again
 prThrows(PaymentRequestIncomplete::class, static function () use ($act, $id, $director): void { $act($id, 'return', $director, ['note' => ' ']); }, 'Returned without a reason.');
@@ -188,11 +184,11 @@ prThrows(PaymentRequestConflict::class, static function () use ($act, $id, $dire
 prThrows(PaymentRequestConflict::class, static function () use ($store, $form, $id, $owner): void { $store->save($form(['id' => $id]), $owner); }, 'The owner edited after approval.');
 
 // Account department: only the chosen user (and the reviewer) sees it
-prAssert($store->request($id, $accountant)['can'] === ['edit' => true, 'submit' => false, 'headApprove' => false, 'review' => false, 'return' => false, 'approve' => false, 'assign' => false, 'complete' => true], 'Wrong accountant rights.');
+prAssert($store->request($id, $accountant)['can'] === ['edit' => false, 'submit' => false, 'headApprove' => false, 'review' => false, 'return' => true, 'approve' => false, 'assign' => false, 'complete' => true], 'Wrong accountant rights.');
 prAssert($store->request($id, $accountant)['accountNumber'] === '0001234567', 'The accountant pays, so sees the number.');
 prThrows(PaymentRequestNotFound::class, static function () use ($act, $id, $otherAccountant): void { $act($id, 'complete', $otherAccountant, ['paidAmount' => '1', 'pvNo' => 'PV-1']); }, 'Another accountant completed it.');
 prAssert($store->listRequests($otherAccountant) === [] && count($store->listRequests($accountant)) === 1, 'Only the chosen accountant lists it.');
-prAssert($store->request($id, $reviewer)['can']['edit'] === false, 'The reviewer only follows it now.');
+prAssert(!in_array(true, $store->request($id, $reviewer)['can'], true), 'The reviewer only follows it now.');
 $moved = $user(30, 'Marketing', 'Synthetic Accountant');
 prThrows(PaymentRequestNotFound::class, static function () use ($store, $id, $moved): void { $store->request($id, $moved); }, 'A user who left the Account department must lose the work.');
 
@@ -215,33 +211,28 @@ $db->exec("UPDATE kpattgroup_user.users SET role = 'Account' WHERE ID = 31");
 $assign = array_slice($store->request($id, $accountant)['log'], -2);
 prAssert(array_column($assign, 'action') === ['assign', 'assign'] && $assign[1]['changes'] === [['field' => 'accountant', 'before' => 'Second Accountant', 'after' => 'Synthetic Accountant']], 'The handover is not logged.');
 
-// the accountant's edits are logged for everyone who sees the request; the pay-by date stays
-$changed = $form(['id' => $id, 'title' => 'Synthetic booth v2', 'accountNumber' => '9998887776', 'dueDate' => '2099-01-01', 'items' => [
+// the accountant cannot edit either: they send it back, the owner corrects it and every step starts over
+$changed = $form(['id' => $id, 'title' => 'Synthetic booth v2', 'accountNumber' => '9998887776', 'items' => [
     ['description' => 'Rent', 'quantity' => '1', 'unitPrice' => '40000', 'remark' => 'three days'],
 ]]);
-$store->save($changed, $accountant);
-$log = $store->request($id, $owner)['log'];
-prAssert(array_column($log, 'action') === ['submit', 'edit', 'review', 'return', 'resubmit', 'return', 'resubmit', 'review', 'approve', 'assign', 'assign', 'edit'],
-    'Wrong log: ' . json_encode(array_column($log, 'action')));
-prAssert($store->request($id, $accountant)['dueDate'] === $today, 'The accountant changed the pay-by date.');
-$edit = end($log);
-prAssert($edit['actorName'] === 'Synthetic Accountant' && array_column($edit['changes'], 'field') === ['account_number', 'total', 'item', 'item'], 'Wrong changes: ' . json_encode($edit));
-prAssert($edit['changes'][0]['before'] === '0001234567' && $edit['changes'][0]['after'] === '9998887776', 'The account number change is not logged.');
-prAssert($edit['changes'][1]['before'] === '51500.00' && $edit['changes'][1]['after'] === '40000.00', 'The amount change is not logged.');
-prAssert($edit['changes'][3]['after'] === null, 'A removed line must be logged.');
-$store->save($changed, $accountant);
-prAssert(count($store->request($id, $owner)['log']) === count($log), 'Saving without a change must not log.');
+prThrows(PaymentRequestForbidden::class, static function () use ($store, $changed, $accountant): void { $store->save($changed, $accountant); }, 'The accountant edited.');
+prThrows(PaymentRequestConflict::class, static function () use ($act, $id, $reviewer): void { $act($id, 'return', $reviewer, ['note' => 'x']); }, 'The reviewer returned after approval.');
+prThrows(PaymentRequestIncomplete::class, static function () use ($act, $id, $accountant): void { $act($id, 'return', $accountant); }, 'The accountant returned without a reason.');
+$act($id, 'return', $accountant, ['note' => 'wrong account number']);
+prAssert($store->request($id, $owner)['status'] === 'returned' && $store->request($id, $owner)['can']['edit'] === true, 'The owner must be able to correct it.');
+prThrows(PaymentRequestConflict::class, static function () use ($act, $id, $accountant): void { $act($id, 'complete', $accountant, ['paidAmount' => '40000', 'pvNo' => 'PV-1']); }, 'Paid while returned.');
 
-// the accountant cannot leave it incomplete; removed evidence is hidden but kept
-prThrows(PaymentRequestIncomplete::class, static function () use ($store, $form, $id, $fileId, $accountant): void {
-    $store->save($form(['id' => $id, 'removeFileIds' => [$fileId]]), $accountant);
-}, 'The last file was removed.');
-$store->addFile($id, 'receipt.pdf', $stored('c'), $accountant);
-prAssert($store->save(array_merge($changed, ['removeFileIds' => [$fileId]]), $accountant)['removedFiles'] === [], 'Evidence bytes must stay.');
+// evidence someone decided on is hidden but kept
+$store->addFile($id, 'receipt.pdf', $stored('c'), $owner);
+prAssert($store->save(array_merge($changed, ['removeFileIds' => [$fileId]]), $owner)['removedFiles'] === [], 'Evidence bytes must stay.');
 prAssert(array_column($store->request($id, $owner)['files'], 'name') === ['receipt.pdf'], 'Removed file still listed.');
 prThrows(PaymentRequestNotFound::class, static function () use ($store, $fileId, $owner): void { $store->file($fileId, $owner); }, 'Removed file still served.');
-$last = array_slice($store->request($id, $owner)['log'], -2);
-prAssert($last[0]['changes'][0]['after'] === 'receipt.pdf' && $last[1]['changes'][0]['before'] === 'quote.pdf', 'File changes are not logged.');
+$act($id, 'submit', $owner);
+$act($id, 'review', $reviewer);
+$act($id, 'approve', $director, ['accountantId' => 30]);
+$log = $store->request($id, $owner)['log'];
+prAssert(array_column($log, 'action') === ['submit', 'review', 'return', 'resubmit', 'return', 'resubmit', 'review', 'approve', 'assign', 'assign', 'return', 'resubmit', 'review', 'approve'],
+    'Wrong log: ' . json_encode(array_column($log, 'action')));
 
 // done is final
 foreach ([[], ['paidAmount' => ''], ['paidAmount' => '0.00'], ['paidAmount' => '-5'], ['paidAmount' => '1.234'], ['paidAmount' => 40000],
@@ -257,13 +248,64 @@ $done = $store->request($id, $owner);
 prAssert($done['paidAmount'] === '39999.50' && $done['pvNo'] === 'PV-6912/001' && $done['total'] === '40000.00', 'The paid amount is stored next to the total.');
 prAssert(end($done['log'])['changes'] === [['field' => 'pv_no', 'before' => null, 'after' => 'PV-6912/001'], ['field' => 'paid_amount', 'before' => null, 'after' => '39999.50']], 'The paid amount is not logged.');
 prAssert(!in_array(true, $store->request($id, $accountant)['can'], true), 'A finished request is closed.');
-prThrows(PaymentRequestConflict::class, static function () use ($store, $changed, $accountant): void { $store->save($changed, $accountant); }, 'Edited after done.');
+prThrows(PaymentRequestConflict::class, static function () use ($store, $changed, $owner): void { $store->save($changed, $owner); }, 'Edited after done.');
 prAssert($store->listRequests($reviewer)[0]['completedAt'] === end($done['log'])['createdAt'], 'The list must show when the money was paid.');
 prAssert($store->listRequests($accountant)[0]['status'] === 'done' && $store->listRequests($otherAccountant) === [] && $store->listRequests($stranger) === [], 'Wrong lists.');
 
+// the payment report: only who approves or pays; signatures follow the people on the rows, by Microsoft ID
+$db->exec('ALTER TABLE kpattgroup_user.users ADD COLUMN m365_oid TEXT');
+$db->exec("UPDATE kpattgroup_user.users SET m365_oid = 'oid-' || ID WHERE ID IN (20, 21, 30)");
+$db->exec('CREATE TABLE kpattgroup_user.user_signatures (m365_oid TEXT, signature_image BLOB, mime_type TEXT)');
+$png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+$sign = $db->prepare('INSERT INTO kpattgroup_user.user_signatures VALUES (?, ?, ?)');
+$sign->execute(['oid-20', base64_decode($png), 'image/png']);
+$sign->execute(['oid-21', base64_decode($png), 'image/png']);
+$sign->execute(['oid-30', 'not an image', 'image/png']);
+foreach ([$owner, $reviewer, $user(30, 'Account', 'Synthetic Accountant'), $user(30, 'Marketing', 'Synthetic Accountant', ['pay']), $user(40, 'AdminIT', 'Synthetic IT', ['pay'])] as $other) {
+    $strict = new PaymentRequestStore($db, $db, false); // as in Production
+    prAssert($strict->canReport($other) === false, 'Wrong report right.');
+    prThrows(PaymentRequestForbidden::class, static function () use ($strict, $today, $other): void { $strict->paymentReport($today, $other); }, 'Signatures given to someone else.');
+}
+foreach ([null, '', '2026-02-30', '28/12/2026', '2026-13', '2026', ['2026-12-28']] as $bad) {
+    prThrows(InvalidArgumentException::class, static function () use ($store, $bad, $accountant): void { $store->paymentReport($bad, $accountant); }, 'Report for ' . json_encode($bad));
+}
+$report = $store->paymentReport($today, $accountant);
+prAssert($report['rows'] === $store->paymentReport($today, $director)['rows'] && count($report['rows']) === 1 && $report['total'] === '39999.50', 'Wrong report.');
+prAssert($report['rows'][0]['pvNo'] === 'PV-6912/001' && $report['rows'][0]['amount'] === '39999.50', 'The report counts what was paid.');
+prAssert($report['signers'][0] === ['part' => 'accountant', 'isSelf' => true, 'name' => 'Synthetic Accountant', 'position' => 'Staff', 'requests' => 1, 'signature' => null], 'A broken signature is left blank.');
+prAssert(array_slice($report['signers'], 1) === [['part' => 'approver', 'isSelf' => false, 'name' => 'Synthetic Director', 'position' => 'General Manager', 'requests' => 1, 'signature' => null]],
+    'Nobody gets the signature of someone else.');
+$ownBox = $store->paymentReport($today, $director)['signers'];
+prAssert(array_column($ownBox, 'isSelf') === [false, true], 'Each signs only their own box.');
+prAssert($ownBox[1]['signature'] === ['image' => 'data:image/png;base64,' . $png, 'width' => 1, 'height' => 1], 'The own signature is filled in.');
+// several people paid: still one box per part, the actor's own or whoever paid most
+$db->beginTransaction();
+$columns = 'owner_user_id, owner_name, department, title, status, total, paid_amount, approver_user_id, approver_name';
+foreach ([[31, 'Other Payer'], [31, 'Other Payer']] as $i => [$payerId, $payerName]) {
+    $db->prepare("INSERT INTO pr_requests ({$columns}, request_no, accountant_user_id, accountant_name) SELECT {$columns}, ?, ?, ? FROM pr_requests WHERE id = ?")
+        ->execute(["X-{$i}", $payerId, $payerName, $id]);
+    $db->prepare("INSERT INTO pr_logs (request_id, action, actor_user_id, actor_name, created_at) SELECT ?, action, actor_user_id, actor_name, created_at FROM pr_logs WHERE request_id = ? AND action = 'complete'")
+        ->execute([(int) $db->lastInsertId(), $id]);
+}
+foreach ([['Synthetic Accountant', 1, $accountant], ['Other Payer', 2, $director]] as [$name, $requests, $viewer]) {
+    $boxes = $store->paymentReport($today, $viewer)['signers'];
+    prAssert(array_column($boxes, 'part') === ['accountant', 'approver'] && $boxes[0]['name'] === $name && $boxes[0]['requests'] === $requests, "Wrong payer box: {$name}.");
+}
+$db->rollBack();
+// a month: its first and last moments count, the neighbours do not
+$db->beginTransaction();
+$paidAt = $db->prepare("UPDATE pr_logs SET created_at = ? WHERE request_id = ? AND action = 'complete'");
+foreach (['2025-12-31 23:59:59' => 0, '2026-01-01 00:00:00' => 1, '2026-01-31 23:59:59' => 1, '2026-02-01 00:00:00' => 0] as $at => $count) {
+    $paidAt->execute([$at, $id]);
+    prAssert(count($store->paymentReport('2026-01', $accountant)['rows']) === $count, "Wrong month for {$at}.");
+}
+$db->rollBack();
+$empty = $store->paymentReport('2020-01-01', $director);
+prAssert($empty['rows'] === [] && $empty['total'] === '0.00' && $empty['signers'] === [], 'A day without payments is empty.');
+
 // the director may approve their own request; files of another request cannot be removed through this one
 $own = $store->save($form(), $director)['id'];
-prAssert($store->request($own, $director)['requestNo'] === "EXP-{$year}-0002", 'The number must go up.');
+prAssert($store->request($own, $director)['requestNo'] === "PR-{$year}-0002", 'The number must go up.');
 prThrows(InvalidArgumentException::class, static function () use ($store, $form, $own, $director, $fileId): void {
     $store->save($form(['id' => $own, 'removeFileIds' => [$fileId]]), $director);
 }, 'Removed a file of another request.');
@@ -292,7 +334,12 @@ foreach (['submit', 'return', 'submit', 'head_approve', 'return', 'submit', 'hea
 }
 prAssert($store->request($test, $it)['can']['approve'] === true, 'AdminIT must be able to approve.');
 $act($test, 'approve', $it, ['accountantId' => 40]);
+$act($test, 'return', $it, ['note' => 'test']);
 $store->save($form(['id' => $test, 'title' => 'Edited by IT']), $it);
+foreach (['submit', 'head_approve', 'review'] as $step) {
+    $act($test, $step, $it);
+}
+$act($test, 'approve', $it, ['accountantId' => 40]);
 $act($test, 'complete', $it, ['paidAmount' => '51500', 'pvNo' => 'PV-2']);
 prAssert($store->request($test, $it)['status'] === 'done', 'AdminIT must be able to finish the flow.');
 // a request handled by a real accountant stays theirs
