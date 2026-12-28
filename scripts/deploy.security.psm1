@@ -141,6 +141,14 @@ function Assert-BackendManifest {
         $script:Allowed = @($candidate.files.path)
         $script:Release = $candidate.release
     }
+    if ($Manifest.release -ceq 'newerp-account-database-20261228') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-account-database-20261228.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '31E8EF66B382D67CADF7E24015CC27F4DCDE53DC72FD95BEBD2D26EBFED6B7A8') { throw 'Pinned account database manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Account database manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-extra-payment-slip-20261228') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-extra-payment-slip-20261228.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine 'CFF175A7F58726929E3DC7CD367D031E098D24727B276F412E2EB0A105B38F95') { throw 'Pinned extra payment slip manifest rejected.' }

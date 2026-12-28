@@ -1,0 +1,222 @@
+{
+  "application": "NEWERP Backend",
+  "release": "newerp-account-database-20261228",
+  "version": "newerp-account-database-20261228",
+  "target": {
+    "host": "kpattgroup.com",
+    "protocol": "ExplicitTls",
+    "port": 21,
+    "username": "dev-kpatt-backend@kpattgroup.com",
+    "remoteRoot": "/",
+    "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+  },
+  "files": [
+    {
+      "path": "objects/Permission.php",
+      "destination": "/objects/Permission.php",
+      "size": 5198,
+      "sha256": "5fcf4d5bd373a24d8881e3d2d67b70bd485f6a66fea8aa8fd30b8d7eaec4bcf7",
+      "classification": "runtime",
+      "uploadOrder": 1,
+      "rollbackOrder": 23
+    },
+    {
+      "path": "objects/AccountDutyStore.php",
+      "destination": "/objects/AccountDutyStore.php",
+      "size": 3636,
+      "sha256": "871d83c8e989b19db0f07d2cf44ad31a750cf92bae534bfdea9070b554c3d1bb",
+      "classification": "runtime",
+      "uploadOrder": 2,
+      "rollbackOrder": 22
+    },
+    {
+      "path": "objects/VehicleBankAccountStore.php",
+      "destination": "/objects/VehicleBankAccountStore.php",
+      "size": 10763,
+      "sha256": "8d76cf51f437cd2f99cc1b26c877bc8915ae4b675bfa6a38fef5e5c14da7a9c9",
+      "classification": "runtime",
+      "uploadOrder": 3,
+      "rollbackOrder": 21
+    },
+    {
+      "path": "config/erp_database.php",
+      "destination": "/config/erp_database.php",
+      "size": 7487,
+      "sha256": "eab6eeddde4fe1e165ad6e0a794c813537319f7bd65fd8648a7efee5ebaa4caf",
+      "classification": "runtime",
+      "uploadOrder": 4,
+      "rollbackOrder": 20
+    },
+    {
+      "path": "config/authorization.php",
+      "destination": "/config/authorization.php",
+      "size": 4977,
+      "sha256": "226cac3bb6742491a2d387cc1ac640d20fcd3e79f37b7b863a61a8a2503cfc15",
+      "classification": "runtime",
+      "uploadOrder": 5,
+      "rollbackOrder": 19
+    },
+    {
+      "path": "objects/PaymentRequestInput.php",
+      "destination": "/objects/PaymentRequestInput.php",
+      "size": 10529,
+      "sha256": "edc385c77104d0002bd52f9c774d5069688013d9cc314013687fa0445c57f1c0",
+      "classification": "runtime",
+      "uploadOrder": 6,
+      "rollbackOrder": 18
+    },
+    {
+      "path": "objects/PaymentRequestStore.php",
+      "destination": "/objects/PaymentRequestStore.php",
+      "size": 31573,
+      "sha256": "d087748afbe145db44a4c7d7fff46ac573c4dd5422ee4b39e75bd85054a79bb6",
+      "classification": "runtime",
+      "uploadOrder": 7,
+      "rollbackOrder": 17
+    },
+    {
+      "path": "objects/PaymentDashboardStore.php",
+      "destination": "/objects/PaymentDashboardStore.php",
+      "size": 8345,
+      "sha256": "b5ab05a2f9104e5d09256c9ae4042b72d43971ab452401b4c50af77b26550d32",
+      "classification": "runtime",
+      "uploadOrder": 8,
+      "rollbackOrder": 16
+    },
+    {
+      "path": "objects/PaymentRequestEndpoint.php",
+      "destination": "/objects/PaymentRequestEndpoint.php",
+      "size": 4665,
+      "sha256": "e5c2b53a961d38a40d80e131487256cac280734c038d9970dd56762f0d5ef2c8",
+      "classification": "runtime",
+      "uploadOrder": 9,
+      "rollbackOrder": 15
+    },
+    {
+      "path": "payment-request/action.php",
+      "destination": "/payment-request/action.php",
+      "size": 707,
+      "sha256": "eb921c8bf847fc9f7e8e7fa7b38fd0ea8f35c72c4c83a689c8a79a2d691b258d",
+      "classification": "runtime",
+      "uploadOrder": 10,
+      "rollbackOrder": 14
+    },
+    {
+      "path": "payment-request/requests.php",
+      "destination": "/payment-request/requests.php",
+      "size": 663,
+      "sha256": "b58e10ab93bc3309f82fe253375b2098875c0768fc932fbf03c333d44163927f",
+      "classification": "runtime",
+      "uploadOrder": 11,
+      "rollbackOrder": 13
+    },
+    {
+      "path": "payment-dashboard/summary.php",
+      "destination": "/payment-dashboard/summary.php",
+      "size": 576,
+      "sha256": "e0362c9207cee39683416f1a12643003b060c3a1a196b6c0e33bf8716ef1b03d",
+      "classification": "runtime",
+      "uploadOrder": 12,
+      "rollbackOrder": 12
+    },
+    {
+      "path": "payment-dashboard/budgets.php",
+      "destination": "/payment-dashboard/budgets.php",
+      "size": 596,
+      "sha256": "5ab5f1c6684943b0bf893fb57565535263f0928cf82d5a4e86381125db28065e",
+      "classification": "runtime",
+      "uploadOrder": 13,
+      "rollbackOrder": 11
+    },
+    {
+      "path": "op-access/account-users.php",
+      "destination": "/op-access/account-users.php",
+      "size": 542,
+      "sha256": "9e38fbf9a6d4af5aece890de17b8475e7dd8f0d60d102483145db47863d7d420",
+      "classification": "runtime",
+      "uploadOrder": 14,
+      "rollbackOrder": 10
+    },
+    {
+      "path": "op-access/account-user.php",
+      "destination": "/op-access/account-user.php",
+      "size": 640,
+      "sha256": "6a0b2ca99d360d6897d89f568680f8fc3350becc4605e1cbbc40915e86fff2e3",
+      "classification": "runtime",
+      "uploadOrder": 15,
+      "rollbackOrder": 9
+    },
+    {
+      "path": "op-access/account-transfer.php",
+      "destination": "/op-access/account-transfer.php",
+      "size": 656,
+      "sha256": "c3cddbe26302bf0b419837dbd0908837013ea6b106c4fe1e7fb1e6e4b3990ed2",
+      "classification": "runtime",
+      "uploadOrder": 16,
+      "rollbackOrder": 8
+    },
+    {
+      "path": "vehicle/bank-accounts.php",
+      "destination": "/vehicle/bank-accounts.php",
+      "size": 536,
+      "sha256": "4d05acbe0673743fe74c7879d73eb556124e679d1f6fef7447a7981928c2f1d6",
+      "classification": "runtime",
+      "uploadOrder": 17,
+      "rollbackOrder": 7
+    },
+    {
+      "path": "vehicle/bank-account-history.php",
+      "destination": "/vehicle/bank-account-history.php",
+      "size": 606,
+      "sha256": "d6af92fedad1f1eccd952c376b996630f5702e505840120059a934441fe648ae",
+      "classification": "runtime",
+      "uploadOrder": 18,
+      "rollbackOrder": 6
+    },
+    {
+      "path": "vehicle/bank-account-save.php",
+      "destination": "/vehicle/bank-account-save.php",
+      "size": 621,
+      "sha256": "1fcb259dcc79ee2da91e8398337f2562a44662353d5b5b7ae87aff7989a88acc",
+      "classification": "runtime",
+      "uploadOrder": 19,
+      "rollbackOrder": 5
+    },
+    {
+      "path": "vehicle/bank-account-delete.php",
+      "destination": "/vehicle/bank-account-delete.php",
+      "size": 708,
+      "sha256": "165fb4da14a2b91bbacb9920bc6f83807b87fdf9fa0f3e82e0dc9950acd66347",
+      "classification": "runtime",
+      "uploadOrder": 20,
+      "rollbackOrder": 4
+    },
+    {
+      "path": "account/profile.php",
+      "destination": "/account/profile.php",
+      "size": 5880,
+      "sha256": "8219b5e3fc2601467ac036686b8e2fd157dbe83db4c79fbc972ca07e9e28eb4c",
+      "classification": "runtime",
+      "uploadOrder": 21,
+      "rollbackOrder": 3
+    },
+    {
+      "path": "auth/microsoft-profile-exchange.php",
+      "destination": "/auth/microsoft-profile-exchange.php",
+      "size": 5988,
+      "sha256": "f42d32d839ab535deda6c6342340e2effda328797d5dab052e936f4b9817102e",
+      "classification": "runtime",
+      "uploadOrder": 22,
+      "rollbackOrder": 2
+    },
+    {
+      "path": "config/api_routes.php",
+      "destination": "/config/api_routes.php",
+      "size": 19674,
+      "sha256": "d66e5ef5d79bff107c92e812de66f8f9ada043b5dcf4e7b0a996878c77db83c6",
+      "classification": "runtime",
+      "uploadOrder": 23,
+      "rollbackOrder": 1
+    }
+  ]
+}
