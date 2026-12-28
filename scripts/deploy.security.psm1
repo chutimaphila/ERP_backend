@@ -141,6 +141,14 @@ function Assert-BackendManifest {
         $script:Allowed = @($candidate.files.path)
         $script:Release = $candidate.release
     }
+    if ($Manifest.release -ceq 'newerp-fuel-confirm-20261228') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-fuel-confirm-20261228.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '1738CD16C43D1BCA42B71FD7509D0E48A46FE98D909B210A2DA70E768537D5B8') { throw 'Pinned fuel confirm manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Fuel confirm manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-extra-numbers-20261228') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-extra-numbers-20261228.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '374A72A993FFA5D01E923AE4D733A1783C40CA90222DC8DF6629F69D0E696CCA') { throw 'Pinned extra numbers manifest rejected.' }
