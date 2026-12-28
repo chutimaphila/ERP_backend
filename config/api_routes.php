@@ -155,6 +155,8 @@ return [
     '/api/account-access/user' => ['file' => __DIR__ . '/../op-access/account-user.php', 'method' => 'POST'],
     '/api/account-access/approvers' => ['file' => __DIR__ . '/../op-access/approvers.php', 'method' => 'GET'],
     '/api/account-access/approver' => ['file' => __DIR__ . '/../op-access/approver.php', 'method' => 'POST'],
+    '/api/account-access/accounts' => ['file' => __DIR__ . '/../op-access/accounts.php', 'method' => 'GET'],
+    '/api/account-access/account' => ['file' => __DIR__ . '/../op-access/account.php', 'method' => 'POST'],
     '/api/account-access/transfer' => ['file' => __DIR__ . '/../op-access/account-transfer.php', 'method' => 'POST'],
     '/api/vehicle/bank-accounts' => ['file' => __DIR__ . '/../vehicle/bank-accounts.php', 'method' => 'GET'],
     '/api/vehicle/bank-account/history' => ['file' => __DIR__ . '/../vehicle/bank-account-history.php', 'method' => 'GET'],

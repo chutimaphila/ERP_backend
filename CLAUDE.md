@@ -26,6 +26,7 @@
 - fuel.read / fuel.write (จัดการน้ำมัน, docs/fuel-api.md): Account, Admin, AdminHR, Managing Director, AdminIT. Writes need Origin + CSRF. Handlers live in trip/fuel_*.php. Never ask for or store the fuel card PIN.
 - payment_request.use (ใบเบิกเงิน, docs/payment-request-api.md): every role; objects/PaymentRequestStore.php decides who sees and does what per request: only the owner, the department head while it waits for them, Account users with the review duty, Managing Director and the chosen accountant see it. The head follows from users.posit; stand-ins and the Managing Director in charge are chosen in pr_approvers (objects/PaymentApprovers.php). Writes need Origin + CSRF. AdminIT plays every part only where APP_ENV=local.
 - Duties of Account users (review, pay, spending; docs/account-access-api.md) are data, set by the Managing Director with op_access.manage, not roles in config/authorization.php.
+- Approved exception (user decision 2026-12-28): op_access.manage (Managing Director, AdminIT) changes role and posit in kpattgroup_user.users, deletes and restores accounts, only through objects/UserAccountStore.php. The legacy ERP signs in with the same table.
 - payee.read / payee.write (ข้อมูลผู้รับเงิน, docs/vehicle-bank-account-api.md): Account writes, Managing Director and AdminIT read. Never writes vehicles_data.
 
 ## Feature flags: keep off

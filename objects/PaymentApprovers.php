@@ -6,7 +6,8 @@ require_once __DIR__ . '/PaymentDashboardStore.php';
 
 /**
  * Who approves the payment requests of each department (docs/payment-request-api.md).
- * Head = the people with the highest position there, plus a stand-in named by the Managing Director. A department with only Staff has none.
+ * Head = the people with the highest position there, plus a stand-in: a Managing Director (user decision 2026-12-28).
+ * A department with only Staff and no stand-in has none.
  * Director = the Managing Director in charge, chosen by the Managing Directors themselves; not chosen = any of them.
  * Departments are those of the spending dashboard: Admin and AdminHR are one (HR&GA).
  */
@@ -73,7 +74,6 @@ final class PaymentApprovers
                 return [
                     'department' => $department,
                     'heads' => $this->topPeople($department),
-                    'people' => $this->people()[$department] ?? [],
                     'standInUserId' => $standIn['userId'] ?? null,
                     'directorUserId' => $director['userId'] ?? null,
                     'changedBy' => $row['set_by_name'] ?? null,
@@ -94,8 +94,9 @@ final class PaymentApprovers
         if (!is_string($department) || !in_array($department, $this->departments($roles), true)) {
             throw new InvalidArgumentException('Unknown department.');
         }
-        $standIn = $this->choice($body['standInUserId'] ?? null, $this->people()[$department] ?? [], 'standInUserId');
-        $director = $this->choice($body['directorUserId'] ?? null, $this->people()[self::DIRECTOR_ROLE] ?? [], 'directorUserId');
+        $directors = $this->people()[self::DIRECTOR_ROLE] ?? [];
+        $standIn = $this->choice($body['standInUserId'] ?? null, $directors, 'standInUserId');
+        $director = $this->choice($body['directorUserId'] ?? null, $directors, 'directorUserId');
         $this->db->prepare(
             'INSERT INTO pr_approvers (department, stand_in_user_id, stand_in_name, director_user_id, director_name, set_by_user_id, set_by_name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
         )->execute([
@@ -141,10 +142,10 @@ final class PaymentApprovers
         return [];
     }
 
-    /** Someone who left the department no longer stands in. */
+    /** Someone who is no longer a Managing Director no longer stands in. */
     private function standIn(string $department): ?array
     {
-        return $this->find($this->people()[$department] ?? [], $this->chosen()[$department]['stand_in_user_id'] ?? null);
+        return $this->find($this->people()[self::DIRECTOR_ROLE] ?? [], $this->chosen()[$department]['stand_in_user_id'] ?? null);
     }
 
     /** @param list<array> $people @param mixed $userId */

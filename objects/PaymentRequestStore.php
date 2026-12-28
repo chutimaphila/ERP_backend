@@ -488,14 +488,13 @@ final class PaymentRequestStore
         return $heads === [] ? $this->isDirectorOf($row, $actor) : $this->isTester($actor) || in_array($actor['id'], array_column($heads, 'userId'), true);
     }
 
-    /** Staff need their head, except someone who stands in for the head, and departments with only Staff (user decision 2026-12-28). */
+    /** Staff need their head or stand-in; a department with neither skips the step (user decision 2026-12-28). */
     private function needsHead(array $row, array $owner): bool
     {
         if ($this->isTester($owner)) {
             return true; // one person tests all five steps
         }
-        $heads = $this->approvers->heads($row['department']);
-        return $heads !== [] && !PaymentApprovers::isSenior($owner['posit'] ?? '') && !in_array($owner['id'], array_column($heads, 'userId'), true);
+        return !PaymentApprovers::isSenior($owner['posit'] ?? '') && $this->approvers->heads($row['department']) !== [];
     }
 
     /** @return list<string> the people whose approval it waits for */

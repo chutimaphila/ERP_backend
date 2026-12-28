@@ -341,16 +341,16 @@ foreach ([$head, $user(54, 'Operation', 'Operation Supervisor', [], ' Supervisor
 // the Managing Directors choose a stand-in and who is in charge; HR&GA = Admin and AdminHR
 $roles = array_keys(require __DIR__ . '/../config/authorization.php');
 $store->saveApprover(['department' => 'HR&GA', 'standInUserId' => null, 'directorUserId' => 21], $roles, $director);
-$store->saveApprover(['department' => 'Maintenance', 'standInUserId' => 61, 'directorUserId' => null], $roles, $director);
+$store->saveApprover(['department' => 'Maintenance', 'standInUserId' => 21, 'directorUserId' => null], $roles, $director);
 foreach ([null, ['department' => 'Admin'], ['department' => 'Managing Director'], ['department' => 'Safety', 'directorUserId' => 51], ['department' => 'Safety', 'directorUserId' => '21'],
-    ['department' => 'Maintenance', 'standInUserId' => 51], ['department' => 'Operation', 'standInUserId' => 50]] as $bad) {
+    ['department' => 'Maintenance', 'standInUserId' => 61], ['department' => 'Operation', 'standInUserId' => 50]] as $bad) {
     prThrows(InvalidArgumentException::class, static function () use ($store, $bad, $roles, $director): void { $store->saveApprover($bad, $roles, $director); }, 'Saved approver ' . json_encode($bad));
 }
 prThrows(PaymentRequestForbidden::class, static function () use ($store, $roles, $head): void { $store->saveApprover(['department' => 'Operation'], $roles, $head); }, 'Someone else chose approvers.');
 $access = $store->approverAccess($roles, $director);
 $rows = array_column($access['departments'], null, 'department');
 prAssert($access['canEdit'] === true && array_column($access['directors'], 'userId') === [21, 20] && !isset($rows['Managing Director'], $rows['Admin']), 'Wrong approver page.');
-prAssert(array_column($rows['Operation']['heads'], 'userId') === [51] && $rows['Maintenance']['heads'] === [] && $rows['Maintenance']['standInUserId'] === 61
+prAssert(array_column($rows['Operation']['heads'], 'userId') === [51] && $rows['Maintenance']['heads'] === [] && $rows['Maintenance']['standInUserId'] === 21
     && $rows['HR&GA']['directorUserId'] === 21 && $rows['HR&GA']['changedBy'] === 'Synthetic Director' && $rows['Safety']['changedAt'] === null, 'Wrong approver rows.');
 
 // only Staff there: straight to Account, and the director in charge approves once
@@ -366,15 +366,19 @@ prAssert($todo($adminRequest, $director) === true && $todo($adminRequest, $admin
 $act($adminRequest, 'approve', $director, ['accountantId' => 30]);
 prAssert($todo($adminRequest, $accountant) === true && $store->request($adminRequest, $adminDirector)['can']['assign'] === false, 'Wrong rights after approval.');
 
-// a stand-in approves for the others and skips the step for their own request
+// a Managing Director stands in: alone where there is no head, beside the head elsewhere
 $fixer = $user(60, 'Maintenance', 'Fixer One');
-$standIn = $user(61, 'Maintenance', 'Fixer Two');
 $fixRequest = $send($fixer);
-prAssert($store->request($fixRequest, $fixer)['waitingFor'] === ['Fixer Two'] && $todo($fixRequest, $standIn) === true, 'It waits for the stand-in.');
-prAssert($store->request($send($standIn), $standIn)['status'] === 'submitted', 'The stand-in must not approve their own request.');
-$store->saveApprover(['department' => 'Maintenance', 'standInUserId' => null, 'directorUserId' => 21], $roles, $director);
-prAssert($todo($fixRequest, $standIn) === null && $todo($fixRequest, $adminDirector) === true && $todo($fixRequest, $director) === false, 'Without a head left, the director in charge takes over.');
-$act($fixRequest, 'head_approve', $adminDirector);
+prAssert($store->request($fixRequest, $fixer)['waitingFor'] === ['Admin Director'] && $todo($fixRequest, $adminDirector) === true && $todo($fixRequest, $director) === false, 'It waits for the stand-in.');
+$store->saveApprover(['department' => 'Operation', 'standInUserId' => 21, 'directorUserId' => null], $roles, $director);
+$operationStaff = $user(52, 'Operation', 'Operation Staff');
+$shared = $send($operationStaff);
+prAssert($store->request($shared, $operationStaff)['waitingFor'] === ['Synthetic Head', 'Admin Director'], 'Head and stand-in may both approve.');
+$act($shared, 'head_approve', $adminDirector);
+prAssert($store->request($shared, $operationStaff)['headName'] === 'Admin Director', 'The stand-in approved.');
+$store->saveApprover(['department' => 'Maintenance', 'standInUserId' => null, 'directorUserId' => 20], $roles, $director);
+prAssert($todo($fixRequest, $director) === true && $todo($fixRequest, $adminDirector) === false, 'Without a head left, the director in charge takes over.');
+$act($fixRequest, 'head_approve', $director);
 
 // Production: AdminIT is an ordinary user
 $live = new PaymentRequestStore($db, $db, false);
