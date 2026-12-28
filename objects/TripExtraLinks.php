@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/TripManagement.php';
+require_once __DIR__ . '/TripExtraSlips.php';
 
 /**
  * "ลิงก์รถเสริม" (OPERATION CONTROL, 2026-12-22): an extra vehicle (รถเสริม) is driven by an outside driver with no
@@ -109,6 +110,7 @@ final class TripExtraLinks
                 'total' => self::count($vehicle, 'total'),
                 'rounds' => $rounds,
                 'link' => self::link($vehicle['link'] ?? null),
+                'slip' => TripExtraSlips::mark($vehicle['slip'] ?? null), // ใบส่งบัญชี (2026-12-28)
             ];
         }
 

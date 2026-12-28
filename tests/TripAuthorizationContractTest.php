@@ -24,6 +24,8 @@ $expected = [
     '/api/trip/extra-link' => ['POST', 'extra_link_create.php', 'Permission::TRIP_CONFIRM'],
     '/api/trip/extra-link/show' => ['POST', 'extra_link_show.php', 'Permission::TRIP_CONFIRM'],
     '/api/trip/extra-link/revoke' => ['POST', 'extra_link_revoke.php', 'Permission::TRIP_CONFIRM'],
+    '/api/trip/extra-slip' => ['POST', 'extra_slip_save.php', 'Permission::TRIP_CONFIRM'],
+    '/api/trip/extra-slip/show' => ['POST', 'extra_slip_show.php', 'Permission::TRIP_CONFIRM'],
 ];
 $assertions = 0;
 foreach ($expected as $path => [$method, $file, $permission]) {
@@ -54,6 +56,23 @@ foreach (['unlock.php', 'confirm.php', 'confirm_many.php', 'cut.php', 'extra_lin
     tripContractAssert(strpos($unlock, "'by' => TripManagement::unlockedBy(\$user)") !== false, "{$file} must take \"by\" from the server session, not the client.");
     $assertions++;
 }
+
+// the payment slip (2026-12-28): body with the browser checks → factory scope → KPN DRIVER
+$common = (string) file_get_contents(__DIR__ . '/../trip/extra_slip_common.php');
+foreach (['AuthRequestSecurity::hasTrustedOrigin()', 'AuthRequestSecurity::hasJsonContentType()', 'AuthSession::verifyCsrfToken('] as $check) {
+    tripContractAssert(strpos($common, $check) !== false && strpos($common, $check) < strpos($common, "file_get_contents('php://input'"), "extra_slip_common.php is missing {$check}.");
+    $assertions++;
+}
+foreach (['extra_slip_save.php', 'extra_slip_show.php'] as $file) {
+    $source = (string) file_get_contents(__DIR__ . '/../trip/' . $file);
+    $steps = array_map(static function (string $step) use ($source) { return strpos($source, $step); }, ['requireTripPermission(', 'extraSlipBody()', 'extraSlipRequireFactory(', 'requireKpnDriverService()', 'extraSlipAnswer(']);
+    $sorted = $steps;
+    sort($sorted);
+    tripContractAssert(!in_array(false, $steps, true) && $steps === $sorted, "{$file} runs its checks in the wrong order.");
+    $assertions++;
+}
+tripContractAssert(strpos((string) file_get_contents(__DIR__ . '/../trip/extra_slip_save.php'), "'by' => TripManagement::unlockedBy(\$user)") !== false, 'extra_slip_save.php must take "by" from the server session.');
+$assertions++;
 
 $policy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/authorization.php');
 $tripPermissions = [Permission::TRIP_READ, Permission::TRIP_UNLOCK, Permission::TRIP_CONFIRM, Permission::TRIP_CUT];
