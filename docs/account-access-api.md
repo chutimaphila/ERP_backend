@@ -21,3 +21,12 @@ A duty counts only while the user's role is `Account`. A user may hold several. 
 - Removing `pay` from someone with unpaid requests returns 409: transfer them first.
 - Someone who left the Account department stays in the list (`inDepartment` false) while they hold unpaid requests.
 - Each transferred request gets an `assign` line in its log. Changes of duties are not logged; a row keeps who granted it and when.
+
+## Approvers per department (แท็บ ผู้ดูแลแผนก)
+
+Table `pr_approvers`: one new row per change, the newest row of a department counts, the older ones are the history. The rules are in docs/payment-request-api.md.
+
+| Route | Method | Input |
+|---|---|---|
+| `/api/account-access/approvers` | GET | none; `canEdit`, `directors[]`, `departments[]` (`heads`, `people`, `standInUserId`, `directorUserId`, `changedBy`, `changedAt`) |
+| `/api/account-access/approver` | POST JSON | `department`, `standInUserId`, `directorUserId` (null = nobody chosen); Managing Director only, otherwise 403 |

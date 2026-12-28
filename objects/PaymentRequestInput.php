@@ -7,7 +7,7 @@ final class PaymentRequestInput
 {
     public const EXPENSE_TYPES = ['vehicle', 'allowance', 'salary', 'bonus', 'internal', 'other'];
     public const PAY_METHODS = ['cash', 'transfer'];
-    public const ACTIONS = ['submit', 'review', 'return', 'approve', 'assign', 'start', 'complete'];
+    public const ACTIONS = ['submit', 'head_approve', 'review', 'return', 'approve', 'assign', 'complete'];
     private const MAX_ITEMS = 100;
     private const MAX_FILES = 50;
     /** satang; keeps every amount inside DECIMAL(14,2) */
@@ -118,7 +118,7 @@ final class PaymentRequestInput
 
     /**
      * @param mixed $body
-     * @return array{id:int, action:string, note:?string, accountantId:?int, paidAmount:?string}
+     * @return array{id:int, action:string, note:?string, accountantId:?int, paidAmount:?string, pvNo:?string}
      */
     public static function action($body): array
     {
@@ -131,12 +131,17 @@ final class PaymentRequestInput
         if ($paid === 0) {
             throw new InvalidArgumentException('paidAmount is required to complete a request.');
         }
+        $pvNo = $action === 'complete' ? self::text($body['pvNo'] ?? null, 'pvNo', 50) : null;
+        if ($action === 'complete' && $pvNo === null) {
+            throw new InvalidArgumentException('pvNo is required to complete a request.');
+        }
         return [
             'id' => self::id($body['id'] ?? null),
             'action' => $action,
             'note' => self::text($body['note'] ?? null, 'note', 1000),
             'accountantId' => in_array($action, ['approve', 'assign'], true) ? self::id($body['accountantId'] ?? null, 'accountantId') : null,
             'paidAmount' => $paid === null ? null : self::decimal($paid),
+            'pvNo' => $pvNo,
         ];
     }
 

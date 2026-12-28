@@ -38,7 +38,7 @@ $db->exec("INSERT INTO kpattgroup_user.users VALUES (30, 'Synthetic Accountant',
 $db->exec('CREATE TABLE pr_counters (year_be INTEGER PRIMARY KEY, last_no INTEGER)');
 $db->exec('CREATE TABLE pr_requests (id INTEGER PRIMARY KEY, request_no TEXT UNIQUE, status TEXT, title TEXT, owner_user_id INTEGER, owner_name TEXT, ' .
     'owner_position TEXT, department TEXT, expense_type TEXT, expense_type_other TEXT, pay_method TEXT, bank_name TEXT, account_name TEXT, ' .
-    'account_number TEXT, due_date TEXT, total TEXT, reviewer_user_id INTEGER, reviewer_name TEXT, approver_user_id INTEGER, approver_name TEXT, accountant_user_id INTEGER, accountant_name TEXT, paid_amount TEXT, created_at TEXT, ' .
+    'account_number TEXT, due_date TEXT, total TEXT, head_user_id INTEGER, head_name TEXT, reviewer_user_id INTEGER, reviewer_name TEXT, approver_user_id INTEGER, approver_name TEXT, accountant_user_id INTEGER, accountant_name TEXT, paid_amount TEXT, pv_no TEXT, created_at TEXT, ' .
     'updated_at TEXT, submitted_at TEXT)');
 $db->exec('CREATE TABLE pr_items (id INTEGER PRIMARY KEY, request_id INTEGER, line_no INTEGER, description TEXT, quantity TEXT, unit_price TEXT, amount TEXT, remark TEXT)');
 $db->exec('CREATE TABLE pr_files (id INTEGER PRIMARY KEY, request_id INTEGER, original_name TEXT, stored_name TEXT, mime_type TEXT, size INTEGER, ' .
@@ -48,11 +48,17 @@ $db->exec('CREATE TABLE pr_logs (id INTEGER PRIMARY KEY, request_id INTEGER, act
 $db->exec('CREATE TABLE account_duties (user_id INTEGER, duty TEXT, granted_by_user_id INTEGER, granted_by_name TEXT, granted_at TEXT, PRIMARY KEY (user_id, duty))');
 $db->exec("INSERT INTO kpattgroup_user.users VALUES (33, 'Synthetic Reviewer', 'Account', 'Supervisor')");
 
-$user = static function (int $id, string $role, string $name, array $duties = []): array {
-    return ['id' => $id, 'role' => $role, 'name' => $name, 'posit' => 'Staff', 'duties' => $duties];
+$db->exec('CREATE TABLE pr_approvers (id INTEGER PRIMARY KEY, department TEXT, stand_in_user_id INTEGER, stand_in_name TEXT, director_user_id INTEGER, director_name TEXT, ' .
+    'set_by_user_id INTEGER, set_by_name TEXT, created_at TEXT)');
+// Operation: the unnamed Manager does not count, so the Assist Manager is the head, not the Supervisor
+$db->exec("INSERT INTO kpattgroup_user.users VALUES (20, 'Synthetic Director', 'Managing Director', 'General Manager'), (21, 'Admin Director', 'Managing Director', 'General Manager'), " .
+    "(50, '', 'Operation', 'Manager'), (51, 'Synthetic Head', 'Operation', 'Assist Manager'), (52, 'Operation Staff', 'Operation', 'Staff'), (54, 'Operation Supervisor', 'Operation', 'Supervisor'), " .
+    "(53, 'Admin Staff', 'Admin', 'Staff'), (55, 'HR Staff', 'AdminHR', 'Staff'), (60, 'Fixer One', 'Maintenance', 'Staff'), (61, 'Fixer Two', 'Maintenance', 'Staff')");
+$user = static function (int $id, string $role, string $name, array $duties = [], string $posit = 'Staff'): array {
+    return ['id' => $id, 'role' => $role, 'name' => $name, 'posit' => $posit, 'duties' => $duties];
 };
 $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Bangkok')))->format('Y-m-d');
-$owner = $user(10, 'Marketing', 'Synthetic Owner');
+$owner = $user(10, 'Marketing', 'Synthetic Owner', [], 'Supervisor'); // senior: straight to Account
 $colleague = $user(11, 'Marketing', 'Synthetic Colleague');
 $stranger = $user(12, 'Safety', 'Synthetic Stranger');
 $director = $user(20, 'Managing Director', 'Synthetic Director');
@@ -71,7 +77,7 @@ $body = [
 $form = static function (array $change = []) use ($body): array {
     return PaymentRequestInput::form(array_merge($body, $change));
 };
-$store = new PaymentRequestStore($db, $db);
+$store = new PaymentRequestStore($db, $db, true);
 // the Managing Director gives out the duties
 $store->saveDuties(['userId' => 30, 'duties' => ['pay']], $director);
 $store->saveDuties(['userId' => 31, 'duties' => ['pay', 'spending', 'pay']], $director);
@@ -107,8 +113,8 @@ prAssert(PaymentRequestInput::fileName("..\\x/ใบเสร็จ\r\n\"1\".pdf
 $id = $store->save($form(), $owner)['id'];
 $year = (int) (new DateTimeImmutable('now', new DateTimeZone('Asia/Bangkok')))->format('Y') + 543;
 $draft = $store->request($id, $owner);
-prAssert($draft['requestNo'] === "EXP-{$year}-0001" && $draft['department'] === 'Marketing' && $draft['ownerPosition'] === 'Staff', 'Wrong new draft.');
-prAssert($draft['can'] === ['edit' => true, 'submit' => true, 'review' => false, 'return' => false, 'approve' => false, 'assign' => false, 'start' => false, 'complete' => false], 'Wrong owner rights.');
+prAssert($draft['requestNo'] === "EXP-{$year}-0001" && $draft['department'] === 'Marketing' && $draft['ownerPosition'] === 'Supervisor', 'Wrong new draft.');
+prAssert($draft['can'] === ['edit' => true, 'submit' => true, 'headApprove' => false, 'review' => false, 'return' => false, 'approve' => false, 'assign' => false, 'complete' => false], 'Wrong owner rights.');
 foreach ([$colleague, $director, $accountant, $reviewer, $stranger] as $actor) {
     prThrows(PaymentRequestNotFound::class, static function () use ($store, $id, $actor): void { $store->request($id, $actor); }, 'A draft is private.');
     prAssert($store->listRequests($actor) === [], 'A draft leaked into a list.');
@@ -144,11 +150,11 @@ prThrows(PaymentRequestNotFound::class, static function () use ($store, $form, $
 prThrows(PaymentRequestForbidden::class, static function () use ($store, $form, $id, $director): void { $store->save($form(['id' => $id]), $director); }, 'The director edited.');
 prThrows(PaymentRequestNotFound::class, static function () use ($act, $id, $colleague): void { $act($id, 'approve', $colleague, ['accountantId' => 30]); }, 'A colleague approved.');
 prThrows(PaymentRequestConflict::class, static function () use ($act, $id, $director): void { $act($id, 'approve', $director, ['accountantId' => 30]); }, 'Approved before the review.');
-prThrows(PaymentRequestConflict::class, static function () use ($act, $id, $director): void { $act($id, 'return', $director); }, 'The director returned before the review.');
+prThrows(PaymentRequestConflict::class, static function () use ($act, $id, $director): void { $act($id, 'return', $director, ['note' => 'x']); }, 'The director returned before the review.');
 prThrows(PaymentRequestForbidden::class, static function () use ($act, $id, $director): void { $act($id, 'review', $director); }, 'The director reviewed.');
 
 // the reviewer edits with a log, but not the pay-by date, then passes it on
-prAssert($store->request($id, $reviewer)['can'] === ['edit' => true, 'submit' => false, 'review' => true, 'return' => true, 'approve' => false, 'assign' => false, 'start' => false, 'complete' => false], 'Wrong reviewer rights.');
+prAssert($store->request($id, $reviewer)['can'] === ['edit' => true, 'submit' => false, 'headApprove' => false, 'review' => true, 'return' => true, 'approve' => false, 'assign' => false, 'complete' => false], 'Wrong reviewer rights.');
 $store->save($form(['id' => $id, 'title' => 'Reviewed booth', 'dueDate' => '2099-01-01']), $reviewer);
 $reviewed = $store->request($id, $reviewer);
 prAssert($reviewed['dueDate'] === $today, 'The reviewer changed the pay-by date.');
@@ -157,12 +163,13 @@ prThrows(PaymentRequestIncomplete::class, static function () use ($store, $form,
 $act($id, 'review', $reviewer, ['note' => 'checked']);
 prAssert($store->request($id, $owner)['reviewerName'] === 'Synthetic Reviewer' && $store->request($id, $owner)['status'] === 'reviewed', 'Review not stored.');
 foreach (['return', 'review'] as $late) {
-    prThrows(PaymentRequestConflict::class, static function () use ($act, $id, $reviewer, $late): void { $act($id, $late, $reviewer); }, "The reviewer may not {$late} after the review.");
+    prThrows(PaymentRequestConflict::class, static function () use ($act, $id, $reviewer, $late): void { $act($id, $late, $reviewer, ['note' => 'x']); }, "The reviewer may not {$late} after the review.");
 }
 prThrows(PaymentRequestConflict::class, static function () use ($store, $form, $id, $reviewer): void { $store->save($form(['id' => $id]), $reviewer); }, 'Edited after the review.');
 
-// return without a note, fix, send again: it is reviewed again
-$act($id, 'return', $director);
+// return with a reason, fix, send again: it is reviewed again
+prThrows(PaymentRequestIncomplete::class, static function () use ($act, $id, $director): void { $act($id, 'return', $director, ['note' => ' ']); }, 'Returned without a reason.');
+$act($id, 'return', $director, ['note' => 'fix it']);
 prAssert($store->request($id, $owner)['can']['submit'] === true, 'The owner must be able to resend.');
 $store->save($form(['id' => $id, 'title' => 'Synthetic booth v2']), $owner);
 $act($id, 'submit', $owner);
@@ -177,13 +184,13 @@ foreach ([10, 32, 33, 999] as $wrong) {
     prThrows(InvalidArgumentException::class, static function () use ($act, $id, $director, $wrong): void { $act($id, 'approve', $director, ['accountantId' => $wrong]); }, 'Wrong accountant accepted.');
 }
 $act($id, 'approve', $director, ['accountantId' => 30, 'note' => 'ok']);
-prThrows(PaymentRequestConflict::class, static function () use ($act, $id, $director): void { $act($id, 'return', $director); }, 'Returned after approval.');
+prThrows(PaymentRequestConflict::class, static function () use ($act, $id, $director): void { $act($id, 'return', $director, ['note' => 'x']); }, 'Returned after approval.');
 prThrows(PaymentRequestConflict::class, static function () use ($store, $form, $id, $owner): void { $store->save($form(['id' => $id]), $owner); }, 'The owner edited after approval.');
 
 // Account department: only the chosen user (and the reviewer) sees it
-prAssert($store->request($id, $accountant)['can'] === ['edit' => true, 'submit' => false, 'review' => false, 'return' => false, 'approve' => false, 'assign' => false, 'start' => true, 'complete' => true], 'Wrong accountant rights.');
+prAssert($store->request($id, $accountant)['can'] === ['edit' => true, 'submit' => false, 'headApprove' => false, 'review' => false, 'return' => false, 'approve' => false, 'assign' => false, 'complete' => true], 'Wrong accountant rights.');
 prAssert($store->request($id, $accountant)['accountNumber'] === '0001234567', 'The accountant pays, so sees the number.');
-prThrows(PaymentRequestNotFound::class, static function () use ($act, $id, $otherAccountant): void { $act($id, 'start', $otherAccountant); }, 'Another accountant started it.');
+prThrows(PaymentRequestNotFound::class, static function () use ($act, $id, $otherAccountant): void { $act($id, 'complete', $otherAccountant, ['paidAmount' => '1', 'pvNo' => 'PV-1']); }, 'Another accountant completed it.');
 prAssert($store->listRequests($otherAccountant) === [] && count($store->listRequests($accountant)) === 1, 'Only the chosen accountant lists it.');
 prAssert($store->request($id, $reviewer)['can']['edit'] === false, 'The reviewer only follows it now.');
 $moved = $user(30, 'Marketing', 'Synthetic Accountant');
@@ -192,7 +199,7 @@ prThrows(PaymentRequestNotFound::class, static function () use ($store, $id, $mo
 // the director hands work over: one request, or everything a person holds
 prThrows(PaymentRequestForbidden::class, static function () use ($act, $id, $accountant): void { $act($id, 'assign', $accountant, ['accountantId' => 31]); }, 'An accountant reassigned it.');
 $act($id, 'assign', $director, ['accountantId' => 31]);
-prAssert($store->request($id, $otherAccountant)['can']['start'] === true && $store->request($id, $director)['status'] === 'approved', 'Not handed over.');
+prAssert($store->request($id, $otherAccountant)['can']['complete'] === true && $store->request($id, $director)['status'] === 'approved', 'Not handed over.');
 prThrows(PaymentRequestNotFound::class, static function () use ($store, $id, $accountant): void { $store->request($id, $accountant); }, 'The former accountant still sees it.');
 prThrows(PaymentRequestConflict::class, static function () use ($store, $director): void { $store->saveDuties(['userId' => 31, 'duties' => ['spending']], $director); }, 'The pay duty was removed with unpaid work.');
 $people = array_column($store->accountAccess(), null, 'userId');
@@ -209,13 +216,12 @@ $assign = array_slice($store->request($id, $accountant)['log'], -2);
 prAssert(array_column($assign, 'action') === ['assign', 'assign'] && $assign[1]['changes'] === [['field' => 'accountant', 'before' => 'Second Accountant', 'after' => 'Synthetic Accountant']], 'The handover is not logged.');
 
 // the accountant's edits are logged for everyone who sees the request; the pay-by date stays
-$act($id, 'start', $accountant);
 $changed = $form(['id' => $id, 'title' => 'Synthetic booth v2', 'accountNumber' => '9998887776', 'dueDate' => '2099-01-01', 'items' => [
     ['description' => 'Rent', 'quantity' => '1', 'unitPrice' => '40000', 'remark' => 'three days'],
 ]]);
 $store->save($changed, $accountant);
 $log = $store->request($id, $owner)['log'];
-prAssert(array_column($log, 'action') === ['submit', 'edit', 'review', 'return', 'resubmit', 'return', 'resubmit', 'review', 'approve', 'assign', 'assign', 'start', 'edit'],
+prAssert(array_column($log, 'action') === ['submit', 'edit', 'review', 'return', 'resubmit', 'return', 'resubmit', 'review', 'approve', 'assign', 'assign', 'edit'],
     'Wrong log: ' . json_encode(array_column($log, 'action')));
 prAssert($store->request($id, $accountant)['dueDate'] === $today, 'The accountant changed the pay-by date.');
 $edit = end($log);
@@ -238,17 +244,18 @@ $last = array_slice($store->request($id, $owner)['log'], -2);
 prAssert($last[0]['changes'][0]['after'] === 'receipt.pdf' && $last[1]['changes'][0]['before'] === 'quote.pdf', 'File changes are not logged.');
 
 // done is final
-foreach ([[], ['paidAmount' => ''], ['paidAmount' => '0.00'], ['paidAmount' => '-5'], ['paidAmount' => '1.234'], ['paidAmount' => 40000]] as $bad) {
-    prThrows(InvalidArgumentException::class, static function () use ($act, $id, $accountant, $bad): void { $act($id, 'complete', $accountant, $bad); }, 'Completed with ' . json_encode($bad));
+foreach ([[], ['paidAmount' => ''], ['paidAmount' => '0.00'], ['paidAmount' => '-5'], ['paidAmount' => '1.234'], ['paidAmount' => 40000],
+    ['paidAmount' => '40000', 'pvNo' => ' '], ['paidAmount' => '40000', 'pvNo' => str_repeat('9', 51)]] as $bad) {
+    prThrows(InvalidArgumentException::class, static function () use ($act, $id, $accountant, $bad): void { $act($id, 'complete', $accountant, $bad + ['pvNo' => 'PV-1']); }, 'Completed with ' . json_encode($bad));
 }
 prThrows(PaymentRequestIncomplete::class, static function () use ($act, $id, $accountant): void {
-    $act($id, 'complete', $accountant, ['paidAmount' => '39999.5', 'note' => '  ']);
+    $act($id, 'complete', $accountant, ['paidAmount' => '39999.5', 'pvNo' => 'PV-1', 'note' => '  ']);
 }, 'A different amount needs a note.');
-prAssert($store->request($id, $accountant)['status'] === 'processing', 'A refused completion must not move the request.');
-$act($id, 'complete', $accountant, ['paidAmount' => '39999.5', 'note' => 'rounded']);
+prAssert($store->request($id, $accountant)['status'] === 'approved', 'A refused completion must not move the request.');
+$act($id, 'complete', $accountant, ['paidAmount' => '39999.5', 'pvNo' => ' PV-6912/001 ', 'note' => 'rounded']);
 $done = $store->request($id, $owner);
-prAssert($done['paidAmount'] === '39999.50' && $done['total'] === '40000.00', 'The paid amount is stored next to the total.');
-prAssert(end($done['log'])['changes'] === [['field' => 'paid_amount', 'before' => null, 'after' => '39999.50']], 'The paid amount is not logged.');
+prAssert($done['paidAmount'] === '39999.50' && $done['pvNo'] === 'PV-6912/001' && $done['total'] === '40000.00', 'The paid amount is stored next to the total.');
+prAssert(end($done['log'])['changes'] === [['field' => 'pv_no', 'before' => null, 'after' => 'PV-6912/001'], ['field' => 'paid_amount', 'before' => null, 'after' => '39999.50']], 'The paid amount is not logged.');
 prAssert(!in_array(true, $store->request($id, $accountant)['can'], true), 'A finished request is closed.');
 prThrows(PaymentRequestConflict::class, static function () use ($store, $changed, $accountant): void { $store->save($changed, $accountant); }, 'Edited after done.');
 prAssert($store->listRequests($reviewer)[0]['completedAt'] === end($done['log'])['createdAt'], 'The list must show when the money was paid.');
@@ -280,21 +287,100 @@ prAssert($store->listRequests($it)[0]['completedAt'] === null, 'Not paid yet.');
 prAssert($store->listRequests($it)[0]['status'] === 'reviewed', 'AdminIT must see what waits for approval.');
 $test = $store->save($form(), $it)['id'];
 $store->addFile($test, 'x.pdf', $stored('f'), $it);
-$act($test, 'submit', $it);
-$act($test, 'return', $it);
-$act($test, 'submit', $it);
-$act($test, 'review', $it);
-$act($test, 'return', $it);
-$act($test, 'submit', $it);
-$act($test, 'review', $it);
+foreach (['submit', 'return', 'submit', 'head_approve', 'return', 'submit', 'head_approve', 'review', 'return', 'submit', 'head_approve', 'review'] as $step) {
+    $act($test, $step, $it, ['note' => 'test']);
+}
 prAssert($store->request($test, $it)['can']['approve'] === true, 'AdminIT must be able to approve.');
 $act($test, 'approve', $it, ['accountantId' => 40]);
 $store->save($form(['id' => $test, 'title' => 'Edited by IT']), $it);
-$act($test, 'start', $it);
-$act($test, 'complete', $it, ['paidAmount' => '51500']);
+$act($test, 'complete', $it, ['paidAmount' => '51500', 'pvNo' => 'PV-2']);
 prAssert($store->request($test, $it)['status'] === 'done', 'AdminIT must be able to finish the flow.');
 // a request handled by a real accountant stays theirs
-prThrows(PaymentRequestForbidden::class, static function () use ($act, $own, $it): void { $act($own, 'start', $it); }, 'AdminIT processed a request assigned to someone else.');
+prThrows(PaymentRequestForbidden::class, static function () use ($act, $own, $it): void { $act($own, 'complete', $it, ['paidAmount' => '1', 'pvNo' => 'PV-3']); }, 'AdminIT processed a request assigned to someone else.');
+
+// the department head's step: only for Staff of a department with someone above Staff
+$send = static function (array $actor) use ($store, $form, $stored, $act): int {
+    $id = $store->save($form(), $actor)['id'];
+    $store->addFile($id, 'x.pdf', $stored('g'), $actor);
+    $act($id, 'submit', $actor);
+    return $id;
+};
+$todo = static function (int $id, array $actor) use ($store): ?bool {
+    return array_column($store->listRequests($actor), 'todo', 'id')[$id] ?? null; // null = not listed
+};
+$head = $user(51, 'Operation', 'Synthetic Head', [], 'Assist Manager');
+$opStaff = $user(52, 'Operation', 'Operation Staff');
+$adminStaff = $user(53, 'Admin', 'Admin Staff');
+$adminDirector = $user(21, 'Managing Director', 'Admin Director', [], 'General Manager');
+
+$staffRequest = $send($opStaff);
+prAssert($store->request($staffRequest, $opStaff)['status'] === 'waiting_head' && $store->request($staffRequest, $opStaff)['waitingFor'] === ['Synthetic Head'], 'A Staff request waits for the head.');
+prAssert($todo($staffRequest, $head) === true && $todo($staffRequest, $director) === false && $todo($staffRequest, $reviewer) === false && $todo($staffRequest, $opStaff) === false, 'Only the head has work now.');
+prAssert(array_keys(array_filter($store->request($staffRequest, $head)['can'])) === ['headApprove', 'return'], 'Wrong head rights.');
+foreach ([$user(54, 'Operation', 'Operation Supervisor', [], 'Supervisor'), $owner, $adminStaff, $accountant] as $other) {
+    prAssert($todo($staffRequest, $other) === null, 'Listed for someone who is not the head.');
+    prThrows(PaymentRequestNotFound::class, static function () use ($act, $staffRequest, $other): void { $act($staffRequest, 'head_approve', $other); }, 'Someone else approved as head.');
+}
+prThrows(PaymentRequestForbidden::class, static function () use ($act, $staffRequest, $director): void { $act($staffRequest, 'head_approve', $director); }, 'The director took the head step of a department with a head.');
+prThrows(PaymentRequestConflict::class, static function () use ($act, $staffRequest, $reviewer): void { $act($staffRequest, 'review', $reviewer); }, 'Reviewed before the head.');
+$act($staffRequest, 'return', $head, ['note' => 'why?']);
+prAssert(array_column($store->request($staffRequest, $opStaff)['log'], 'action') === ['submit', 'head_return'], 'The head return needs its own log action.');
+prAssert($store->request($staffRequest, $head)['headName'] === null && $todo($staffRequest, $head) === false, 'The head still sees what they returned; the endpoint answers with it.');
+$act($staffRequest, 'submit', $opStaff);
+$act($staffRequest, 'head_approve', $head);
+prAssert($store->request($staffRequest, $head)['headName'] === 'Synthetic Head' && $todo($staffRequest, $head) === false && $todo($staffRequest, $reviewer) === true, 'After the head it goes to Account; the head still follows it.');
+$act($staffRequest, 'return', $reviewer, ['note' => 'bill?']);
+$act($staffRequest, 'submit', $opStaff);
+prAssert($store->request($staffRequest, $opStaff)['status'] === 'waiting_head' && $store->request($staffRequest, $opStaff)['headName'] === null, 'A new round starts at the head again.');
+
+// senior positions skip it
+foreach ([$head, $user(54, 'Operation', 'Operation Supervisor', [], ' Supervisor '), $director] as $senior) {
+    prAssert($store->request($send($senior), $senior)['status'] === 'submitted', 'A senior request must go straight to Account.');
+}
+
+// the Managing Directors choose a stand-in and who is in charge; HR&GA = Admin and AdminHR
+$roles = array_keys(require __DIR__ . '/../config/authorization.php');
+$store->saveApprover(['department' => 'HR&GA', 'standInUserId' => null, 'directorUserId' => 21], $roles, $director);
+$store->saveApprover(['department' => 'Maintenance', 'standInUserId' => 61, 'directorUserId' => null], $roles, $director);
+foreach ([null, ['department' => 'Admin'], ['department' => 'Managing Director'], ['department' => 'Safety', 'directorUserId' => 51], ['department' => 'Safety', 'directorUserId' => '21'],
+    ['department' => 'Maintenance', 'standInUserId' => 51], ['department' => 'Operation', 'standInUserId' => 50]] as $bad) {
+    prThrows(InvalidArgumentException::class, static function () use ($store, $bad, $roles, $director): void { $store->saveApprover($bad, $roles, $director); }, 'Saved approver ' . json_encode($bad));
+}
+prThrows(PaymentRequestForbidden::class, static function () use ($store, $roles, $head): void { $store->saveApprover(['department' => 'Operation'], $roles, $head); }, 'Someone else chose approvers.');
+$access = $store->approverAccess($roles, $director);
+$rows = array_column($access['departments'], null, 'department');
+prAssert($access['canEdit'] === true && array_column($access['directors'], 'userId') === [21, 20] && !isset($rows['Managing Director'], $rows['Admin']), 'Wrong approver page.');
+prAssert(array_column($rows['Operation']['heads'], 'userId') === [51] && $rows['Maintenance']['heads'] === [] && $rows['Maintenance']['standInUserId'] === 61
+    && $rows['HR&GA']['directorUserId'] === 21 && $rows['HR&GA']['changedBy'] === 'Synthetic Director' && $rows['Safety']['changedAt'] === null, 'Wrong approver rows.');
+
+// only Staff there: straight to Account, and the director in charge approves once
+$adminRequest = $send($adminStaff);
+prAssert($store->request($adminRequest, $adminStaff)['status'] === 'submitted' && $store->request($send($user(55, 'AdminHR', 'HR Staff')), $reviewer)['status'] === 'submitted', 'A department without a head skips the step.');
+$act($adminRequest, 'review', $reviewer);
+prAssert($store->request($adminRequest, $adminStaff)['waitingFor'] === ['Admin Director'], 'It waits for the director in charge.');
+prAssert($todo($adminRequest, $adminDirector) === true && $todo($adminRequest, $director) === false, 'Only the director in charge has work.');
+prThrows(PaymentRequestForbidden::class, static function () use ($act, $adminRequest, $director): void { $act($adminRequest, 'approve', $director, ['accountantId' => 30]); }, 'The other director approved.');
+// handed over: requests already waiting follow at once
+$store->saveApprover(['department' => 'HR&GA', 'standInUserId' => null, 'directorUserId' => 20], $roles, $adminDirector);
+prAssert($todo($adminRequest, $director) === true && $todo($adminRequest, $adminDirector) === false, 'The handover did not move the waiting request.');
+$act($adminRequest, 'approve', $director, ['accountantId' => 30]);
+prAssert($todo($adminRequest, $accountant) === true && $store->request($adminRequest, $adminDirector)['can']['assign'] === false, 'Wrong rights after approval.');
+
+// a stand-in approves for the others and skips the step for their own request
+$fixer = $user(60, 'Maintenance', 'Fixer One');
+$standIn = $user(61, 'Maintenance', 'Fixer Two');
+$fixRequest = $send($fixer);
+prAssert($store->request($fixRequest, $fixer)['waitingFor'] === ['Fixer Two'] && $todo($fixRequest, $standIn) === true, 'It waits for the stand-in.');
+prAssert($store->request($send($standIn), $standIn)['status'] === 'submitted', 'The stand-in must not approve their own request.');
+$store->saveApprover(['department' => 'Maintenance', 'standInUserId' => null, 'directorUserId' => 21], $roles, $director);
+prAssert($todo($fixRequest, $standIn) === null && $todo($fixRequest, $adminDirector) === true && $todo($fixRequest, $director) === false, 'Without a head left, the director in charge takes over.');
+$act($fixRequest, 'head_approve', $adminDirector);
+
+// Production: AdminIT is an ordinary user
+$live = new PaymentRequestStore($db, $db, false);
+prAssert(array_unique(array_column($live->listRequests($it), 'department')) === ['AdminIT'], 'AdminIT sees requests of others in Production.');
+prThrows(PaymentRequestForbidden::class, static function () use ($live, $it): void { $live->accountants($it); }, 'AdminIT approves in Production.');
+prAssert($live->approverAccess($roles, $it)['canEdit'] === false, 'AdminIT chooses approvers in Production.');
 
 // storage: the type comes from the bytes
 $root = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'pr-test-' . bin2hex(random_bytes(6));

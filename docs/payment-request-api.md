@@ -6,23 +6,31 @@ Every role in `config/authorization.php` holds `payment_request.use`. The store 
 
 ## Status flow
 
-`draft` → `submitted` → `reviewed` → `approved` → `processing` → `done`. The reviewer (from `submitted`) or the approver (from `reviewed`) can send it to `returned`; the owner edits and submits again, and it is reviewed again.
+`draft` → `waiting_head` (Staff only) → `submitted` → `reviewed` → `approved` → `done` (user decision 2026-12-28). Whoever the request waits for can send it to `returned` with a reason; the owner edits and submits again, and every step starts over. `processing` exists only on requests started before the `start` button was removed; it is treated like `approved`.
 
 | Action | Who | From | To |
 |---|---|---|---|
-| `submit` | owner | draft, returned | submitted |
+| `submit` | owner | draft, returned | waiting_head, or submitted when the head step is skipped |
+| `head_approve` | department head | waiting_head | submitted |
 | `review` | Account user with the `review` duty, own requests included | submitted | reviewed |
-| `return` | reviewer / Managing Director | submitted / reviewed | returned |
-| `approve` (needs `accountantId`) | Managing Director, own requests included | reviewed | approved |
-| `assign` (needs `accountantId`) | Managing Director | approved, processing | unchanged |
-| `start` | chosen accountant | approved | processing |
-| `complete` (needs `paidAmount`) | chosen accountant | approved, processing | done |
+| `return` (needs `note`) | head / reviewer / Managing Director in charge | waiting_head / submitted / reviewed | returned |
+| `approve` (needs `accountantId`) | Managing Director in charge, own requests included | reviewed | approved |
+| `assign` (needs `accountantId`) | Managing Director in charge | approved, processing | unchanged |
+| `complete` (needs `paidAmount`, `pvNo`) | chosen accountant | approved, processing | done |
 
-**AdminIT plays every part** (user decision 2026-12-27, for testing): it reviews, approves and returns, and an AdminIT approver may choose an AdminIT user as accountant. The Managing Director is only offered Account users with the `pay` duty (docs/account-access-api.md). This is active in every environment; to remove it, drop `TEST_ROLE` from `PaymentRequestStore.php` and the AdminIT tabs from the frontend.
+**Head** (user decision 2026-12-28, `objects/PaymentApprovers.php`): the named users with the highest position in the department: General Manager, Manager, Assist Manager, Supervisor. Several people at that position: any of them. Accounts without a name do not count. The Managing Directors may add a stand-in per department. The step is skipped for anyone above Staff, for a stand-in's own request, and in a department with only Staff and no stand-in. If the head leaves while a request waits, the Managing Director in charge takes over.
+
+**Managing Director in charge**: chosen per department by the Managing Directors themselves (จัดการสิทธิ์พนักงาน > ผู้ดูแลแผนก, docs/account-access-api.md). Not chosen, or no longer a Managing Director: any of them. A change applies at once, also to requests already waiting. Admin and AdminHR are one department (HR&GA).
+
+A head's return is logged as `head_return`, so the page can show it under the head.
+
+**AdminIT plays every part only where `APP_ENV=local`**, and there its own requests always go through all five steps. In Production it is an ordinary user. The Managing Director is only offered Account users with the `pay` duty (docs/account-access-api.md).
+
+`pvNo` is free text up to 50 characters. Its format is not known yet, so duplicates are accepted.
 
 `paidAmount` is the amount transferred or paid: a decimal string above 0. It may differ from the total, but then `note` is required (422). It is stored, returned and logged.
 
-Otherwise `note` is optional on every action. A stale action returns 409.
+Otherwise `note` is optional, except on `return`. A stale action returns 409.
 
 ## Who sees and edits
 
@@ -30,7 +38,8 @@ Otherwise `note` is optional on every action. A stale action returns 409.
 |---|---|---|
 | Owner | own requests | draft, returned |
 | Account user with the `review` duty | every request that was submitted | submitted |
-| Managing Director, AdminIT | every request that was submitted | no |
+| Department head | what waits for them and what they approved or returned | no |
+| Managing Director | every request that was submitted; acts only on departments they are in charge of | no |
 | Chosen accountant | approved and later | approved, processing (amounts included) |
 | Anyone else, also in the owner's department | nothing (404) | no |
 
@@ -42,11 +51,11 @@ Otherwise `note` is optional on every action. A stale action returns 409.
 
 | Route | Method | Input |
 |---|---|---|
-| `/api/payment-requests` | GET | none; returns `viewer` (with its `duties`) and `requests` (`submittedAt` = first submission, `completedAt` = when the accountant completed it) |
+| `/api/payment-requests` | GET | none; returns `viewer` (with its `duties`) and `requests` (`todo` = waits for this user, `submittedAt` = first submission, `completedAt` = when the accountant completed it) |
 | `/api/payment-request` | GET | `id`; returns fields, `items`, `files`, log and `can` |
 | `/api/payment-request/accountants` | GET | none; choices for `approve` and `assign` |
 | `/api/payment-request/save` | POST JSON | form below; without `id` it creates a draft |
-| `/api/payment-request/action` | POST JSON | `id`, `action`, `note`, `accountantId`, `paidAmount` |
+| `/api/payment-request/action` | POST JSON | `id`, `action`, `note`, `accountantId`, `paidAmount`, `pvNo` |
 | `/api/payment-request/files/upload` | POST multipart | `requestId`, `file` |
 | `/api/payment-request/file` | GET | file `id`; private, no-store |
 
@@ -67,3 +76,10 @@ PDF, JPEG or PNG up to 10 MB; the type comes from the bytes, not the name. They 
 3. Deploy the backend right after the migration (the old code stops working when the tables move), then the frontend.
 4. The Managing Director gives out duties in จัดการสิทธิ์พนักงาน. Without a reviewer, submitted requests wait.
 5. Drop the empty `kpattgroup_payment` and the grants of `DB_USERNAME` on it.
+
+## Before Production (head step and PV number)
+
+1. Back up `kpattgroup_account`, then run `20261228_payment_request_head_step.sql` once. It only adds columns, ENUM values and `pr_approvers`, so the running version keeps working.
+2. Check that `role` and `posit` in the Production `users` table are right: they decide who the heads are.
+3. Check that no unpaid request is assigned to an AdminIT user, and that someone holds the `review` and `pay` duties.
+4. Upload the backend, then the frontend right after it.

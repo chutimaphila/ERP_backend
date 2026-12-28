@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/AccountDutyStore.php';
+require_once __DIR__ . '/PaymentApprovers.php';
 require_once __DIR__ . '/PaymentRequestInput.php';
 
 final class PaymentRequestNotFound extends RuntimeException {}
@@ -10,19 +11,19 @@ final class PaymentRequestConflict extends RuntimeException {}
 final class PaymentRequestForbidden extends RuntimeException {}
 
 /**
- * Payment requests in kpattgroup_account (docs/payment-request-api.md): owner -> Account reviewer -> Managing Director ->
- * chosen Account user. The Account users' part comes from their duties (AccountDutyStore), passed in as $actor['duties'].
+ * Payment requests in kpattgroup_account (docs/payment-request-api.md): owner -> department head (Staff
+ * only; PaymentApprovers) -> Account reviewer -> Managing Director -> chosen Account user. The Account users' part comes from their duties (AccountDutyStore), passed in as $actor['duties'].
  * Every rule about who sees or does what lives here; the pages only follow the returned "can" flags.
  */
 final class PaymentRequestStore
 {
-    public const APPROVER_ROLE = 'Managing Director';
+    public const APPROVER_ROLE = PaymentApprovers::DIRECTOR_ROLE;
     public const ACCOUNT_ROLE = AccountDutyStore::ROLE;
-    /** Plays every part so the whole flow can be tested by one person (user decision 2026-12-27). */
+    /** Plays every part so one person can test the whole flow; only where $testing is on, never in Production. */
     public const TEST_ROLE = 'AdminIT';
     private const USER_TABLE = 'kpattgroup_user.users';
     private const OWNER_EDITABLE = ['draft', 'returned'];
-    /** the chosen accountant works on it */
+    /** the chosen accountant works on it; processing = started before the start button was removed */
     private const WITH_ACCOUNTANT = ['approved', 'processing'];
     private const MAX_FILES = 20;
     /** pr_requests columns whose changes are logged when the reviewer or the accountant edits */
@@ -33,10 +34,17 @@ final class PaymentRequestStore
     private PDO $db;
     private PDO $userDb;
     private AccountDutyStore $duties;
+    private PaymentApprovers $approvers;
+    private bool $testing;
 
-    /** @param PDO $userDb reads kpattgroup_user.users; the account database's own user cannot */
-    public function __construct(PDO $accountDb, PDO $userDb)
+    /**
+     * @param PDO $userDb reads kpattgroup_user.users; the account database's own user cannot
+     * @param bool $testing AdminIT plays every part
+     */
+    public function __construct(PDO $accountDb, PDO $userDb, bool $testing)
     {
+        $this->approvers = new PaymentApprovers($accountDb, $userDb);
+        $this->testing = $testing;
         $this->db = $accountDb;
         $this->userDb = $userDb;
         $this->duties = new AccountDutyStore($accountDb);
@@ -48,20 +56,24 @@ final class PaymentRequestStore
         // shortcut: no paging; add a date range filter when requests reach the thousands.
         $where = 'owner_user_id = ?';
         $values = [$actor['id']];
-        if (self::isApprover($actor) || self::isReviewer($actor)) {
+        if ($this->isApprover($actor) || $this->isReviewer($actor)) {
             $where .= ' OR submitted_at IS NOT NULL';
-        } elseif ($actor['role'] === self::ACCOUNT_ROLE) {
-            $where .= ' OR accountant_user_id = ?';
-            $values[] = $actor['id'];
+        } else {
+            // canSee() narrows these: the accountant must still be in the Account department
+            $where .= " OR accountant_user_id = ? OR head_user_id = ? OR status = 'waiting_head'";
+            array_push($values, $actor['id'], $actor['id']);
         }
         $statement = $this->db->prepare(
             "SELECT r.*, (SELECT MAX(l.created_at) FROM pr_logs l WHERE l.request_id = r.id AND l.action = 'complete') AS completed_at " .
             "FROM pr_requests r WHERE {$where} ORDER BY r.id DESC"
         );
         $statement->execute($values);
-        return array_map(static function (array $row) use ($actor): array {
-            return self::summary($row, $actor) + ['completedAt' => $row['completed_at']];
-        }, $statement->fetchAll());
+        $rows = array_values(array_filter($statement->fetchAll(), function (array $row) use ($actor): bool {
+            return $this->canSee($row, $actor);
+        }));
+        return array_map(function (array $row) use ($actor): array {
+            return $this->summary($row, $actor) + ['completedAt' => $row['completed_at']];
+        }, $rows);
     }
 
     /** @return array<string,mixed> the request with items, files, log and the actor's "can" flags */
@@ -70,11 +82,14 @@ final class PaymentRequestStore
         $row = $this->visible($id, $actor);
         $status = $row['status'];
         $ownerTurn = self::isOwner($row, $actor) && in_array($status, self::OWNER_EDITABLE, true);
-        $reviewerTurn = self::isReviewer($actor) && $status === 'submitted';
-        $approverTurn = self::isApprover($actor) && $status === 'reviewed';
-        $accountTurn = self::isAccountant($row, $actor) && in_array($status, self::WITH_ACCOUNTANT, true);
-        return self::summary($row, $actor) + [
+        $headTurn = $status === 'waiting_head' && $this->isHeadOf($row, $actor);
+        $reviewerTurn = $this->isReviewer($actor) && $status === 'submitted';
+        $approverTurn = $status === 'reviewed' && $this->isDirectorOf($row, $actor);
+        $accountTurn = $this->isAccountant($row, $actor) && in_array($status, self::WITH_ACCOUNTANT, true);
+        return $this->summary($row, $actor) + [
             'ownerPosition' => $row['owner_position'],
+            'waitingFor' => $this->waitingFor($row),
+            'headName' => $row['head_name'],
             'expenseTypeOther' => $row['expense_type_other'],
             'payMethod' => $row['pay_method'],
             'bankName' => $row['bank_name'],
@@ -99,11 +114,11 @@ final class PaymentRequestStore
             'can' => [
                 'edit' => $ownerTurn || $reviewerTurn || $accountTurn,
                 'submit' => $ownerTurn,
+                'headApprove' => $headTurn,
                 'review' => $reviewerTurn,
-                'return' => $reviewerTurn || $approverTurn,
+                'return' => $headTurn || $reviewerTurn || $approverTurn,
                 'approve' => $approverTurn,
-                'assign' => self::isApprover($actor) && in_array($status, self::WITH_ACCOUNTANT, true),
-                'start' => $accountTurn && $status === 'approved',
+                'assign' => in_array($status, self::WITH_ACCOUNTANT, true) && $this->isDirectorOf($row, $actor),
                 'complete' => $accountTurn,
             ],
         ];
@@ -229,27 +244,28 @@ final class PaymentRequestStore
         return $file;
     }
 
-    /** @param array{id:int, action:string, note:?string, accountantId:?int, paidAmount:?string} $input */
+    /** @param array{id:int, action:string, note:?string, accountantId:?int, paidAmount:?string, pvNo:?string} $input */
     public function act(array $input, array $actor): void
     {
         $this->transaction(function () use ($input, $actor): void {
             $id = $input['id'];
             $row = $this->visible($id, $actor, true);
             $action = $input['action'];
+            // each returns only what waits for them
+            $returnable = array_merge(
+                $this->isHeadOf($row, $actor) ? ['waiting_head'] : [],
+                $this->isReviewer($actor) ? ['submitted'] : [],
+                $this->isDirectorOf($row, $actor) ? ['reviewed'] : []
+            );
             // action => [who may press it, from which statuses, the new status]
             $rules = [
-                'submit' => [self::isOwner($row, $actor), self::OWNER_EDITABLE, 'submitted'],
-                'review' => [self::isReviewer($actor), ['submitted'], 'reviewed'],
-                'return' => [
-                    self::isReviewer($actor) || self::isApprover($actor),
-                    // each returns only what waits for them; AdminIT plays both
-                    array_merge(self::isReviewer($actor) ? ['submitted'] : [], self::isApprover($actor) ? ['reviewed'] : []),
-                    'returned',
-                ],
-                'approve' => [self::isApprover($actor), ['reviewed'], 'approved'],
-                'assign' => [self::isApprover($actor), self::WITH_ACCOUNTANT, $row['status']],
-                'start' => [self::isAccountant($row, $actor), ['approved'], 'processing'],
-                'complete' => [self::isAccountant($row, $actor), self::WITH_ACCOUNTANT, 'done'],
+                'submit' => [self::isOwner($row, $actor), self::OWNER_EDITABLE, $this->needsHead($row, $actor) ? 'waiting_head' : 'submitted'],
+                'head_approve' => [$this->isHeadOf($row, $actor), ['waiting_head'], 'submitted'],
+                'review' => [$this->isReviewer($actor), ['submitted'], 'reviewed'],
+                'return' => [$returnable !== [], $returnable, 'returned'],
+                'approve' => [$this->isDirectorOf($row, $actor), ['reviewed'], 'approved'],
+                'assign' => [$this->isDirectorOf($row, $actor), self::WITH_ACCOUNTANT, $row['status']],
+                'complete' => [$this->isAccountant($row, $actor), self::WITH_ACCOUNTANT, 'done'],
             ];
             [$allowed, $from, $status] = $rules[$action];
             if (!$allowed) {
@@ -268,6 +284,17 @@ final class PaymentRequestStore
                     throw new PaymentRequestIncomplete('due_date must be today or later.');
                 }
                 $set['submitted_at'] = $row['submitted_at'] ?? $now;
+                // a new round: the head's approval of the round before no longer counts
+                $set += ['head_user_id' => null, 'head_name' => null];
+            } elseif ($action === 'head_approve') {
+                $set += ['head_user_id' => $actor['id'], 'head_name' => $actor['name']];
+            } elseif ($action === 'return') {
+                if ($input['note'] === null) {
+                    throw new PaymentRequestIncomplete('A note is required to return a request.');
+                }
+                if ($row['status'] === 'waiting_head') {
+                    $set['head_user_id'] = $actor['id']; // still follows it; no head_name: not approved
+                }
             } elseif ($action === 'review') {
                 $set += ['reviewer_user_id' => $actor['id'], 'reviewer_name' => $actor['name']];
             } elseif ($action === 'approve') {
@@ -284,14 +311,22 @@ final class PaymentRequestStore
                 if ($input['note'] === null && $input['paidAmount'] !== self::money($row['total'])) {
                     throw new PaymentRequestIncomplete('A note is required when the paid amount differs from the total.');
                 }
-                $set['paid_amount'] = $input['paidAmount'];
-                $changes = [['field' => 'paid_amount', 'before' => null, 'after' => $input['paidAmount']]];
+                $set += ['paid_amount' => $input['paidAmount'], 'pv_no' => $input['pvNo']];
+                $changes = [
+                    ['field' => 'pv_no', 'before' => null, 'after' => $input['pvNo']],
+                    ['field' => 'paid_amount', 'before' => null, 'after' => $input['paidAmount']],
+                ];
             }
             $columns = implode(', ', array_map(static function (string $column): string {
                 return "{$column} = ?";
             }, array_keys($set)));
             $this->db->prepare("UPDATE pr_requests SET {$columns} WHERE id = ?")->execute(array_merge(array_values($set), [$id]));
-            $logged = $action === 'submit' && $row['submitted_at'] !== null ? 'resubmit' : $action;
+            $logged = $action;
+            if ($action === 'submit' && $row['submitted_at'] !== null) {
+                $logged = 'resubmit';
+            } elseif ($action === 'return' && $row['status'] === 'waiting_head') {
+                $logged = 'head_return'; // the page shows it under the head, not under Account
+            }
             $this->writeLog($id, $logged, $input['note'], $actor, $changes);
         });
     }
@@ -299,7 +334,7 @@ final class PaymentRequestStore
     /** Account users the approver can choose from. @return list<array{userId:int, name:string, position:?string}> */
     public function accountants(array $actor): array
     {
-        if (!self::isApprover($actor)) {
+        if (!$this->isApprover($actor)) {
             throw new PaymentRequestForbidden('Only the approver chooses the accountant.');
         }
         return $this->accountUsers($actor);
@@ -329,6 +364,21 @@ final class PaymentRequestStore
             $people[] = ['userId' => $id, 'name' => $row['name'], 'position' => null, 'inDepartment' => false, 'duties' => [], 'openRequests' => (int) $row['requests']];
         }
         return $people;
+    }
+
+    /** @param list<string> $roles @return array<string,mixed> PaymentApprovers::overview() and whether the actor may change it */
+    public function approverAccess(array $roles, array $actor): array
+    {
+        return ['canEdit' => $this->isApprover($actor)] + $this->approvers->overview($roles);
+    }
+
+    /** Only a Managing Director hands out approvals. @param mixed $body @param list<string> $roles */
+    public function saveApprover($body, array $roles, array $actor): void
+    {
+        if (!$this->isApprover($actor)) {
+            throw new PaymentRequestForbidden('Only a Managing Director chooses approvers.');
+        }
+        $this->approvers->save($body, $roles, $actor, self::now());
     }
 
     /** @param mixed $body { userId, duties } */
@@ -388,7 +438,7 @@ final class PaymentRequestStore
         $payers = array_values(array_filter($this->usersOfRoles([self::ACCOUNT_ROLE]), static function (array $user) use ($duties): bool {
             return in_array('pay', $duties[$user['userId']] ?? [], true);
         }));
-        return $actor['role'] === self::TEST_ROLE ? array_merge($payers, $this->usersOfRoles([self::TEST_ROLE])) : $payers;
+        return $this->isTester($actor) ? array_merge($payers, $this->usersOfRoles([self::TEST_ROLE])) : $payers;
     }
 
     /** @param list<string> $roles @return list<array{userId:int, name:string, position:?string}> */
@@ -414,14 +464,56 @@ final class PaymentRequestStore
         throw new InvalidArgumentException('Choose an Account user who prepares payments.');
     }
 
-    private static function isApprover(array $actor): bool
+    private function isTester(array $actor): bool
     {
-        return in_array($actor['role'], [self::APPROVER_ROLE, self::TEST_ROLE], true);
+        return $this->testing && $actor['role'] === self::TEST_ROLE;
     }
 
-    private static function isReviewer(array $actor): bool
+    private function isApprover(array $actor): bool
     {
-        return $actor['role'] === self::TEST_ROLE
+        return $actor['role'] === self::APPROVER_ROLE || $this->isTester($actor);
+    }
+
+    /** The Managing Director in charge of the request's department; any of them when none is chosen. */
+    private function isDirectorOf(array $row, array $actor): bool
+    {
+        return $this->isTester($actor) || ($actor['role'] === self::APPROVER_ROLE
+            && in_array($actor['id'], array_column($this->approvers->directors($row['department']), 'userId'), true));
+    }
+
+    /** A request sent while there was a head must not get stuck when that person leaves: the director takes over. */
+    private function isHeadOf(array $row, array $actor): bool
+    {
+        $heads = $this->approvers->heads($row['department']);
+        return $heads === [] ? $this->isDirectorOf($row, $actor) : $this->isTester($actor) || in_array($actor['id'], array_column($heads, 'userId'), true);
+    }
+
+    /** Staff need their head, except someone who stands in for the head, and departments with only Staff (user decision 2026-12-28). */
+    private function needsHead(array $row, array $owner): bool
+    {
+        if ($this->isTester($owner)) {
+            return true; // one person tests all five steps
+        }
+        $heads = $this->approvers->heads($row['department']);
+        return $heads !== [] && !PaymentApprovers::isSenior($owner['posit'] ?? '') && !in_array($owner['id'], array_column($heads, 'userId'), true);
+    }
+
+    /** @return list<string> the people whose approval it waits for */
+    private function waitingFor(array $row): array
+    {
+        $people = [];
+        if ($row['status'] === 'waiting_head') {
+            $people = $this->approvers->heads($row['department']);
+        }
+        if ($row['status'] === 'reviewed' || ($row['status'] === 'waiting_head' && $people === [])) {
+            $people = $this->approvers->directors($row['department']);
+        }
+        return array_column($people, 'name');
+    }
+
+    private function isReviewer(array $actor): bool
+    {
+        return $this->isTester($actor)
             || ($actor['role'] === self::ACCOUNT_ROLE && in_array('review', $actor['duties'] ?? [], true));
     }
 
@@ -431,12 +523,12 @@ final class PaymentRequestStore
     }
 
     /** The chosen user, for as long as they are still in the Account department. */
-    private static function isAccountant(array $row, array $actor): bool
+    private function isAccountant(array $row, array $actor): bool
     {
-        return in_array($actor['role'], [self::ACCOUNT_ROLE, self::TEST_ROLE], true) && (int) $row['accountant_user_id'] === $actor['id'];
+        return ($actor['role'] === self::ACCOUNT_ROLE || $this->isTester($actor)) && (int) $row['accountant_user_id'] === $actor['id'];
     }
 
-    private static function canSee(array $row, array $actor): bool
+    private function canSee(array $row, array $actor): bool
     {
         if (self::isOwner($row, $actor)) {
             return true;
@@ -444,7 +536,10 @@ final class PaymentRequestStore
         if ($row['submitted_at'] === null) {
             return false; // a draft nobody was asked about yet
         }
-        return self::isApprover($actor) || self::isReviewer($actor) || self::isAccountant($row, $actor);
+        // a head sees what waits for them and what they decided on, not everything of the department
+        return $this->isApprover($actor) || $this->isReviewer($actor) || $this->isAccountant($row, $actor)
+            || (int) $row['head_user_id'] === $actor['id']
+            || ($row['status'] === 'waiting_head' && $this->isHeadOf($row, $actor));
     }
 
     private function lock(): string
@@ -458,7 +553,7 @@ final class PaymentRequestStore
         $statement = $this->db->prepare('SELECT * FROM pr_requests WHERE id = ?' . ($lock ? $this->lock() : ''));
         $statement->execute([$id]);
         $row = $statement->fetch();
-        if ($row === false || !self::canSee($row, $actor)) {
+        if ($row === false || !$this->canSee($row, $actor)) {
             throw new PaymentRequestNotFound('Request not found.');
         }
         return $row;
@@ -468,8 +563,8 @@ final class PaymentRequestStore
     {
         $row = $this->visible($id, $actor, true);
         $owner = self::isOwner($row, $actor);
-        $reviewer = self::isReviewer($actor);
-        $accountant = self::isAccountant($row, $actor);
+        $reviewer = $this->isReviewer($actor);
+        $accountant = $this->isAccountant($row, $actor);
         if (!$owner && !$reviewer && !$accountant) {
             throw new PaymentRequestForbidden('You cannot edit this request.');
         }
@@ -578,7 +673,7 @@ final class PaymentRequestStore
     }
 
     /** @return array<string,mixed> */
-    private static function summary(array $row, array $actor): array
+    private function summary(array $row, array $actor): array
     {
         return [
             'id' => (int) $row['id'],
@@ -593,9 +688,30 @@ final class PaymentRequestStore
             'accountantName' => $row['accountant_name'],
             'createdAt' => $row['created_at'],
             'submittedAt' => $row['submitted_at'],
-            'mine' => self::isOwner($row, $actor),
-            'assignedToMe' => self::isAccountant($row, $actor),
+            'pvNo' => $row['pv_no'],
+            'todo' => $this->isTodo($row, $actor),
         ];
+    }
+
+    /** Whether the request waits for this user: the tab and the menu badge. */
+    private function isTodo(array $row, array $actor): bool
+    {
+        switch ($row['status']) {
+            case 'draft':
+            case 'returned':
+                return self::isOwner($row, $actor);
+            case 'waiting_head':
+                return $this->isHeadOf($row, $actor);
+            case 'submitted':
+                return $this->isReviewer($actor);
+            case 'reviewed':
+                return $this->isDirectorOf($row, $actor);
+            case 'approved':
+            case 'processing':
+                return $this->isAccountant($row, $actor);
+            default:
+                return false;
+        }
     }
 
     private function nextNumber(): string

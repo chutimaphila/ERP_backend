@@ -43,12 +43,23 @@ final class PaymentRequestEndpoint
 
     public static function store(): PaymentRequestStore
     {
-        return new PaymentRequestStore(Database::connectAccount(), Database::connect('kpattgroup_user'));
+        return new PaymentRequestStore(
+            Database::connectAccount(),
+            Database::connect('kpattgroup_user'),
+            // a missing APP_ENV means production, as in config/auth.php
+            ($_ENV['APP_ENV'] ?? 'production') === 'local'
+        );
+    }
+
+    /** @return list<string> */
+    public static function roles(): array
+    {
+        return array_keys(require __DIR__ . '/../config/authorization.php');
     }
 
     public static function dashboard(): PaymentDashboardStore
     {
-        return new PaymentDashboardStore(Database::connectAccount(), array_keys(require __DIR__ . '/../config/authorization.php'));
+        return new PaymentDashboardStore(Database::connectAccount(), self::roles());
     }
 
     public static function bankAccounts(): VehicleBankAccountStore

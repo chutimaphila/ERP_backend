@@ -25,7 +25,7 @@ final class PaymentDashboardStore
         $this->departments = array_values(array_unique(array_map([self::class, 'department'], $departments)));
     }
 
-    private static function department(string $role): string
+    public static function department(string $role): string
     {
         return self::DEPARTMENT_OF_ROLE[$role] ?? $role;
     }
