@@ -26,7 +26,7 @@
 - fuel.read / fuel.write (จัดการน้ำมัน, docs/fuel-api.md): Account, Admin, AdminHR, Managing Director, AdminIT. Writes need Origin + CSRF. Handlers live in trip/fuel_*.php. Never ask for or store the fuel card PIN.
 - payment_request.use (ใบเบิกเงิน, docs/payment-request-api.md): every role; objects/PaymentRequestStore.php decides who sees and does what per request: only the owner, Account users with the review duty, Managing Director and the chosen accountant see it. Writes need Origin + CSRF. AdminIT plays every part for testing.
 - Duties of Account users (review, pay, spending; docs/account-access-api.md) are data, set by the Managing Director with op_access.manage, not roles in config/authorization.php.
-- payee.read / payee.write (ข้อมูลผู้รับเงิน, docs/vehicle-bank-account-api.md): Account writes, Managing Director reads. Never writes vehicles_data.
+- payee.read / payee.write (ข้อมูลผู้รับเงิน, docs/vehicle-bank-account-api.md): Account writes, Managing Director and AdminIT read. Never writes vehicles_data.
 
 ## Feature flags: keep off
 - Signature storage stays in blob mode; dual-write and file-only disabled. No application migration.

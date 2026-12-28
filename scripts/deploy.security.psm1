@@ -141,6 +141,14 @@ function Assert-BackendManifest {
         $script:Allowed = @($candidate.files.path)
         $script:Release = $candidate.release
     }
+    if ($Manifest.release -ceq 'newerp-adminit-payee-read-20261228') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-adminit-payee-read-20261228.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '60403E30205E6C72D7416E79A04AD606CFC4A74910D69DF4329B2D7D9548B053') { throw 'Pinned AdminIT payee read manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'AdminIT payee read manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-account-database-20261228') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-account-database-20261228.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '31E8EF66B382D67CADF7E24015CC27F4DCDE53DC72FD95BEBD2D26EBFED6B7A8') { throw 'Pinned account database manifest rejected.' }

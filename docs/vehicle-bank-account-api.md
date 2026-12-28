@@ -2,7 +2,7 @@
 
 Code: `vehicle/bank-account*.php`, `objects/VehicleBankAccountStore.php`. Tables `vehicle_bank_accounts` and `vehicle_bank_account_logs` in `kpattgroup_account`.
 
-Reading needs `payee.read` (Account, Managing Director), changing needs `payee.write` (Account). AdminIT holds both only where `APP_ENV=local`. Vehicles are only read; these routes never write `vehicles_data`. POST needs Origin + CSRF.
+Reading needs `payee.read` (Account, Managing Director, AdminIT), changing needs `payee.write` (Account; AdminIT only where `APP_ENV=local`). Vehicles are only read; these routes never write `vehicles_data`. POST needs Origin + CSRF.
 
 | Route | Method | Input |
 |---|---|---|

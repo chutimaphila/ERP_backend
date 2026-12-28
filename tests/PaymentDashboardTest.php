@@ -102,7 +102,7 @@ $amounts = array_column(array_filter($summary['spending'], static function (arra
 pdAssert($amounts === ['10.00', '20.00'] && in_array('IT', array_column($summary['waiting'], 'department'), true), 'Grouped figures are wrong.');
 pdAssert(in_array('HR&GA', array_column($summary['budgets'], 'department'), true), 'Grouped budget not stored.');
 
-// by role only the Managing Director sees the dashboard, sets budgets and (with Account) sees payees; AdminIT also does where APP_ENV is exactly "local"
+// by role only the Managing Director sees the dashboard, sets budgets and (with Account and AdminIT) sees payees; AdminIT holds the rest only where APP_ENV is exactly "local"
 pdAssert(Permission::isKnown(Permission::PAYMENT_DASHBOARD_USE), 'Unknown dashboard permission.');
 $savedEnvironment = $_ENV['APP_ENV'] ?? null;
 foreach ([[null, false], ['production', false], ['', false], ['LOCAL', false], ['local', true]] as [$environment, $adminIt]) {
@@ -113,12 +113,12 @@ foreach ([[null, false], ['production', false], ['', false], ['LOCAL', false], [
     $policy = require __DIR__ . '/../config/authorization.php';
     foreach ([
         Permission::PAYMENT_DASHBOARD_USE => ['Managing Director'], Permission::PAYMENT_BUDGET_WRITE => ['Managing Director'],
-        Permission::PAYEE_READ => ['Account', 'Managing Director'], Permission::PAYEE_WRITE => ['Account'],
+        Permission::PAYEE_READ => ['Account', 'Managing Director', 'AdminIT'], Permission::PAYEE_WRITE => ['Account'],
     ] as $permission => $expected) {
         $holders = array_keys(array_filter($policy, static function (array $permissions) use ($permission): bool {
             return in_array($permission, $permissions, true);
         }));
-        pdAssert($holders === array_merge($expected, $adminIt ? ['AdminIT'] : []), "Wrong roles for {$permission} and APP_ENV " . json_encode($environment));
+        pdAssert($holders === array_values(array_unique(array_merge($expected, $adminIt ? ['AdminIT'] : []))), "Wrong roles for {$permission} and APP_ENV " . json_encode($environment));
     }
 }
 unset($_ENV['APP_ENV']);
