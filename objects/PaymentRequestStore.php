@@ -553,9 +553,12 @@ final class PaymentRequestStore
         return $heads === [] ? $this->isDirectorOf($row, $actor) : $this->isTester($actor) || in_array($actor['id'], array_column($heads, 'userId'), true);
     }
 
-    /** Staff need their head or stand-in; a department with neither skips the step (user decision 2026-12-28). */
+    /** Staff need their head or stand-in; a department with neither, or set to skip it, skips the step. */
     private function needsHead(array $row, array $owner): bool
     {
+        if ($this->approvers->skipsHead($row['department'])) {
+            return false;
+        }
         if ($this->isTester($owner)) {
             return true; // one person tests all five steps
         }

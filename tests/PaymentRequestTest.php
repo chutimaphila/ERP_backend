@@ -427,6 +427,19 @@ $store->saveApprover(['department' => 'Maintenance', 'standInUserId' => null, 'd
 prAssert($todo($fixRequest, $director) === true && $todo($fixRequest, $adminDirector) === false, 'Without a head left, the director in charge takes over.');
 $act($fixRequest, 'head_approve', $director);
 
+// the Managing Director sets a department with a head to skip the step: only requests sent afterwards
+$waiting = $send($operationStaff);
+$store->saveApprover(['department' => 'Operation', 'standInUserId' => 0, 'directorUserId' => null], $roles, $director);
+$skipping = array_column($store->approverAccess($roles, $director)['departments'], null, 'department');
+prAssert($skipping['Operation']['standInUserId'] === 0 && $skipping['Safety']['standInUserId'] === null, 'The skip choice was not kept.');
+prAssert($store->request($send($operationStaff), $operationStaff)['status'] === 'submitted', 'The head step was not skipped.');
+prAssert($store->request($waiting, $operationStaff)['waitingFor'] === ['Synthetic Head'], 'A request already sent left its head.');
+$store->saveApprover(['department' => 'IT', 'standInUserId' => 0, 'directorUserId' => null], $roles, $director);
+prAssert($store->request($send($it), $it)['status'] === 'submitted', 'The local tester did not skip the step.');
+$store->saveApprover(['department' => 'IT', 'standInUserId' => null, 'directorUserId' => null], $roles, $director);
+$store->saveApprover(['department' => 'Operation', 'standInUserId' => null, 'directorUserId' => null], $roles, $director);
+prAssert($store->request($send($operationStaff), $operationStaff)['status'] === 'waiting_head', 'The head step did not come back.');
+
 // Production: AdminIT is an ordinary user
 $live = new PaymentRequestStore($db, $db, false);
 prAssert(array_unique(array_column($live->listRequests($it), 'department')) === ['AdminIT'], 'AdminIT sees requests of others in Production.');

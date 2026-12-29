@@ -37,7 +37,7 @@ A record:
               "changes": [{ "field": "liters", "from": 45, "to": 50 }] }] }
 ```
 
-Times are Bangkok time. `previousOdometer` = the same vehicle's fill before (null = none in the last 120 days). `edits` = oldest first; `field` = `filledAt`, `odometer`, `liters`, `amount`, `billNo`, `card` (names) or `station` (`""` = none yet). `station` is one of ปตท., บางจาก, พีที (PT), เชลล์, คาลเท็กซ์, ซัสโก้, อื่น ๆ (KPN DRIVER checks it; the page has the same list).
+Times are Bangkok time. `previousOdometer` = the same vehicle's fill before (null = none in the last 120 days). `edits` = oldest first; `field` = `filledAt`, `odometer`, `liters`, `amount`, `billNo`, `card` (names) or `station` (`""` = none yet). `station` is one of Caltex Lo., Caltex Tr., PTT Lo., PTT Tr., Bangchak, Credit (since 2026-12-29; older records keep their old names; KPN DRIVER checks it; the page has the same list).
 
 ## Errors
 

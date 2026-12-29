@@ -14,6 +14,8 @@ require_once __DIR__ . '/PaymentDashboardStore.php';
 final class PaymentApprovers
 {
     public const DIRECTOR_ROLE = 'Managing Director';
+    /** Saved as the stand-in: new requests skip the head step, even where there is a head (user decision 2026-12-29). */
+    public const SKIP_HEAD = 0;
     /** highest first; a position not listed here is Staff */
     public const SENIOR_POSITIONS = ['General Manager', 'Manager', 'Assist Manager', 'Supervisor'];
 
@@ -49,6 +51,12 @@ final class PaymentApprovers
         return $heads;
     }
 
+    public function skipsHead(string $role): bool
+    {
+        $standIn = $this->chosen()[PaymentDashboardStore::department($role)]['stand_in_user_id'] ?? null;
+        return $standIn !== null && (int) $standIn === self::SKIP_HEAD;
+    }
+
     /** @return list<array{userId:int, name:string, position:string}> the one in charge, or every Managing Director */
     public function directors(string $role): array
     {
@@ -74,7 +82,7 @@ final class PaymentApprovers
                 return [
                     'department' => $department,
                     'heads' => $this->topPeople($department),
-                    'standInUserId' => $standIn['userId'] ?? null,
+                    'standInUserId' => $this->skipsHead($department) ? self::SKIP_HEAD : ($standIn['userId'] ?? null),
                     'directorUserId' => $director['userId'] ?? null,
                     'changedBy' => $row['set_by_name'] ?? null,
                     'changedAt' => $row['created_at'] ?? null,
@@ -85,7 +93,7 @@ final class PaymentApprovers
 
     /**
      * Adds a row; the older ones stay as the history.
-     * @param mixed $body { department, standInUserId: ?int, directorUserId: ?int }
+     * @param mixed $body { department, standInUserId: ?int (0 = SKIP_HEAD), directorUserId: ?int }
      * @param list<string> $roles
      */
     public function save($body, array $roles, array $actor, string $now): void
@@ -95,7 +103,9 @@ final class PaymentApprovers
             throw new InvalidArgumentException('Unknown department.');
         }
         $directors = $this->people()[self::DIRECTOR_ROLE] ?? [];
-        $standIn = $this->choice($body['standInUserId'] ?? null, $directors, 'standInUserId');
+        $standIn = ($body['standInUserId'] ?? null) === self::SKIP_HEAD
+            ? ['userId' => self::SKIP_HEAD, 'name' => null]
+            : $this->choice($body['standInUserId'] ?? null, $directors, 'standInUserId');
         $director = $this->choice($body['directorUserId'] ?? null, $directors, 'directorUserId');
         $this->db->prepare(
             'INSERT INTO pr_approvers (department, stand_in_user_id, stand_in_name, director_user_id, director_name, set_by_user_id, set_by_name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'

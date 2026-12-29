@@ -29,7 +29,7 @@ Table `pr_approvers`: one new row per change, the newest row of a department cou
 | Route | Method | Input |
 |---|---|---|
 | `/api/account-access/approvers` | GET | none; `canEdit`, `directors[]`, `departments[]` (`heads`, `standInUserId`, `directorUserId`, `changedBy`, `changedAt`) |
-| `/api/account-access/approver` | POST JSON | `department`, `standInUserId`, `directorUserId` (both a Managing Director; null = nobody chosen); Managing Director only, otherwise 403 |
+| `/api/account-access/approver` | POST JSON | `department`, `standInUserId`, `directorUserId` (both a Managing Director; null = nobody chosen; `standInUserId` 0 = the department skips the head step); Managing Director only, otherwise 403 |
 
 ## Accounts (แท็บ ผู้ใช้งาน)
 
