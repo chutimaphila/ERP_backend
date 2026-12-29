@@ -59,12 +59,19 @@ $update = static function (int $id, $role, $position): array {
 foreach ([null, [], ['action' => 'drop', 'userId' => 4], ['action' => 'delete'], $update(4, 'Nobody', 'Staff'), $update(4, 'Operation', 'Boss'), $update(4, 'Operation', null)] as $bad) {
     uaThrows(InvalidArgumentException::class, static function () use ($store, $bad, $director): void { $store->act($bad, $director); }, 'Accepted ' . json_encode($bad));
 }
-uaThrows(PaymentRequestForbidden::class, static function () use ($store, $update, $director): void { $store->act($update(1, 'Account', 'Staff'), $director); }, 'Changed their own account.');
 uaThrows(PaymentRequestForbidden::class, static function () use ($store, $director): void { $store->act(['action' => 'delete', 'userId' => 1], $director); }, 'Deleted their own account.');
 uaThrows(PaymentRequestNotFound::class, static function () use ($store, $director): void { $store->act(['action' => 'delete', 'userId' => 5], $director); }, 'Deleted a legacy login.');
 uaThrows(PaymentRequestConflict::class, static function () use ($store, $director): void { $store->act(['action' => 'delete', 'userId' => 3], $director); }, 'Deleted someone with unpaid requests.');
 uaThrows(PaymentRequestConflict::class, static function () use ($store, $update, $director): void { $store->act($update(3, 'Operation', 'Staff'), $director); }, 'Moved someone with unpaid requests.');
 uaAssert($logs() === 0, 'A refused change was logged.');
+
+// your own account: department and position may change, the change is logged
+$db->beginTransaction();
+$store->act($update(1, 'Account', 'Staff'), $director);
+uaAssert($user(1)['role'] === 'Account' && $user(1)['position'] === 'Staff' && $user(1)['changedBy'] === 'Director One', 'The own account did not change.');
+$two = ['id' => 2, 'name' => 'Director Two'];
+uaThrows(PaymentRequestConflict::class, static function () use ($store, $update, $two): void { $store->act($update(2, 'Account', 'Staff'), $two); }, 'The last director left by themselves.');
+$db->rollBack();
 
 // position only: allowed with unpaid requests; an unknown old position may stay
 $store->act($update(3, 'Account', 'Supervisor'), $director);

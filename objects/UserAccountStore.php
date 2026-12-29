@@ -75,8 +75,11 @@ final class UserAccountStore
                 $this->restore(PaymentRequestInput::id($body['logId'] ?? null, 'logId'), $actor);
                 return;
             }
-            $row = $this->changeable(PaymentRequestInput::id($body['userId'] ?? null, 'userId'), $actor);
+            $row = $this->changeable(PaymentRequestInput::id($body['userId'] ?? null, 'userId'));
             if ($action === 'delete') {
+                if ((int) $row['ID'] === $actor['id']) {
+                    throw new PaymentRequestForbidden('You cannot delete your own account.');
+                }
                 $this->assertMayLeave($row);
                 $this->delete($row, $actor);
                 return;
@@ -140,11 +143,8 @@ final class UserAccountStore
         $this->db->prepare('UPDATE user_account_log SET snapshot = NULL WHERE id = ?')->execute([$logId]);
     }
 
-    private function changeable(int $userId, array $actor): array
+    private function changeable(int $userId): array
     {
-        if ($userId === $actor['id']) {
-            throw new PaymentRequestForbidden('You cannot change your own account.');
-        }
         $statement = $this->db->prepare('SELECT * FROM users WHERE ID = ? AND ' . self::HAS_EMAIL);
         $statement->execute([$userId]);
         $row = $statement->fetch(PDO::FETCH_ASSOC);

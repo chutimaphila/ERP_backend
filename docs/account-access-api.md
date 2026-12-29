@@ -41,6 +41,6 @@ Code: `objects/UserAccountStore.php`. Changes `role` (department) and `posit` in
 | `/api/account-access/account` | POST JSON | `action` `update` (`userId`, `role`, `position`), `delete` (`userId`) or `restore` (`logId`) |
 
 - Accounts without an email are left out (404): they are logins of the legacy ERP and cannot open the portal.
-- Your own account: 403. Leaving a department or deleting returns 409 while the person holds unpaid requests, and for the last named Managing Director.
+- Your own account: department and position may change (user decision 2026-12-29), deleting it is 403. Leaving a department or deleting returns 409 while the person holds unpaid requests, and for the last named Managing Director.
 - Role and position are read on every request, so a change works at once; the menus follow at the next page load.
 - A deleted account keeps its full row, password hash included, in `snapshot` until it is restored. Restore returns 409 when the ID or email is in use again.
