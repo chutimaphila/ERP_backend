@@ -63,7 +63,7 @@ foreach ([null, [], ['id' => '7'], ['id' => 0], ['id' => -1], ['id' => 7.0], ['i
 
 // vehicles: only the fields the page needs; bad rounds dropped; never a code
 $link = ['id' => 7, 'company' => 'AFT', 'date' => '2026-12-22', 'busNo' => 'AFT12', 'driverName' => 'สมชาย', 'plate' => null,
-    'state' => 'active', 'validUntil' => '2026-12-23T16:59:59Z', 'lastLoginAt' => null, 'createdBy' => 'OP A', 'createdAt' => '2026-12-22T01:00:00Z', 'code' => '123456'];
+    'state' => 'active', 'validUntil' => '2026-12-23T16:59:59Z', 'lastLoginAt' => null, 'createdBy' => 'OP A', 'createdAt' => '2026-12-22T01:00:00Z', 'code' => '482'];
 $vehicles = TripExtraLinks::vehicles([
     ['busNo' => 'AFT12', 'extraNo' => 2, 'passengerCount' => 14, 'confirmed' => 1, 'total' => 2, 'link' => $link, 'rounds' => [
         ['date' => '2026-12-22', 'roundTime' => '08:00', 'direction' => 'in', 'route' => 'R1', 'from' => 'A', 'to' => 'B', 'passengerCount' => 9,
@@ -89,8 +89,8 @@ extraExpect(UnexpectedValueException::class, static function (): void {
 $assertions++;
 
 // link answers
-[$status, $code, $data] = TripExtraLinks::linkResult(['status' => 201, 'data' => ['link' => $link, 'code' => '123456', 'url' => 'https://staging.khungpattana.com/kpndriver/x/abc']], 'EXTRA_LINK_CREATED');
-extraAssert($status === 200 && $code === 'EXTRA_LINK_CREATED' && $data['code'] === '123456' && $data['url'] === 'https://staging.khungpattana.com/kpndriver/x/abc' && $data['link']['id'] === 7, 'A made link is passed on wrong.');
+[$status, $code, $data] = TripExtraLinks::linkResult(['status' => 201, 'data' => ['link' => $link, 'code' => '482', 'url' => 'https://staging.khungpattana.com/kpndriver/x/abc']], 'EXTRA_LINK_CREATED');
+extraAssert($status === 200 && $code === 'EXTRA_LINK_CREATED' && $data['code'] === '482' && $data['url'] === 'https://staging.khungpattana.com/kpndriver/x/abc' && $data['link']['id'] === 7, 'A made link is passed on wrong.');
 $assertions++;
 foreach ([
     'not_found' => [404, 'EXTRA_NOT_FOUND'],
@@ -101,7 +101,7 @@ foreach ([
     extraAssert(TripExtraLinks::linkResult(['status' => 409, 'data' => ['message' => $message]], 'X') === [$wantStatus, $wantCode, null], "Error {$message} is mapped wrong.");
     $assertions++;
 }
-foreach ([['link' => $link, 'code' => '12345', 'url' => 'https://x'], ['link' => $link, 'code' => '123456', 'url' => 'javascript:alert(1)'], ['code' => '123456', 'url' => 'https://x']] as $broken) {
+foreach ([['link' => $link, 'code' => '48', 'url' => 'https://x'], ['link' => $link, 'code' => '482915', 'url' => 'https://x'], ['link' => $link, 'code' => '482', 'url' => 'javascript:alert(1)'], ['code' => '482', 'url' => 'https://x']] as $broken) {
     extraExpect(UnexpectedValueException::class, static function () use ($broken): void {
         TripExtraLinks::linkResult(['status' => 200, 'data' => $broken], 'X');
     });
@@ -110,7 +110,7 @@ foreach ([['link' => $link, 'code' => '12345', 'url' => 'https://x'], ['link' =>
 
 // the trip pages: an extra vehicle's round carries the flag and the link's driver (never the code)
 $row = TripManagement::rows([['date' => '2026-12-22', 'busNo' => 'S12', 'roundTime' => '08:00', 'direction' => 'in', 'status' => 'confirmed',
-    'extraVehicle' => true, 'extraNo' => 3, 'extraLink' => ['id' => 7, 'driverName' => 'สมชาย', 'plate' => '1กข 1234', 'code' => '123456']]], '2026-12-22')[0];
+    'extraVehicle' => true, 'extraNo' => 3, 'extraLink' => ['id' => 7, 'driverName' => 'สมชาย', 'plate' => '1กข 1234', 'code' => '482']]], '2026-12-22')[0];
 extraAssert($row['extraVehicle'] === true && $row['extraNo'] === 3 && $row['extraLink'] === ['id' => 7, 'driverName' => 'สมชาย', 'plate' => '1กข 1234'], 'The trip page loses the extra vehicle.');
 $plain = TripManagement::rows([['date' => '2026-12-22', 'busNo' => 'S01', 'status' => 'missed']], '2026-12-22')[0];
 extraAssert($plain['extraVehicle'] === false && $plain['extraNo'] === null && $plain['extraLink'] === null, 'A plain round must not be an extra vehicle.');

@@ -7,7 +7,7 @@ require_once __DIR__ . '/TripExtraSlips.php';
 
 /**
  * "ลิงก์รถเสริม" (OPERATION CONTROL, 2026-12-22): an extra vehicle (รถเสริม) is driven by an outside driver with no
- * employee code and no LINE. OP makes a link + 6-digit code for one vehicle's day and sends both to the driver; the
+ * employee code and no LINE. OP makes a link + 3-digit code for one vehicle's day and sends both to the driver; the
  * driver opens the link on any phone, types the code and presses "ยืนยันวิ่งแล้ว" on each round. KPN DRIVER keeps the
  * links, the codes and the rounds (docs/trip-management-api.md); this Backend checks the request and the factory scope,
  * forwards it with the server-side token and passes on only the fields the page needs.
@@ -158,7 +158,7 @@ final class TripExtraLinks
             $link = self::link($answer['data']['link'] ?? null);
             $code = $answer['data']['code'] ?? null;
             $url = $answer['data']['url'] ?? null;
-            if ($link === null || !is_string($code) || preg_match('/\A\d{6}\z/', $code) !== 1
+            if ($link === null || !is_string($code) || preg_match('/\A\d{3}\z/', $code) !== 1
                 || !is_string($url) || preg_match('#\Ahttps?://#', $url) !== 1) {
                 throw new UnexpectedValueException('Invalid link answer.');
             }
