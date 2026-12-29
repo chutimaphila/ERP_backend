@@ -17,9 +17,26 @@ final class ArrangeStatus
     private const COUNTS = ['factories', 'mustArrange', 'arranged', 'partial', 'waitingConfirm', 'notArranged', 'noWork', 'notStarted', 'unknown'];
 
     /**
-     * Adds arrange_status.read for the head of Operation: the highest position anyone holds there now (user decision
-     * 2026-12-29), so the right moves on when somebody higher joins. Accounts without a name are unused leftovers.
-     * A failure only leaves it out: signing in must not depend on this query.
+     * The highest position anyone holds in Operation now (user decision 2026-12-29), so it moves on when somebody higher
+     * joins. Accounts without a name are unused leftovers.
+     * @param mixed $role
+     * @param mixed $posit
+     * @param callable():PDO $userDb
+     */
+    public static function isOperationHead($role, $posit, callable $userDb): bool
+    {
+        if ($role !== 'Operation' || !PaymentApprovers::isSenior($posit)) {
+            return false;
+        }
+        $positions = $userDb()->query(
+            "SELECT DISTINCT TRIM(posit) FROM users WHERE TRIM(role) = 'Operation' AND TRIM(COALESCE(fullname, '')) <> ''"
+        )->fetchAll(PDO::FETCH_COLUMN);
+        $held = array_values(array_intersect(PaymentApprovers::SENIOR_POSITIONS, $positions));
+        return ($held[0] ?? null) === trim((string) $posit);
+    }
+
+    /**
+     * Adds arrange_status.read for the head of Operation. A failure only leaves it out: signing in must not depend on this query.
      * @param list<string> $permissions
      * @param mixed $role
      * @param mixed $posit
@@ -28,15 +45,8 @@ final class ArrangeStatus
      */
     public static function withHeadPermission(array $permissions, $role, $posit, callable $userDb): array
     {
-        if ($role !== 'Operation' || !PaymentApprovers::isSenior($posit)) {
-            return $permissions;
-        }
         try {
-            $positions = $userDb()->query(
-                "SELECT DISTINCT TRIM(posit) FROM users WHERE TRIM(role) = 'Operation' AND TRIM(COALESCE(fullname, '')) <> ''"
-            )->fetchAll(PDO::FETCH_COLUMN);
-            $held = array_values(array_intersect(PaymentApprovers::SENIOR_POSITIONS, $positions));
-            if (($held[0] ?? null) === trim((string) $posit)) {
+            if (self::isOperationHead($role, $posit, $userDb)) {
                 $permissions[] = Permission::ARRANGE_STATUS_READ;
             }
         } catch (Throwable $exception) {

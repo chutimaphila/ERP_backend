@@ -24,6 +24,8 @@ return [
     '/api/trip/extra-slip' => ['file' => __DIR__ . '/../trip/extra_slip_save.php', 'method' => 'POST'],
     '/api/trip/extra-slip/show' => ['file' => __DIR__ . '/../trip/extra_slip_show.php', 'method' => 'POST'],
     '/api/trip/arrange-status' => ['file' => __DIR__ . '/../trip/arrange_status.php', 'method' => 'GET'],
+    '/api/trip/compare/companies' => ['file' => __DIR__ . '/../trip/compare_companies.php', 'method' => 'GET'],
+    '/api/trip/compare' => ['file' => __DIR__ . '/../trip/compare.php', 'method' => 'GET'],
     '/api/conduct/factories' => ['file' => __DIR__ . '/../trip/conduct_factories.php', 'method' => 'GET'],
     '/api/conduct/drivers' => ['file' => __DIR__ . '/../trip/conduct_drivers.php', 'method' => 'GET'],
     '/api/conduct/history' => ['file' => __DIR__ . '/../trip/conduct_history.php', 'method' => 'GET'],
