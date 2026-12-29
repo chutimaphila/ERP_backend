@@ -141,6 +141,14 @@ function Assert-BackendManifest {
         $script:Allowed = @($candidate.files.path)
         $script:Release = $candidate.release
     }
+    if ($Manifest.release -ceq 'newerp-extra-code-3-20261229') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-extra-code-3-20261229.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '489869C52421442D8283CD21135BD3A89DC36598B26C9F71C84BCDE3468D6E06') { throw 'Pinned extra code manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Extra code manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-skip-head-20261229') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-skip-head-20261229.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '27B61633DB3C4A5ECF7B5E5A7866032AF151212DD90CB3FA2F1BDB456E4E56AB') { throw 'Pinned skip head manifest rejected.' }
