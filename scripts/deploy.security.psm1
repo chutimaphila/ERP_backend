@@ -141,6 +141,14 @@ function Assert-BackendManifest {
         $script:Allowed = @($candidate.files.path)
         $script:Release = $candidate.release
     }
+    if ($Manifest.release -ceq 'newerp-payment-tax-20261229') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-payment-tax-20261229.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine 'F82772DFF296C3FE47E3DDFEC77E78B0C46D009091D0A827B2D755D0347B676C') { throw 'Pinned payment tax manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Payment tax manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-extra-code-3-20261229') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-extra-code-3-20261229.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '489869C52421442D8283CD21135BD3A89DC36598B26C9F71C84BCDE3468D6E06') { throw 'Pinned extra code manifest rejected.' }
