@@ -1,0 +1,141 @@
+{
+  "application": "NEWERP Backend",
+  "release": "newerp-arrange-compare-20261229",
+  "version": "newerp-arrange-compare-20261229",
+  "target": {
+    "host": "kpattgroup.com",
+    "protocol": "ExplicitTls",
+    "port": 21,
+    "username": "dev-kpatt-backend@kpattgroup.com",
+    "remoteRoot": "/",
+    "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+  },
+  "files": [
+    {
+      "path": "config/booking_status.php",
+      "destination": "/config/booking_status.php",
+      "size": 1385,
+      "sha256": "4556e225cb71ee2209112b58663b12499c911ff5c597541ad67ef4d487d2cf97",
+      "classification": "runtime",
+      "uploadOrder": 1,
+      "rollbackOrder": 14
+    },
+    {
+      "path": "objects/Permission.php",
+      "destination": "/objects/Permission.php",
+      "size": 5680,
+      "sha256": "121063512b0fc6dda48e1e66622937982aa95e093c413bb276a45f8f2685d471",
+      "classification": "runtime",
+      "uploadOrder": 2,
+      "rollbackOrder": 13
+    },
+    {
+      "path": "objects/KpnDriverClient.php",
+      "destination": "/objects/KpnDriverClient.php",
+      "size": 5680,
+      "sha256": "85a659b41db611d77e125cf3fab4e6bbd57e51a12eeee427f86e7087deb52ace",
+      "classification": "runtime",
+      "uploadOrder": 3,
+      "rollbackOrder": 12
+    },
+    {
+      "path": "objects/ArrangeStatus.php",
+      "destination": "/objects/ArrangeStatus.php",
+      "size": 4195,
+      "sha256": "d4f4e3ed7723b3f1ae3977fe8cf38ad161b95cf227e2340512aeda9c9bae7bf9",
+      "classification": "runtime",
+      "uploadOrder": 4,
+      "rollbackOrder": 11
+    },
+    {
+      "path": "objects/TripCompare.php",
+      "destination": "/objects/TripCompare.php",
+      "size": 2692,
+      "sha256": "9c12781f3b6e2e6f315189701680c4416cfd5de3ea2f92e0f987bc358005e9a5",
+      "classification": "runtime",
+      "uploadOrder": 5,
+      "rollbackOrder": 10
+    },
+    {
+      "path": "objects/UserAccountStore.php",
+      "destination": "/objects/UserAccountStore.php",
+      "size": 10941,
+      "sha256": "58e7777714d35d3583b95d3e9f9d4b8bb5e9ed037ed82dc93be1c3efae135e93",
+      "classification": "runtime",
+      "uploadOrder": 6,
+      "rollbackOrder": 9
+    },
+    {
+      "path": "trip/arrange_status.php",
+      "destination": "/trip/arrange_status.php",
+      "size": 2417,
+      "sha256": "ad970d3d664f9034531db792600a69449bc614e833eb9a74b88b182e6069376f",
+      "classification": "runtime",
+      "uploadOrder": 7,
+      "rollbackOrder": 8
+    },
+    {
+      "path": "trip/compare_common.php",
+      "destination": "/trip/compare_common.php",
+      "size": 1883,
+      "sha256": "6bc41431fa25c543a91fe698f04d616664c33f2dcc7f24ff0655f18d88cd7c35",
+      "classification": "runtime",
+      "uploadOrder": 8,
+      "rollbackOrder": 7
+    },
+    {
+      "path": "trip/compare_companies.php",
+      "destination": "/trip/compare_companies.php",
+      "size": 805,
+      "sha256": "dda994b67c4361f63deaa1ce8cdf6f8f9fa7a7af3f3386579e15fdce58eb50e9",
+      "classification": "runtime",
+      "uploadOrder": 9,
+      "rollbackOrder": 6
+    },
+    {
+      "path": "trip/compare.php",
+      "destination": "/trip/compare.php",
+      "size": 1412,
+      "sha256": "a8b45de2af523328791bf3e53bed0abad25fb29a42476d1d91ffffc171e9c3d0",
+      "classification": "runtime",
+      "uploadOrder": 10,
+      "rollbackOrder": 5
+    },
+    {
+      "path": "account/profile.php",
+      "destination": "/account/profile.php",
+      "size": 6311,
+      "sha256": "3e1a0da6adc2bb90c47777f17667fda2acecb6a9e3b2e6c87a3de097a7b9bc5d",
+      "classification": "runtime",
+      "uploadOrder": 11,
+      "rollbackOrder": 4
+    },
+    {
+      "path": "auth/microsoft-profile-exchange.php",
+      "destination": "/auth/microsoft-profile-exchange.php",
+      "size": 6277,
+      "sha256": "1563731a1553dc053e282566d4e8e3b64902e000dbf30bdd5bbba2a10bc9ee62",
+      "classification": "runtime",
+      "uploadOrder": 12,
+      "rollbackOrder": 3
+    },
+    {
+      "path": "config/authorization.php",
+      "destination": "/config/authorization.php",
+      "size": 5208,
+      "sha256": "b05182ae5faab1df99bc7c530016dcbc3266e896338af80721bf06fc1f0e7a74",
+      "classification": "runtime",
+      "uploadOrder": 13,
+      "rollbackOrder": 2
+    },
+    {
+      "path": "config/api_routes.php",
+      "destination": "/config/api_routes.php",
+      "size": 20542,
+      "sha256": "d7e19ae78100132f47d6a8fdbf973c160dd8cead1aa5de20bd6c4681e99a084c",
+      "classification": "runtime",
+      "uploadOrder": 14,
+      "rollbackOrder": 1
+    }
+  ]
+}

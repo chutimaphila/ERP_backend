@@ -141,6 +141,14 @@ function Assert-BackendManifest {
         $script:Allowed = @($candidate.files.path)
         $script:Release = $candidate.release
     }
+    if ($Manifest.release -ceq 'newerp-arrange-compare-20261229') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-arrange-compare-20261229.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine 'E454D1820FAC86D2B7DD2490A4153ECFCD42E5BBBE99D07E9FB22AED5A6E3A33') { throw 'Pinned arrange compare manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Arrange compare manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-payment-report-20261229') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-payment-report-20261229.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '45048478E222C9246AF05EFEFF36D3A007513CE3EE8757BD24A586DA6B4D045B') { throw 'Pinned payment report manifest rejected.' }
