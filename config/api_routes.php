@@ -23,6 +23,7 @@ return [
     '/api/trip/extra-link/revoke' => ['file' => __DIR__ . '/../trip/extra_link_revoke.php', 'method' => 'POST'],
     '/api/trip/extra-slip' => ['file' => __DIR__ . '/../trip/extra_slip_save.php', 'method' => 'POST'],
     '/api/trip/extra-slip/show' => ['file' => __DIR__ . '/../trip/extra_slip_show.php', 'method' => 'POST'],
+    '/api/trip/arrange-status' => ['file' => __DIR__ . '/../trip/arrange_status.php', 'method' => 'GET'],
     '/api/conduct/factories' => ['file' => __DIR__ . '/../trip/conduct_factories.php', 'method' => 'GET'],
     '/api/conduct/drivers' => ['file' => __DIR__ . '/../trip/conduct_drivers.php', 'method' => 'GET'],
     '/api/conduct/history' => ['file' => __DIR__ . '/../trip/conduct_history.php', 'method' => 'GET'],

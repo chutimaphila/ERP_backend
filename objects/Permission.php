@@ -13,6 +13,8 @@ final class Permission
     public const TRIP_CUT = 'trip.cut';
     public const CONDUCT_READ = 'conduct.read';
     public const CONDUCT_WRITE = 'conduct.write';
+    // "สถานะจัดรถ": AdminIT and Managing Director by role, the head of Operation by position (ArrangeStatus)
+    public const ARRANGE_STATUS_READ = 'arrange_status.read';
     // "จัดการน้ำมัน"
     public const FUEL_READ = 'fuel.read';
     public const FUEL_WRITE = 'fuel.write';
@@ -66,6 +68,7 @@ final class Permission
             self::TRIP_CUT,
             self::CONDUCT_READ,
             self::CONDUCT_WRITE,
+            self::ARRANGE_STATUS_READ,
             self::FUEL_READ,
             self::FUEL_WRITE,
             self::SAFEOP_LOGIN,

@@ -8,7 +8,8 @@ final class KpnDriverUnavailableException extends RuntimeException
 }
 
 /**
- * Calls the KPN DRIVER partner API with the Bearer token (docs/trip-management-api.md).
+ * Calls the KPN DRIVER partner API with the Bearer token (docs/trip-management-api.md);
+ * also the booking system's status API, which works the same way (docs/arrange-status-api.md).
  * HTTPS only, peer verified, no redirects, the answer is capped at MAX_RESPONSE_BYTES.
  */
 final class KpnDriverClient
@@ -63,7 +64,7 @@ final class KpnDriverClient
                 throw new InvalidArgumentException('Invalid KPN DRIVER request payload.');
             }
         }
-        $headers = ['Accept: application/json', 'Authorization: Bearer ' . $this->token];
+        $headers = ['Accept: application/json', 'Authorization: Bearer ' . $this->token, 'User-Agent: KPATT-ERP/1.0'];
         if ($body !== null) {
             $headers[] = 'Content-Type: application/json';
         }
@@ -81,7 +82,7 @@ final class KpnDriverClient
 
         $status = $result['status'];
         if ($status === 401 || $status === 403 || $status === 429 || $status >= 500 || $status < 200 || ($status >= 300 && $status < 400)) {
-            throw new KpnDriverUnavailableException('KPN DRIVER answered HTTP ' . $status . '.');
+            throw new KpnDriverUnavailableException('KPN DRIVER answered HTTP ' . $status . '.', $status);
         }
         $data = json_decode($result['body'], true);
         if (!is_array($data)) {

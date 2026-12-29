@@ -7,6 +7,7 @@ require_once __DIR__ . '/../config/core.php';
 require_once __DIR__ . '/../config/erp_database.php';
 require_once __DIR__ . '/../config/microsoft_auth.php';
 require_once __DIR__ . '/../objects/AccountDutyStore.php';
+require_once __DIR__ . '/../objects/ArrangeStatus.php';
 require_once __DIR__ . '/../objects/AuthSession.php';
 require_once __DIR__ . '/../objects/AccountProfileLookup.php';
 require_once __DIR__ . '/../objects/LocalMicrosoftProfileSession.php';
@@ -82,6 +83,9 @@ try {
     $profile['permissions'] = $rolePolicy->permissionsFor($profile['role'] ?? null, $profile['posit'] ?? null);
     $profile['permissions'] = AccountDutyStore::withDutyPermissions($profile['permissions'], $profile['role'] ?? null, static function (): int {
         return AccountDutyStore::userIdByEmail(Database::connect('kpattgroup_user'), (string) (LocalMicrosoftProfileSession::identity()['email'] ?? ''));
+    });
+    $profile['permissions'] = ArrangeStatus::withHeadPermission($profile['permissions'], $profile['role'] ?? null, $profile['posit'] ?? null, static function (): PDO {
+        return Database::connect('kpattgroup_user');
     });
     $profile['csrfToken'] = LocalMicrosoftProfileSession::csrfToken();
     sendResponse(200, 'success', 'Account profile retrieved successfully.', $profile);

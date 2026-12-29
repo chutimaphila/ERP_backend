@@ -418,6 +418,10 @@ foreach ($vehicleRoles as $role) {
     if ($role === 'AdminIT') {
         $expectedProductionPolicy[$role][] = Permission::PAYEE_READ;
     }
+    // Arrange status (สถานะจัดรถ): the head of Operation gets it by position (ArrangeStatusTest)
+    if (in_array($role, ['AdminIT', 'Managing Director'], true)) {
+        $expectedProductionPolicy[$role][] = Permission::ARRANGE_STATUS_READ;
+    }
 }
 rolePolicyAssert($productionPolicy === $expectedProductionPolicy, 'Production role policy does not match the approved Driver privacy permissions.');
 $productionPolicyObject = RoleAuthorizationPolicy::fromArray($productionPolicy);
