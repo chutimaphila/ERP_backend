@@ -141,6 +141,14 @@ function Assert-BackendManifest {
         $script:Allowed = @($candidate.files.path)
         $script:Release = $candidate.release
     }
+    if ($Manifest.release -ceq 'newerp-payee-one-row-20261229') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-payee-one-row-20261229.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine 'F4BF2F4ADAE28EDC8DECDB5A8EF7A0D4E3B7B2F14006719D20E527B5E9FAC888') { throw 'Pinned payee one row manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Payee one row manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-payment-tax-20261229') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-payment-tax-20261229.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine 'F82772DFF296C3FE47E3DDFEC77E78B0C46D009091D0A827B2D755D0347B676C') { throw 'Pinned payment tax manifest rejected.' }

@@ -1,0 +1,87 @@
+{
+  "application": "NEWERP Backend",
+  "release": "newerp-payee-one-row-20261229",
+  "version": "newerp-payee-one-row-20261229",
+  "target": {
+    "host": "kpattgroup.com",
+    "protocol": "ExplicitTls",
+    "port": 21,
+    "username": "dev-kpatt-backend@kpattgroup.com",
+    "remoteRoot": "/",
+    "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+  },
+  "files": [
+    {
+      "path": "objects/Permission.php",
+      "destination": "/objects/Permission.php",
+      "size": 6003,
+      "sha256": "cfa79c167e0a68d2fa73beeb3bc7e4a076a40e2d1483723a63e2e300a9a24437",
+      "classification": "runtime",
+      "uploadOrder": 1,
+      "rollbackOrder": 8
+    },
+    {
+      "path": "objects/PaymentRequestFileStorage.php",
+      "destination": "/objects/PaymentRequestFileStorage.php",
+      "size": 4504,
+      "sha256": "f6eb40a7a387468b5efbc5f2629b170a49a50895c449dc222543e82707a98169",
+      "classification": "runtime",
+      "uploadOrder": 2,
+      "rollbackOrder": 7
+    },
+    {
+      "path": "objects/PayeeDocumentStore.php",
+      "destination": "/objects/PayeeDocumentStore.php",
+      "size": 4635,
+      "sha256": "3830782442605c1d7a4d02af400b7902f816291c0dbaa5f84dfd187601c6b909",
+      "classification": "runtime",
+      "uploadOrder": 3,
+      "rollbackOrder": 6
+    },
+    {
+      "path": "objects/VehicleBankAccountStore.php",
+      "destination": "/objects/VehicleBankAccountStore.php",
+      "size": 11887,
+      "sha256": "2dfdaca2eed429977932aaa6131fc531b433ecaf2f97deb4b2846c285a97de87",
+      "classification": "runtime",
+      "uploadOrder": 4,
+      "rollbackOrder": 5
+    },
+    {
+      "path": "vehicle/bank-account-document-upload.php",
+      "destination": "/vehicle/bank-account-document-upload.php",
+      "size": 1275,
+      "sha256": "4a428cb1930e56722f05053a77e7e77b5fb1f64a84ca5e7d8616e46f4e13526d",
+      "classification": "runtime",
+      "uploadOrder": 5,
+      "rollbackOrder": 4
+    },
+    {
+      "path": "vehicle/bank-account-document.php",
+      "destination": "/vehicle/bank-account-document.php",
+      "size": 645,
+      "sha256": "219066695f67204c61c8e14066c1f93552561e601cedcb8165863d5e2682b4fe",
+      "classification": "runtime",
+      "uploadOrder": 6,
+      "rollbackOrder": 3
+    },
+    {
+      "path": "vehicle/bank-account-documents.php",
+      "destination": "/vehicle/bank-account-documents.php",
+      "size": 647,
+      "sha256": "629dd5c110452741834aabe629f99fe8e44a097c302d718ef803f8dcd4be2a0c",
+      "classification": "runtime",
+      "uploadOrder": 7,
+      "rollbackOrder": 2
+    },
+    {
+      "path": "config/authorization.php",
+      "destination": "/config/authorization.php",
+      "size": 5342,
+      "sha256": "39b536e82036716a20456c00ed65fd0d71a88435f9edae764aa9ee2298eb26be",
+      "classification": "runtime",
+      "uploadOrder": 8,
+      "rollbackOrder": 1
+    }
+  ]
+}
