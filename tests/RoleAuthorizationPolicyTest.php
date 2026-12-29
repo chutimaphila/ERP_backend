@@ -413,10 +413,10 @@ foreach ($vehicleRoles as $role) {
         array_push($expectedProductionPolicy[$role], Permission::PAYMENT_DASHBOARD_USE, Permission::PAYMENT_BUDGET_WRITE, Permission::PAYEE_READ);
     }
     if ($role === 'Account') {
-        array_push($expectedProductionPolicy[$role], Permission::PAYEE_READ, Permission::PAYEE_WRITE);
+        array_push($expectedProductionPolicy[$role], Permission::PAYEE_READ, Permission::PAYEE_WRITE, Permission::PAYEE_DOCUMENT_READ);
     }
     if ($role === 'AdminIT') {
-        $expectedProductionPolicy[$role][] = Permission::PAYEE_READ;
+        array_push($expectedProductionPolicy[$role], Permission::PAYEE_READ, Permission::PAYEE_DOCUMENT_READ);
     }
     // Arrange status (สถานะจัดรถ): the head of Operation gets it by position (ArrangeStatusTest)
     if (in_array($role, ['AdminIT', 'Managing Director'], true)) {

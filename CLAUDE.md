@@ -30,6 +30,7 @@
 - Duties of Account users (review, pay, spending; docs/account-access-api.md) are data, set by the Managing Director with op_access.manage, not roles in config/authorization.php.
 - Approved exception (user decision 2026-12-28): op_access.manage (Managing Director, AdminIT) changes role and posit in kpattgroup_user.users, deletes and restores accounts, only through objects/UserAccountStore.php. The legacy ERP signs in with the same table.
 - payee.read / payee.write (ข้อมูลผู้รับเงิน, docs/vehicle-bank-account-api.md): Account writes, Managing Director and AdminIT read. Never writes vehicles_data.
+- payee.document.read (สำเนาบัตรประชาชน, หน้าสมุดบัญชี; same doc): Account and AdminIT only, not Managing Director (user decision 2026-12-29). Never deleted, only added to.
 
 ## Feature flags: keep off
 - Signature storage stays in blob mode; dual-write and file-only disabled. No application migration.

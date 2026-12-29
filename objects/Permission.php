@@ -59,6 +59,8 @@ final class Permission
     // ข้อมูลผู้รับเงิน (เจ้าของรถ): bank accounts of vehicle owners; never allows changing the vehicle itself.
     public const PAYEE_READ = 'payee.read';
     public const PAYEE_WRITE = 'payee.write';
+    // ID card copies and bank book pages: Account and AdminIT, not Managing Director (user decision 2026-12-29)
+    public const PAYEE_DOCUMENT_READ = 'payee.document.read';
 
     /** @param mixed $permission */
     public static function isKnown($permission): bool
@@ -108,6 +110,7 @@ final class Permission
             self::PAYMENT_BUDGET_WRITE,
             self::PAYEE_READ,
             self::PAYEE_WRITE,
+            self::PAYEE_DOCUMENT_READ,
         ], true);
     }
 }

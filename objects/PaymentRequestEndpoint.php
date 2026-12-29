@@ -8,7 +8,9 @@ require_once __DIR__ . '/../middleware/require_vehicle_inspection_permission.php
 require_once __DIR__ . '/../config/erp_database.php';
 require_once __DIR__ . '/PaymentRequestStore.php';
 require_once __DIR__ . '/PaymentDashboardStore.php';
+require_once __DIR__ . '/PaymentRequestFileStorage.php';
 require_once __DIR__ . '/VehicleBankAccountStore.php';
+require_once __DIR__ . '/PayeeDocumentStore.php';
 require_once __DIR__ . '/UserAccountStore.php';
 
 /** Shared request plumbing of the endpoints on kpattgroup_account (payment-request/, payment-dashboard/, op-access/account-*, vehicle/bank-account*). Every office role holds payment_request.use; the store narrows it. */
@@ -71,6 +73,38 @@ final class PaymentRequestEndpoint
     public static function bankAccounts(): VehicleBankAccountStore
     {
         return new VehicleBankAccountStore(Database::connectAccount(), Database::connect('kpattgroup_admin'), Database::connect('kpattgroup_mk'));
+    }
+
+    public static function payeeDocuments(): PayeeDocumentStore
+    {
+        return new PayeeDocumentStore(Database::connectAccount(), Database::connect('kpattgroup_admin'));
+    }
+
+    /** The bytes of the multipart field "file": a PDF, JPEG or PNG up to 10 MB, checked before anything touches the disk. */
+    public static function uploadedBytes(): string
+    {
+        $upload = $_FILES['file'] ?? null;
+        // Over post_max_size PHP drops the whole body, so "no file" also means "too large".
+        if (!is_array($upload) || ($upload['error'] ?? null) !== UPLOAD_ERR_OK
+            || !is_string($upload['tmp_name'] ?? null) || !is_uploaded_file($upload['tmp_name'])) {
+            throw new InvalidArgumentException('The file must be a PDF, JPEG or PNG up to 10 MB.');
+        }
+        $bytes = (string) file_get_contents($upload['tmp_name'], false, null, 0, PaymentRequestFileStorage::MAX_BYTES + 1);
+        PaymentRequestFileStorage::detect($bytes);
+        return $bytes;
+    }
+
+    /** @param array{stored_name:string, original_name:string, mime_type:string} $file */
+    public static function sendFile(array $file): void
+    {
+        $bytes = PaymentRequestFileStorage::fromEnv()->read($file['stored_name']);
+        http_response_code(200);
+        header('Content-Type: ' . $file['mime_type']);
+        header('Content-Length: ' . strlen($bytes));
+        header("Content-Disposition: inline; filename*=UTF-8''" . rawurlencode($file['original_name']));
+        header('Cache-Control: private, no-store');
+        header('X-Content-Type-Options: nosniff');
+        echo $bytes;
     }
 
     /** @return mixed decoded JSON; PaymentRequestInput checks its shape */

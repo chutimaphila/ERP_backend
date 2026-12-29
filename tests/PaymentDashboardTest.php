@@ -18,7 +18,7 @@ $db = new PDO('sqlite::memory:', null, null, [
     PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
 ]);
-$db->exec('CREATE TABLE pr_requests (id INTEGER PRIMARY KEY, status TEXT, department TEXT, expense_type TEXT, total TEXT, paid_amount TEXT)');
+$db->exec('CREATE TABLE pr_requests (id INTEGER PRIMARY KEY, status TEXT, department TEXT, expense_type TEXT, total TEXT, paid_amount TEXT, wht_amount TEXT)');
 $db->exec('CREATE TABLE pr_logs (id INTEGER PRIMARY KEY, request_id INTEGER, action TEXT, created_at TEXT)');
 $db->exec('CREATE TABLE pr_budgets (budget_year INTEGER, department TEXT, budget_month INTEGER, amount TEXT, updated_by_user_id INTEGER, ' .
     'updated_by_name TEXT, updated_at TEXT, PRIMARY KEY (budget_year, department, budget_month))');
@@ -31,6 +31,7 @@ $add = static function (string $status, string $department, string $type, string
     }
 };
 $add('done', 'Safety', 'vehicle', '100.00', '90.50', '2026-12-31 23:59:59'); // the paid amount counts, not the total
+$db->exec("UPDATE pr_requests SET wht_amount = '3.00', paid_amount = '87.50' WHERE id = 1"); // withheld tax counts as spending
 $add('done', 'Safety', 'vehicle', '10.00', null, '2026-12-01 00:00:00'); // completed before paid_amount existed
 $add('done', 'Marketing', 'other', '5.00', '5.00', '2025-01-01 00:00:00');
 $add('done', 'Marketing', 'other', '7.00', '7.00', '2024-12-31 23:59:59'); // two years back
@@ -113,7 +114,7 @@ foreach ([[null, false], ['production', false], ['', false], ['LOCAL', false], [
     $policy = require __DIR__ . '/../config/authorization.php';
     foreach ([
         Permission::PAYMENT_DASHBOARD_USE => ['Managing Director'], Permission::PAYMENT_BUDGET_WRITE => ['Managing Director'],
-        Permission::PAYEE_READ => ['Account', 'Managing Director', 'AdminIT'], Permission::PAYEE_WRITE => ['Account'],
+        Permission::PAYEE_READ => ['Account', 'Managing Director', 'AdminIT'], Permission::PAYEE_WRITE => ['Account'], Permission::PAYEE_DOCUMENT_READ => ['Account', 'AdminIT'],
     ] as $permission => $expected) {
         $holders = array_keys(array_filter($policy, static function (array $permissions) use ($permission): bool {
             return in_array($permission, $permissions, true);

@@ -45,8 +45,9 @@ final class PaymentDashboardStore
     /** @return array<string,mixed> the given year and the one before it; the page adds the figures up, so a department may have several rows */
     public function summary(int $year): array
     {
+        // withheld tax is money the company spends too: it goes to the Revenue Department
         $statement = $this->db->prepare(
-            'SELECT SUBSTR(l.created_at, 1, 7) AS paid_month, r.department, r.expense_type, SUM(COALESCE(r.paid_amount, r.total)) AS amount ' .
+            'SELECT SUBSTR(l.created_at, 1, 7) AS paid_month, r.department, r.expense_type, SUM(COALESCE(r.paid_amount + COALESCE(r.wht_amount, 0), r.total)) AS amount ' .
             "FROM pr_requests r JOIN pr_logs l ON l.request_id = r.id AND l.action = 'complete' " .
             "WHERE r.status = 'done' AND l.created_at >= ? AND l.created_at < ? " .
             'GROUP BY SUBSTR(l.created_at, 1, 7), r.department, r.expense_type ORDER BY paid_month, r.department, r.expense_type'

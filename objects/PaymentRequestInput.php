@@ -2,12 +2,15 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/UserSignatureRequest.php';
+
 /** Validates payment request bodies (docs/payment-request-api.md). Throws InvalidArgumentException with a client-safe message. */
 final class PaymentRequestInput
 {
     public const EXPENSE_TYPES = ['vehicle', 'allowance', 'salary', 'bonus', 'internal', 'other'];
     public const PAY_METHODS = ['cash', 'transfer'];
     public const ACTIONS = ['submit', 'head_approve', 'review', 'return', 'approve', 'assign', 'complete'];
+    /** percent of withholding tax the accountant can choose */
     private const MAX_ITEMS = 100;
     private const MAX_FILES = 50;
     /** satang; keeps every amount inside DECIMAL(14,2) */
@@ -77,6 +80,7 @@ final class PaymentRequestInput
                 'bank_name' => $transfer ? self::text($body['bankName'] ?? null, 'bankName', 100) : null,
                 'account_name' => $transfer ? self::text($body['accountName'] ?? null, 'accountName', 255) : null,
                 'account_number' => $transfer ? self::accountNumber($body['accountNumber'] ?? null) : null,
+                'branch_code' => $transfer ? self::branchCode($body['branchCode'] ?? null) : null,
                 'due_date' => self::date($body['dueDate'] ?? null, 'dueDate'),
                 'total' => self::decimal($total),
             ],
@@ -118,7 +122,7 @@ final class PaymentRequestInput
 
     /**
      * @param mixed $body
-     * @return array{id:int, action:string, note:?string, accountantId:?int, paidAmount:?string, pvNo:?string}
+     * @return array{id:int, action:string, note:?string, accountantId:?int, paidAmount:?string, whtRate:int, pvNo:?string, signature:?array{name:string, mime:string, bytes:string}}
      */
     public static function action($body): array
     {
@@ -141,8 +145,39 @@ final class PaymentRequestInput
             'note' => self::text($body['note'] ?? null, 'note', 1000),
             'accountantId' => in_array($action, ['approve', 'assign'], true) ? self::id($body['accountantId'] ?? null, 'accountantId') : null,
             'paidAmount' => $paid === null ? null : self::decimal($paid),
+            // hundredths of a percent: "1.5" -> 150
+            'whtRate' => $action === 'complete' ? self::hundredths($body['whtRate'] ?? null, 'whtRate', 2) : 0,
             'pvNo' => $pvNo,
+            'signature' => in_array($action, ['submit', 'review', 'approve'], true) && isset($body['signature']) ? self::signature($body['signature'], $body['signatureName'] ?? null) : null,
         ];
+    }
+
+    /**
+     * Same checks as the stored signatures of docs/user-signature-api.md.
+     * @param mixed $value data URI of a PNG or JPEG
+     * @param mixed $name typed under the signature
+     * @return array{name:string, mime:string, bytes:string}
+     */
+    private static function signature($value, $name): array
+    {
+        try {
+            $parsed = UserSignatureRequest::parse((string) json_encode(['signature_name' => $name, 'signature_image' => $value]));
+        } catch (UserSignatureRequestException $exception) {
+            throw new InvalidArgumentException('Invalid signature.');
+        }
+        return ['name' => $parsed['signature_name'], 'mime' => $parsed['mime_type'], 'bytes' => $parsed['signature_image']];
+    }
+
+    /** @param int $rate hundredths of a percent. @return string the tax to withhold, half satang up */
+    public static function withheld(string $total, int $rate): string
+    {
+        return self::decimal(intdiv((int) round((float) $total * 100) * $rate + 5000, 10000));
+    }
+
+    /** $a - $b, both decimal strings; $a must not be the smaller one */
+    public static function subtract(string $a, string $b): string
+    {
+        return self::decimal((int) round((float) $a * 100) - (int) round((float) $b * 100));
     }
 
     /** @param mixed $value */
@@ -166,6 +201,16 @@ final class PaymentRequestInput
             throw new InvalidArgumentException('Invalid accountNumber.');
         }
         return $number;
+    }
+
+    /** Bank branch, digits only, leading zeros kept; blank = not known. @param mixed $value */
+    public static function branchCode($value): ?string
+    {
+        $code = self::text($value, 'branchCode', 10);
+        if ($code !== null && preg_match('/\A[0-9]{1,10}\z/', $code) !== 1) {
+            throw new InvalidArgumentException('Invalid branchCode.');
+        }
+        return $code;
     }
 
     /** @param mixed $value "2026-12-31"; blank = not set yet */

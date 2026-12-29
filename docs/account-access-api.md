@@ -38,6 +38,7 @@ Code: `objects/UserAccountStore.php`. Changes `role` (department) and `posit` in
 | Route | Method | Input |
 |---|---|---|
 | `/api/account-access/accounts` | GET | none; `roles[]`, `positions[]`, `users[]` (`userId`, `name`, `email`, `role`, `position`, `isSelf`, `openRequests`, `changedBy`, `changedAt`), `deleted[]` (`logId`, `name`, `email`, `role`, `position`, `deletedBy`, `deletedAt`) |
+| `/api/account-access/previews` | GET | none; `previews[]` (`role`, `position`, `permissions[]`): every department and position held by a named account (Staff where nobody is yet), with the permissions of Production, for Role Preview (menus only). Duties of single Account users are left out |
 | `/api/account-access/account` | POST JSON | `action` `update` (`userId`, `role`, `position`), `delete` (`userId`) or `restore` (`logId`) |
 
 - Accounts without an email are left out (404): they are logins of the legacy ERP and cannot open the portal.

@@ -38,11 +38,12 @@ $db->exec("INSERT INTO kpattgroup_user.users VALUES (30, 'Synthetic Accountant',
 $db->exec('CREATE TABLE pr_counters (year_be INTEGER PRIMARY KEY, last_no INTEGER)');
 $db->exec('CREATE TABLE pr_requests (id INTEGER PRIMARY KEY, request_no TEXT UNIQUE, status TEXT, title TEXT, owner_user_id INTEGER, owner_name TEXT, ' .
     'owner_position TEXT, department TEXT, expense_type TEXT, expense_type_other TEXT, pay_method TEXT, bank_name TEXT, account_name TEXT, ' .
-    'account_number TEXT, due_date TEXT, total TEXT, head_user_id INTEGER, head_name TEXT, reviewer_user_id INTEGER, reviewer_name TEXT, approver_user_id INTEGER, approver_name TEXT, accountant_user_id INTEGER, accountant_name TEXT, paid_amount TEXT, pv_no TEXT, created_at TEXT, ' .
+    'account_number TEXT, due_date TEXT, total TEXT, head_user_id INTEGER, head_name TEXT, reviewer_user_id INTEGER, reviewer_name TEXT, approver_user_id INTEGER, approver_name TEXT, accountant_user_id INTEGER, accountant_name TEXT, paid_amount TEXT, pv_no TEXT, branch_code TEXT, wht_rate INTEGER, wht_amount TEXT, created_at TEXT, ' .
     'updated_at TEXT, submitted_at TEXT)');
 $db->exec('CREATE TABLE pr_items (id INTEGER PRIMARY KEY, request_id INTEGER, line_no INTEGER, description TEXT, quantity TEXT, unit_price TEXT, amount TEXT, remark TEXT)');
 $db->exec('CREATE TABLE pr_files (id INTEGER PRIMARY KEY, request_id INTEGER, original_name TEXT, stored_name TEXT, mime_type TEXT, size INTEGER, ' .
     'uploaded_by_user_id INTEGER, created_at TEXT, removed_at TEXT)');
+$db->exec('CREATE TABLE pr_signatures (id INTEGER PRIMARY KEY, request_id INTEGER, part TEXT, signed_by_user_id INTEGER, signer_name TEXT, mime_type TEXT, image BLOB, signed_at TEXT)');
 $db->exec('CREATE TABLE pr_logs (id INTEGER PRIMARY KEY, request_id INTEGER, action TEXT, note TEXT, changes TEXT, actor_user_id INTEGER, actor_name TEXT, created_at TEXT)');
 
 $db->exec('CREATE TABLE account_duties (user_id INTEGER, duty TEXT, granted_by_user_id INTEGER, granted_by_name TEXT, granted_at TEXT, PRIMARY KEY (user_id, duty))');
@@ -68,7 +69,7 @@ $reviewer = $user(33, 'Account', 'Synthetic Reviewer', ['review']);
 
 $body = [
     'title' => ' Synthetic booth ', 'expenseType' => 'internal', 'payMethod' => 'transfer',
-    'bankName' => 'Synthetic Bank', 'accountName' => 'Synthetic Owner', 'accountNumber' => '000-1-23456-7', 'dueDate' => $today,
+    'bankName' => 'Synthetic Bank', 'accountName' => 'Synthetic Owner', 'accountNumber' => '000-1-23456-7', 'branchCode' => ' 0012 ', 'dueDate' => $today,
     'items' => [
         ['description' => 'Rent', 'quantity' => '1', 'unitPrice' => '45000', 'remark' => 'three days'],
         ['description' => 'Leaflets', 'quantity' => '1000', 'unitPrice' => '6.5'],
@@ -87,8 +88,9 @@ prAssert($dutyStore->dutiesOf(31, 'Account') === ['pay', 'spending'] && $dutySto
 foreach ([['userId' => 10, 'duties' => []], ['userId' => 30, 'duties' => ['approve']], ['userId' => 30], ['userId' => 30, 'duties' => [1]], 'x'] as $bad) {
     prThrows(InvalidArgumentException::class, static function () use ($store, $bad, $director): void { $store->saveDuties($bad, $director); }, 'Saved duties ' . json_encode($bad));
 }
-$act = static function (int $id, string $action, array $actor, array $more = []) use ($store): void {
-    $store->act(PaymentRequestInput::action(['id' => $id, 'action' => $action] + $more), $actor);
+$signature = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+$act = static function (int $id, string $action, array $actor, array $more = []) use ($store, $signature): void {
+    $store->act(PaymentRequestInput::action(['id' => $id, 'action' => $action] + $more + ['signature' => $signature, 'signatureName' => ' Synthetic Signer ']), $actor);
 };
 $stored = static function (string $letter): array {
     return ['name' => str_repeat($letter, 32) . '.pdf', 'mime' => 'application/pdf', 'size' => 9];
@@ -99,9 +101,11 @@ $input = $form();
 prAssert($input['fields']['total'] === '51500.00' && $input['items'][1]['amount'] === '6500.00', 'Wrong totals.');
 prAssert($input['fields']['title'] === 'Synthetic booth' && $input['fields']['account_number'] === '0001234567', 'Form not normalized.');
 prAssert($form(['items' => [['quantity' => '0.35', 'unitPrice' => '0.30']]])['fields']['total'] === '0.11', 'Half satang must round up.');
-prAssert($form(['payMethod' => 'cash'])['fields']['account_number'] === null, 'Cash must not keep an account number.');
+prAssert($form(['payMethod' => 'cash'])['fields']['account_number'] === null && $form(['payMethod' => 'cash'])['fields']['branch_code'] === null, 'Cash must not keep an account number.');
+prAssert($input['fields']['branch_code'] === '0012' && $form(['branchCode' => ''])['fields']['branch_code'] === null, 'The branch code is optional and keeps its zeros.');
+prAssert(PaymentRequestInput::withheld('45000.00', 300) === '1350.00' && PaymentRequestInput::withheld('0.50', 100) === '0.01' && PaymentRequestInput::withheld('33.33', 500) === '1.67' && PaymentRequestInput::withheld('9.99', 0) === '0.00' && PaymentRequestInput::withheld('1000.00', 150) === '15.00' && PaymentRequestInput::withheld('999999999.99', 9999) === '999899999.99', 'Wrong tax.');
 prAssert($form(['expenseTypeOther' => 'x'])['fields']['expense_type_other'] === null, 'Free text belongs to the other type only.');
-foreach ([['dueDate' => '2026-02-30'], ['dueDate' => '31/12/2026'], ['payMethod' => 'cheque'], ['expenseType' => 'party'], ['accountNumber' => '12ab'],
+foreach ([['dueDate' => '2026-02-30'], ['dueDate' => '31/12/2026'], ['payMethod' => 'cheque'], ['expenseType' => 'party'], ['accountNumber' => '12ab'], ['branchCode' => '12a'], ['branchCode' => 12], ['branchCode' => '12345678901'],
     ['items' => [['quantity' => '-1', 'unitPrice' => '5']]], ['items' => [['quantity' => 1.5, 'unitPrice' => '5']]], ['items' => 'x'],
     ['items' => array_fill(0, 2, ['quantity' => '999999', 'unitPrice' => '99999999'])], ['title' => str_repeat('a', 256)], ['removeFileIds' => [0]]] as $bad) {
     prThrows(InvalidArgumentException::class, static function () use ($form, $bad): void { $form($bad); }, 'Accepted ' . json_encode($bad));
@@ -135,7 +139,16 @@ foreach (['', (new DateTimeImmutable($today))->modify('-1 day')->format('Y-m-d')
     prThrows(PaymentRequestIncomplete::class, static function () use ($act, $id, $owner): void { $act($id, 'submit', $owner); }, "Sent with the pay-by date '{$badDate}'.");
 }
 $store->save($form(['id' => $id]), $owner);
+prThrows(PaymentRequestIncomplete::class, static function () use ($act, $id, $owner): void { $act($id, 'submit', $owner, ['signature' => null]); }, 'Sent without a signature.');
+foreach (['', 'x', 'data:image/svg+xml;base64,PHN2Zz4=', 'data:image/png;base64,PHN2Zz4=', ['x']] as $bad) {
+    prThrows(InvalidArgumentException::class, static function () use ($act, $id, $owner, $bad): void { $act($id, 'submit', $owner, ['signature' => $bad]); }, 'Accepted the signature ' . json_encode($bad));
+}
+foreach ([null, ' ', str_repeat('a', 301)] as $bad) {
+    prThrows(InvalidArgumentException::class, static function () use ($act, $id, $owner, $bad): void { $act($id, 'submit', $owner, ['signatureName' => $bad]); }, 'Accepted the name ' . json_encode($bad));
+}
+prAssert($store->request($id, $owner)['signatures'] === ['owner' => null, 'reviewer' => null, 'approver' => null] && (int) $db->query('SELECT COUNT(*) FROM pr_signatures')->fetchColumn() === 0, 'A refused submission left a signature.');
 $act($id, 'submit', $owner, ['note' => 'please']);
+prAssert($store->request($id, $reviewer)['signatures']['owner']['image'] === $signature && $store->request($id, $reviewer)['signatures']['owner']['name'] === 'Synthetic Signer' && $store->request($id, $reviewer)['branchCode'] === '0012', 'The signature or branch code is missing for the reviewer.');
 
 // submitted: the reviewer and the director see it; the owner's own department and the payers do not
 prAssert($store->request($id, $director)['accountNumber'] === '0001234567' && !in_array(true, $store->request($id, $director)['can'], true), 'The director waits for the review.');
@@ -157,7 +170,11 @@ prThrows(PaymentRequestForbidden::class, static function () use ($act, $id, $dir
 prAssert($store->request($id, $reviewer)['can'] === ['edit' => false, 'submit' => false, 'headApprove' => false, 'review' => true, 'return' => true, 'approve' => false, 'assign' => false, 'complete' => false], 'Wrong reviewer rights.');
 prThrows(PaymentRequestForbidden::class, static function () use ($store, $form, $id, $reviewer): void { $store->save($form(['id' => $id]), $reviewer); }, 'The reviewer edited.');
 prThrows(PaymentRequestForbidden::class, static function () use ($store, $stored, $id, $reviewer): void { $store->addFile($id, 'x.pdf', $stored('9'), $reviewer); }, 'The reviewer added a file.');
-$act($id, 'review', $reviewer, ['note' => 'checked']);
+prThrows(PaymentRequestIncomplete::class, static function () use ($act, $id, $reviewer): void { $act($id, 'review', $reviewer, ['signature' => null]); }, 'Reviewed without a signature.');
+prAssert($store->request($id, $owner)['status'] === 'submitted', 'A refused review moved the request.');
+$act($id, 'review', $reviewer, ['note' => 'checked', 'signatureName' => 'Synthetic Checker']);
+$signed = $store->request($id, $owner)['signatures'];
+prAssert($signed['reviewer']['name'] === 'Synthetic Checker' && $signed['owner']['name'] === 'Synthetic Signer' && $signed['approver'] === null, 'The reviewer signs in their own box.');
 prAssert($store->request($id, $owner)['reviewerName'] === 'Synthetic Reviewer' && $store->request($id, $owner)['status'] === 'reviewed', 'Review not stored.');
 foreach (['return', 'review'] as $late) {
     prThrows(PaymentRequestConflict::class, static function () use ($act, $id, $reviewer, $late): void { $act($id, $late, $reviewer, ['note' => 'x']); }, "The reviewer may not {$late} after the review.");
@@ -166,9 +183,11 @@ foreach (['return', 'review'] as $late) {
 // return with a reason, fix, send again: it is reviewed again
 prThrows(PaymentRequestIncomplete::class, static function () use ($act, $id, $director): void { $act($id, 'return', $director, ['note' => ' ']); }, 'Returned without a reason.');
 $act($id, 'return', $director, ['note' => 'fix it']);
-prAssert($store->request($id, $owner)['can']['submit'] === true, 'The owner must be able to resend.');
+prAssert($store->request($id, $owner)['can']['submit'] === true && $store->request($id, $owner)['signatures']['owner'] === null, 'The owner must be able to resend, and sign again.');
 $store->save($form(['id' => $id, 'title' => 'Synthetic booth v2']), $owner);
 $act($id, 'submit', $owner);
+$signed = $store->request($id, $owner)['signatures'];
+prAssert($signed['owner'] !== null && $signed['reviewer'] === null, 'The review of the round before still counts.');
 $act($id, 'return', $reviewer, ['note' => 'one more']);
 $act($id, 'submit', $owner);
 $act($id, 'review', $reviewer);
@@ -179,7 +198,10 @@ prAssert(array_column($store->accountants($director), 'userId') === [31, 30], 'W
 foreach ([10, 32, 33, 999] as $wrong) {
     prThrows(InvalidArgumentException::class, static function () use ($act, $id, $director, $wrong): void { $act($id, 'approve', $director, ['accountantId' => $wrong]); }, 'Wrong accountant accepted.');
 }
-$act($id, 'approve', $director, ['accountantId' => 30, 'note' => 'ok']);
+prThrows(PaymentRequestIncomplete::class, static function () use ($act, $id, $director): void { $act($id, 'approve', $director, ['accountantId' => 30, 'signature' => null]); }, 'Approved without a signature.');
+$act($id, 'approve', $director, ['accountantId' => 30, 'note' => 'ok', 'signatureName' => 'Synthetic Approver']);
+$signed = $store->request($id, $accountant)['signatures'];
+prAssert($signed['approver']['name'] === 'Synthetic Approver' && $signed['approver']['image'] === $signature && $signed['reviewer'] !== null, 'The approver signs in their own box.');
 prThrows(PaymentRequestConflict::class, static function () use ($act, $id, $director): void { $act($id, 'return', $director, ['note' => 'x']); }, 'Returned after approval.');
 prThrows(PaymentRequestConflict::class, static function () use ($store, $form, $id, $owner): void { $store->save($form(['id' => $id]), $owner); }, 'The owner edited after approval.');
 
@@ -292,6 +314,24 @@ foreach ([['Synthetic Accountant', 1, $accountant], ['Other Payer', 2, $director
     prAssert(array_column($boxes, 'part') === ['accountant', 'approver'] && $boxes[0]['name'] === $name && $boxes[0]['requests'] === $requests, "Wrong payer box: {$name}.");
 }
 $db->rollBack();
+// withholding tax: the net amount is calculated, the accountant may correct it with a note
+foreach ([3, '-1', '100', '1.555', 'x', ['3']] as $bad) {
+    prThrows(InvalidArgumentException::class, static function () use ($bad): void { PaymentRequestInput::action(['id' => 1, 'action' => 'complete', 'paidAmount' => '1', 'pvNo' => 'PV', 'whtRate' => $bad]); }, 'Accepted the rate ' . json_encode($bad));
+}
+foreach ([['3', '38800', null, '1200.00'], ['3', '38878.50', 'tax before VAT', '1121.50'], ['1.5', '39400', null, '600.00']] as [$rate, $paid, $note, $tax]) {
+    $db->beginTransaction();
+    $db->prepare("DELETE FROM pr_logs WHERE request_id = ? AND action = 'complete'")->execute([$id]);
+    $db->prepare("UPDATE pr_requests SET status = 'approved', paid_amount = NULL, pv_no = NULL WHERE id = ?")->execute([$id]);
+    $db->commit();
+    $pay = ['pvNo' => 'PV-T', 'whtRate' => $rate];
+    prThrows(PaymentRequestIncomplete::class, static function () use ($act, $id, $accountant, $pay): void { $act($id, 'complete', $accountant, $pay + ['paidAmount' => '40000']); }, 'Not the net amount, and no note.');
+    prThrows(InvalidArgumentException::class, static function () use ($act, $id, $accountant, $pay): void { $act($id, 'complete', $accountant, $pay + ['paidAmount' => '40000.01', 'note' => 'x']); }, 'Paid more than the total with tax withheld.');
+    $act($id, 'complete', $accountant, $pay + ['paidAmount' => $paid, 'note' => $note]);
+    $taxed = $store->paymentReport($today, $accountant);
+    prAssert($taxed['rows'][0]['withheld'] === $tax && $taxed['totalWithheld'] === $tax && $taxed['total'] === number_format((float) $paid, 2, '.', ''), 'Wrong tax in the report.');
+    $log = $store->request($id, $owner)['log'];
+    prAssert(array_column(end($log)['changes'], 'after', 'field') === ['pv_no' => 'PV-T', 'wht_rate' => $rate, 'wht_amount' => $tax, 'paid_amount' => $taxed['total']], 'The tax is not logged.');
+}
 // a month: its first and last moments count, the neighbours do not
 $db->beginTransaction();
 $paidAt = $db->prepare("UPDATE pr_logs SET created_at = ? WHERE request_id = ? AND action = 'complete'");
@@ -444,6 +484,7 @@ prAssert($store->request($send($operationStaff), $operationStaff)['status'] === 
 $live = new PaymentRequestStore($db, $db, false);
 prAssert(array_unique(array_column($live->listRequests($it), 'department')) === ['AdminIT'], 'AdminIT sees requests of others in Production.');
 prThrows(PaymentRequestForbidden::class, static function () use ($live, $it): void { $live->accountants($it); }, 'AdminIT approves in Production.');
+prAssert($live->isApprover($it) === false && $live->isApprover($director) === true, 'The approval page is for Managing Directors.');
 prAssert($live->approverAccess($roles, $it)['canEdit'] === false, 'AdminIT chooses approvers in Production.');
 
 // storage: the type comes from the bytes

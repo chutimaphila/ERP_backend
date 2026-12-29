@@ -13,7 +13,7 @@ require_once __DIR__ . '/VehicleInformationRepository.php';
  */
 final class VehicleBankAccountStore
 {
-    private const FIELDS = ['bank_name', 'account_name', 'account_number'];
+    private const FIELDS = ['bank_name', 'account_name', 'account_number', 'branch_code'];
     /** Wider than the owner filter of Vehicle Information: the logistics company of the group counts too, in both stored spellings. */
     private const COMPANY_OWNERS = [
         VehicleInformationRepository::COMPANY_OWNER,
@@ -66,6 +66,7 @@ final class VehicleBankAccountStore
                     'bankName' => $account['bank_name'],
                     'accountName' => $account['account_name'],
                     'accountNumber' => $account['account_number'],
+                    'branchCode' => $account['branch_code'],
                     'updatedByName' => $account['updated_by_name'],
                     'updatedAt' => $account['updated_at'],
                     // the owner the account was saved for, only when the vehicle has another one now
@@ -78,7 +79,7 @@ final class VehicleBankAccountStore
 
     /**
      * Saving, even unchanged, confirms the account for the vehicle's current owner.
-     * @param mixed $body { vehicleId, bankName, accountName, accountNumber, seen?: { ownerName, updatedAt } };
+     * @param mixed $body { vehicleId, bankName, accountName, accountNumber, branchCode?, seen?: { ownerName, updatedAt } };
      *                    with `seen`, the owner and the account must still be the ones the user looked at
      */
     public function save($body, array $actor): void
@@ -106,10 +107,10 @@ final class VehicleBankAccountStore
             if ($changes === []) {
                 return;
             }
-            $values = [$input['bank_name'], $input['account_name'], $input['account_number'], $owner, $actor['id'], $actor['name'], self::now(), $vehicleId];
+            $values = [$input['bank_name'], $input['account_name'], $input['account_number'], $input['branch_code'], $owner, $actor['id'], $actor['name'], self::now(), $vehicleId];
             $this->db->prepare($before === null
-                ? 'INSERT INTO vehicle_bank_accounts (bank_name, account_name, account_number, owner_name, updated_by_user_id, updated_by_name, updated_at, vehicle_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-                : 'UPDATE vehicle_bank_accounts SET bank_name = ?, account_name = ?, account_number = ?, owner_name = ?, updated_by_user_id = ?, updated_by_name = ?, updated_at = ? WHERE vehicle_id = ?'
+                ? 'INSERT INTO vehicle_bank_accounts (bank_name, account_name, account_number, branch_code, owner_name, updated_by_user_id, updated_by_name, updated_at, vehicle_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                : 'UPDATE vehicle_bank_accounts SET bank_name = ?, account_name = ?, account_number = ?, branch_code = ?, owner_name = ?, updated_by_user_id = ?, updated_by_name = ?, updated_at = ? WHERE vehicle_id = ?'
             )->execute($values);
             $this->writeLog($vehicleId, $before === null ? 'create' : 'update', $changes, $actor);
         });
@@ -151,9 +152,10 @@ final class VehicleBankAccountStore
             'bank_name' => PaymentRequestInput::text($body['bankName'] ?? null, 'bankName', 100),
             'account_name' => PaymentRequestInput::text($body['accountName'] ?? null, 'accountName', 255),
             'account_number' => PaymentRequestInput::accountNumber($body['accountNumber'] ?? null),
+            'branch_code' => PaymentRequestInput::branchCode($body['branchCode'] ?? null),
         ];
         foreach (self::FIELDS as $field) {
-            if ($input[$field] === null) {
+            if ($input[$field] === null && $field !== 'branch_code') {
                 throw new InvalidArgumentException("{$field} is required.");
             }
         }

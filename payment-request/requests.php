@@ -10,7 +10,7 @@ $actor = PaymentRequestEndpoint::begin('GET');
 PaymentRequestEndpoint::run(static function () use ($actor): void {
     $store = PaymentRequestEndpoint::store();
     sendResponse(200, 'success', 'Requests retrieved.', [
-        'viewer' => ['name' => $actor['name'], 'position' => $actor['posit'], 'department' => $actor['role'], 'duties' => $actor['duties'], 'canReport' => $store->canReport($actor)],
+        'viewer' => ['name' => $actor['name'], 'position' => $actor['posit'], 'department' => $actor['role'], 'duties' => $actor['duties'], 'canReport' => $store->canReport($actor), 'approves' => $store->isApprover($actor)],
         'requests' => $store->listRequests($actor),
     ]);
 });

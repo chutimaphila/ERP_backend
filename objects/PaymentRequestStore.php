@@ -26,6 +26,8 @@ final class PaymentRequestStore
     /** the chosen accountant works on it; processing = started before the start button was removed */
     private const WITH_ACCOUNTANT = ['approved', 'processing'];
     private const MAX_FILES = 20;
+    /** action that needs a signature => whose it is */
+    private const SIGNED_AS = ['submit' => 'owner', 'review' => 'reviewer', 'approve' => 'approver'];
 
     private PDO $db;
     private PDO $userDb;
@@ -91,6 +93,9 @@ final class PaymentRequestStore
             'bankName' => $row['bank_name'],
             'accountName' => $row['account_name'],
             'accountNumber' => $row['account_number'],
+            'branchCode' => $row['branch_code'],
+            // while the owner edits, the signatures of the round before no longer count
+            'signatures' => $this->signatures($id, !in_array($status, self::OWNER_EDITABLE, true)),
             'reviewerName' => $row['reviewer_name'],
             'approverName' => $row['approver_name'],
             'paidAmount' => $row['paid_amount'] === null ? null : self::money($row['paid_amount']),
@@ -220,7 +225,7 @@ final class PaymentRequestStore
         return $file;
     }
 
-    /** @param array{id:int, action:string, note:?string, accountantId:?int, paidAmount:?string, pvNo:?string} $input */
+    /** @param array{id:int, action:string, note:?string, accountantId:?int, paidAmount:?string, whtRate:int, pvNo:?string, signature:?array{name:string, mime:string, bytes:string}} $input */
     public function act(array $input, array $actor): void
     {
         $this->transaction(function () use ($input, $actor): void {
@@ -285,14 +290,32 @@ final class PaymentRequestStore
                 $set += ['accountant_user_id' => $accountant['userId'], 'accountant_name' => $accountant['name']];
                 $changes = [['field' => 'accountant', 'before' => $row['accountant_name'], 'after' => $accountant['name']]];
             } elseif ($action === 'complete') {
-                if ($input['note'] === null && $input['paidAmount'] !== self::money($row['total'])) {
-                    throw new PaymentRequestIncomplete('A note is required when the paid amount differs from the total.');
+                $total = self::money($row['total']);
+                $rate = $input['whtRate'];
+                $net = PaymentRequestInput::subtract($total, PaymentRequestInput::withheld($total, $rate));
+                if ($rate > 0 && (float) $input['paidAmount'] > (float) $total) {
+                    throw new InvalidArgumentException('paidAmount cannot exceed the total when tax is withheld.');
+                }
+                if ($input['note'] === null && $input['paidAmount'] !== $net) {
+                    throw new PaymentRequestIncomplete('A note is required when the paid amount differs from the calculated one.');
                 }
                 $set += ['paid_amount' => $input['paidAmount'], 'pv_no' => $input['pvNo']];
-                $changes = [
-                    ['field' => 'pv_no', 'before' => null, 'after' => $input['pvNo']],
-                    ['field' => 'paid_amount', 'before' => null, 'after' => $input['paidAmount']],
-                ];
+                $changes = [['field' => 'pv_no', 'before' => null, 'after' => $input['pvNo']]];
+                if ($rate > 0) {
+                    // the accountant may correct the net amount (tax on the price before VAT), so the tax is what was really kept back
+                    $withheld = PaymentRequestInput::subtract($total, $input['paidAmount']);
+                    $set += ['wht_rate' => (string) ($rate / 100), 'wht_amount' => $withheld];
+                    $changes[] = ['field' => 'wht_rate', 'before' => null, 'after' => (string) ($rate / 100)];
+                    $changes[] = ['field' => 'wht_amount', 'before' => null, 'after' => $withheld];
+                }
+                $changes[] = ['field' => 'paid_amount', 'before' => null, 'after' => $input['paidAmount']];
+            }
+            if (isset(self::SIGNED_AS[$action])) {
+                if ($input['signature'] === null) {
+                    throw new PaymentRequestIncomplete("A signature is required to {$action} a request.");
+                }
+                $this->db->prepare('INSERT INTO pr_signatures (request_id, part, signed_by_user_id, signer_name, mime_type, image, signed_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+                    ->execute([$id, self::SIGNED_AS[$action], $actor['id'], $input['signature']['name'], $input['signature']['mime'], $input['signature']['bytes'], $now]);
             }
             $columns = implode(', ', array_map(static function (string $column): string {
                 return "{$column} = ?";
@@ -341,18 +364,25 @@ final class PaymentRequestStore
         $amounts = array_map(static function (array $row): string {
             return self::money($row['paid_amount'] ?? $row['total']);
         }, $rows);
+        $sum = static function (array $values): string {
+            return self::money(array_sum(array_map(static function (string $amount): int {
+                return (int) round((float) $amount * 100);
+            }, $values)) / 100);
+        };
+        $withheld = array_map(static function (array $row): string {
+            return self::money($row['wht_amount'] ?? 0);
+        }, $rows);
         return [
             'period' => $period,
-            'rows' => array_map(static function (array $row, string $amount): array {
+            'rows' => array_map(static function (array $row, string $amount, string $tax): array {
                 return [
                     'requestNo' => $row['request_no'], 'pvNo' => $row['pv_no'], 'title' => $row['title'],
                     'ownerName' => $row['owner_name'], 'department' => $row['department'],
-                    'payMethod' => $row['pay_method'], 'amount' => $amount, 'paidAt' => $row['paid_at'],
+                    'payMethod' => $row['pay_method'], 'withheld' => $tax, 'amount' => $amount, 'paidAt' => $row['paid_at'],
                 ];
-            }, $rows, $amounts),
-            'total' => self::money(array_sum(array_map(static function (string $amount): int {
-                return (int) round((float) $amount * 100);
-            }, $amounts)) / 100),
+            }, $rows, $amounts, $withheld),
+            'totalWithheld' => $sum($withheld),
+            'total' => $sum($amounts),
             'signers' => array_merge($this->signer($rows, 'accountant', $actor), $this->signer($rows, 'approver', $actor)),
         ];
     }
@@ -394,6 +424,29 @@ final class PaymentRequestStore
             'image' => "data:{$signature['mime_type']};base64," . base64_encode($signature['signature_image']),
             'width' => $size[0], 'height' => $size[1],
         ];
+    }
+
+    /**
+     * Who signed in this round; every round starts with the owner's signature. null = not signed (yet), or done before signing was required (2026-12-29).
+     * @return array{owner:?array, reviewer:?array, approver:?array} each {image, name, signedAt}
+     */
+    private function signatures(int $id, bool $counts): array
+    {
+        $signatures = array_fill_keys(array_values(self::SIGNED_AS), null);
+        if (!$counts) {
+            return $signatures;
+        }
+        $statement = $this->db->prepare(
+            'SELECT part, signer_name, mime_type, image, signed_at FROM pr_signatures WHERE request_id = ? ' .
+            "AND id >= COALESCE((SELECT MAX(o.id) FROM pr_signatures o WHERE o.request_id = ? AND o.part = 'owner'), 0) ORDER BY id"
+        );
+        $statement->execute([$id, $id]);
+        foreach ($statement->fetchAll() as $row) {
+            $signatures[$row['part']] = [
+                'image' => "data:{$row['mime_type']};base64," . base64_encode($row['image']), 'name' => $row['signer_name'], 'signedAt' => $row['signed_at'],
+            ];
+        }
+        return $signatures;
     }
 
     /** Account users the approver can choose from. @return list<array{userId:int, name:string, position:?string}> */
@@ -534,7 +587,8 @@ final class PaymentRequestStore
         return $this->testing && $actor['role'] === self::TEST_ROLE;
     }
 
-    private function isApprover(array $actor): bool
+    /** A Managing Director: what waits for their approval has its own page (อนุมัติรายการเบิก). */
+    public function isApprover(array $actor): bool
     {
         return $actor['role'] === self::APPROVER_ROLE || $this->isTester($actor);
     }

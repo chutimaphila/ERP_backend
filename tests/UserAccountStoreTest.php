@@ -52,6 +52,24 @@ uaAssert(array_column($page['users'], 'userId') === [3, 1, 2, 4] && $page['delet
 uaAssert($user(1)['isSelf'] && !$user(2)['isSelf'] && $user(3)['openRequests'] === 1 && $user(4)['openRequests'] === 0, 'Wrong flags.');
 uaAssert(strpos(json_encode($page), 'h1') === false && !isset($page['users'][0]['password']), 'The page leaks password hashes.');
 
+// Role Preview: only what named people hold, with the permissions they get
+$previews = $store->previews(RoleAuthorizationPolicy::fromArray(['Operation' => ['trip.read'], 'Account' => ['payee.read'], 'Managing Director' => []]));
+uaAssert($previews === [
+    ['role' => 'Account', 'position' => 'Staff', 'permissions' => ['payee.read']],
+    ['role' => 'Operation', 'position' => 'Senoir', 'permissions' => ['trip.read']],
+    ['role' => 'Marketing', 'position' => 'Staff', 'permissions' => []],
+    ['role' => 'Maintenance', 'position' => 'Staff', 'permissions' => []],
+    ['role' => 'Admin', 'position' => 'Staff', 'permissions' => []],
+    ['role' => 'AdminHR', 'position' => 'Staff', 'permissions' => []],
+    ['role' => 'Managing Director', 'position' => 'General Manager', 'permissions' => []],
+    ['role' => 'Safety', 'position' => 'Staff', 'permissions' => []],
+    ['role' => 'AdminIT', 'position' => 'Staff', 'permissions' => []],
+], 'Wrong previews: ' . json_encode($previews));
+$db->beginTransaction();
+$db->exec("UPDATE users SET posit = 'Supervisor' WHERE ID = 4");
+uaAssert($store->previews(RoleAuthorizationPolicy::fromArray(['Operation' => []]))[1]['permissions'] === ['arrange_status.read'], 'The head of Operation misses the arrange status.');
+$db->rollBack();
+
 // refused: nothing changes, nothing is logged
 $update = static function (int $id, $role, $position): array {
     return ['action' => 'update', 'userId' => $id, 'role' => $role, 'position' => $position];
@@ -106,7 +124,7 @@ uaThrows(PaymentRequestConflict::class, static function () use ($store, $it): vo
 uaThrows(PaymentRequestConflict::class, static function () use ($store, $update, $it): void { $store->act($update(1, 'Account', 'Staff'), $it); }, 'Moved the last Managing Director.');
 
 $routes = require __DIR__ . '/../config/api_routes.php';
-foreach (['accounts' => 'GET', 'account' => 'POST'] as $name => $method) {
+foreach (['accounts' => 'GET', 'account' => 'POST', 'previews' => 'GET'] as $name => $method) {
     $route = $routes['/api/account-access/' . $name];
     uaAssert($route['method'] === $method && strpos(file_get_contents($route['file']), "begin('{$method}', true, Permission::OP_ACCESS_MANAGE)") !== false, 'Unprotected route ' . $name);
 }

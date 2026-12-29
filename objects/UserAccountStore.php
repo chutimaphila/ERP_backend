@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/ArrangeStatus.php';
 require_once __DIR__ . '/PaymentApprovers.php';
 require_once __DIR__ . '/PaymentRequestInput.php';
 require_once __DIR__ . '/PaymentRequestStore.php'; // PaymentRequestConflict
+require_once __DIR__ . '/RoleAuthorizationPolicy.php';
 
 /**
  * The accounts of the portal (docs/account-access-api.md): change department and position, delete, restore.
@@ -61,6 +63,29 @@ final class UserAccountStore
             }
         }
         return ['roles' => $this->roles, 'positions' => self::positions(), 'users' => array_values($users), 'deleted' => $deleted];
+    }
+
+    /**
+     * What a person of each department and position in use may open (Staff where nobody is yet), the same way the profile works it out.
+     * Without the duties of single Account users.
+     * @return list<array{role:string, position:string, permissions:list<string>}>
+     */
+    public function previews(RoleAuthorizationPolicy $policy): array
+    {
+        $held = $this->db->query(
+            'SELECT DISTINCT TRIM(role) AS role, TRIM(posit) AS posit FROM users WHERE ' . self::HAS_EMAIL . " AND TRIM(COALESCE(fullname, '')) <> '' AND TRIM(COALESCE(posit, '')) <> '' ORDER BY posit"
+        )->fetchAll(PDO::FETCH_ASSOC);
+        $previews = [];
+        foreach ($this->roles as $role) {
+            // a department without people yet is shown as Staff
+            $positions = array_column(array_filter($held, static function (array $row) use ($role): bool { return $row['role'] === $role; }), 'posit') ?: ['Staff'];
+            foreach ($positions as $position) {
+                $previews[] = ['role' => $role, 'position' => $position, 'permissions' => ArrangeStatus::withHeadPermission(
+                    $policy->permissionsFor($role, $position), $role, $position, function (): PDO { return $this->db; }
+                )];
+            }
+        }
+        return $previews;
     }
 
     /** @param mixed $body { action: update, userId, role, position } | { action: delete, userId } | { action: restore, logId } */

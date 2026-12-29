@@ -10,11 +10,11 @@ Every role in `config/authorization.php` holds `payment_request.use`. The store 
 
 | Action | Who | From | To |
 |---|---|---|---|
-| `submit` | owner | draft, returned | waiting_head, or submitted when the head step is skipped |
+| `submit` (needs `signature`) | owner | draft, returned | waiting_head, or submitted when the head step is skipped |
 | `head_approve` | department head | waiting_head | submitted |
-| `review` | Account user with the `review` duty, own requests included | submitted | reviewed |
+| `review` (needs `signature`) | Account user with the `review` duty, own requests included | submitted | reviewed |
 | `return` (needs `note`) | head / reviewer / Managing Director in charge / chosen accountant | waiting_head / submitted / reviewed / approved, processing | returned |
-| `approve` (needs `accountantId`) | Managing Director in charge, own requests included | reviewed | approved |
+| `approve` (needs `accountantId`, `signature`) | Managing Director in charge, own requests included | reviewed | approved |
 | `assign` (needs `accountantId`) | Managing Director in charge | approved, processing | unchanged |
 | `complete` (needs `paidAmount`, `pvNo`) | chosen accountant | approved, processing | done |
 
@@ -28,7 +28,11 @@ A head's return is logged as `head_return`, so the page can show it under the he
 
 `pvNo` is free text up to 50 characters. Its format is not known yet, so duplicates are accepted.
 
-`paidAmount` is the amount transferred or paid: a decimal string above 0. It may differ from the total, but then `note` is required (422). It is stored, returned and logged.
+`paidAmount` is the amount transferred or paid: a decimal string above 0. It is stored, returned and logged.
+
+**Withholding tax** (user decision 2026-12-29): `whtRate` on `complete` is a percent as a decimal string, "0" (default) to "99.99"; the page offers 1, 3, 5 or any other. The server calculates the tax on the whole total (half satang up). When `paidAmount` is not the total minus that tax, `note` is required (422). The accountant may pay another amount, for example because the tax is on the price before VAT; `wht_amount` is then the total minus `paidAmount`, so with a rate `paidAmount` may not exceed the total (400). The dashboard counts paid amount + withheld tax as spending.
+
+**Signature** (user decision 2026-12-29): `submit`, `review` and `approve` need `signatureName` (typed under the signature, 1-300 characters) and `signature`, a PNG or JPEG data URI checked like docs/user-signature-api.md (422 without it, 400 when invalid). Each adds a row to `pr_signatures` (`part` = owner, reviewer or approver); a return starts a new round, where everyone signs again. `signatures` (`owner`, `reviewer`, `approver`, each null or `image`, `name`, `signedAt`) goes to everyone who can see the request; all are null while the owner edits, and null for steps done before this rule. The department head does not sign.
 
 Otherwise `note` is optional, except on `return`. A stale action returns 409.
 
@@ -51,16 +55,16 @@ Otherwise `note` is optional, except on `return`. A stale action returns 409.
 
 | Route | Method | Input |
 |---|---|---|
-| `/api/payment-requests` | GET | none; returns `viewer` (with its `duties`) and `requests` (`todo` = waits for this user, `submittedAt` = first submission, `completedAt` = when the accountant completed it) |
-| `/api/payment-request/report` | GET | `period` (YYYY-MM-DD or YYYY-MM); what was completed in that day or month (`rows`, `total`) and `signers`: one box per `part` (accountant, approver), the caller's own if they took part, otherwise whoever handled most of the rows (`requests` = how many). `isSelf` marks the caller's own box: the only one with the stored `signature` (null = none stored) and the only one the page shows and lets them sign; that signature stays in the exported file. Only Managing Directors and Account users with the `pay` duty (`viewer.canReport`); others 403 (user decision 2026-12-29) |
+| `/api/payment-requests` | GET | none; returns `viewer` (with its `duties`; `approves` = a Managing Director, whose approvals have their own page อนุมัติรายการเบิก) and `requests` (`todo` = waits for this user, `submittedAt` = first submission, `completedAt` = when the accountant completed it) |
+| `/api/payment-request/report` | GET | `period` (YYYY-MM-DD or YYYY-MM); what was completed in that day or month (`rows` with `withheld` and `amount` = paid, `total`, `totalWithheld`) and `signers`: one box per `part` (accountant, approver), the caller's own if they took part, otherwise whoever handled most of the rows (`requests` = how many). `isSelf` marks the caller's own box: the only one with the stored `signature` (null = none stored) and the only one the page shows and lets them sign; that signature stays in the exported file. Only Managing Directors and Account users with the `pay` duty (`viewer.canReport`); others 403 (user decision 2026-12-29) |
 | `/api/payment-request` | GET | `id`; returns fields, `items`, `files`, log and `can` |
 | `/api/payment-request/accountants` | GET | none; choices for `approve` and `assign` |
 | `/api/payment-request/save` | POST JSON | form below; without `id` it creates a draft |
-| `/api/payment-request/action` | POST JSON | `id`, `action`, `note`, `accountantId`, `paidAmount`, `pvNo` |
+| `/api/payment-request/action` | POST JSON | `id`, `action`, `note`, `accountantId`, `paidAmount`, `whtRate`, `pvNo`, `signature`, `signatureName` |
 | `/api/payment-request/files/upload` | POST multipart | `requestId`, `file` |
 | `/api/payment-request/file` | GET | file `id`; private, no-store |
 
-Form: `title`, `dueDate` (`YYYY-MM-DD`), `expenseType` (`vehicle`, `allowance`, `salary`, `bonus`, `internal`, `other` + `expenseTypeOther`), `payMethod` (`cash`, or `transfer` + `bankName`, `accountName`, `accountNumber`), `items[]` (`description`, `quantity`, `unitPrice`, `remark`), `removeFileIds[]`. Quantity and price are decimal strings. The server calculates every amount.
+Form: `title`, `dueDate` (`YYYY-MM-DD`), `expenseType` (`vehicle`, `allowance`, `salary`, `bonus`, `internal`, `other` + `expenseTypeOther`), `payMethod` (`cash`, or `transfer` + `bankName`, `accountName`, `accountNumber` and the optional `branchCode`, up to 10 digits), `items[]` (`description`, `quantity`, `unitPrice`, `remark`), `removeFileIds[]`. Quantity and price are decimal strings. The server calculates every amount.
 
 A draft may be incomplete. Submitting needs all required fields, one item with an amount and **at least one attachment**, otherwise 422.
 
@@ -84,3 +88,8 @@ PDF, JPEG or PNG up to 10 MB; the type comes from the bytes, not the name. They 
 2. Check that `role` and `posit` in the Production `users` table are right: they decide who the heads are.
 3. Check that no unpaid request is assigned to an AdminIT user, and that someone holds the `review` and `pay` duties.
 4. Upload the backend, then the frontend right after it.
+
+## Before Production (tax, signature, branch codes, payee documents)
+
+1. Back up `kpattgroup_account`, then run `20261229_payment_tax_signature_documents.sql` then `20261229_signature_name.sql`, then `20261229_signature_parts.sql`, then `20261229_wht_rate_decimal.sql`, once each. They only add columns and tables, so the running version keeps working. The new code does not work without them.
+2. Upload the backend, then the frontend right after it: the old page cannot send, check or approve a request on the new backend (no signature).
