@@ -61,6 +61,7 @@ final class Permission
     public const PAYEE_WRITE = 'payee.write';
     // ID card copies and bank book pages: Account and AdminIT, not Managing Director (user decision 2026-12-29)
     public const PAYEE_DOCUMENT_READ = 'payee.document.read';
+    public const PAYEE_DOCUMENT_WRITE = 'payee.document.write';
 
     /** @param mixed $permission */
     public static function isKnown($permission): bool
@@ -111,6 +112,7 @@ final class Permission
             self::PAYEE_READ,
             self::PAYEE_WRITE,
             self::PAYEE_DOCUMENT_READ,
+            self::PAYEE_DOCUMENT_WRITE,
         ], true);
     }
 }

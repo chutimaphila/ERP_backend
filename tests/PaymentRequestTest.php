@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/../objects/PaymentRequestInput.php';
 require_once __DIR__ . '/../objects/PaymentRequestStore.php';
 require_once __DIR__ . '/../objects/PaymentRequestFileStorage.php';
+require_once __DIR__ . '/../objects/PayeeDocumentStore.php';
 
 // Who sees and does what on a payment request, against an in-memory SQLite copy of the tables.
 
@@ -503,6 +504,11 @@ $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42m
 prAssert(PaymentRequestFileStorage::detect($png) === 'image/png', 'PNG not recognized.');
 foreach (['', '<?php echo 1;', 'GIF89a', '%PDF-' . str_repeat('a', PaymentRequestFileStorage::MAX_BYTES)] as $bad) {
     prThrows(InvalidArgumentException::class, static function () use ($files, $bad): void { $files->write($bad); }, 'Stored a bad file.');
+}
+foreach (PayeeDocumentStore::KINDS as $suffix) {
+    $payeeFile = $files->write('%PDF-1.4', $suffix);
+    prAssert(preg_match('/\A[0-9]{10}_' . $suffix . '\.pdf\z/', (string) base64_decode($payeeFile['name'], true)) === 1 && $files->read($payeeFile['name']) === '%PDF-1.4', "Wrong file name for {$suffix}.");
+    $files->deleteAll([$payeeFile['name']]);
 }
 foreach (['../secret.pdf', base64_encode('../secret.pdf'), base64_encode('../1798331700_payment.pdf'), $diskName] as $bad) {
     prThrows(RuntimeException::class, static function () use ($files, $bad): void { $files->read($bad); }, 'Read a bad reference.');

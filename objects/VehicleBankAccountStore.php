@@ -40,12 +40,18 @@ final class VehicleBankAccountStore
         foreach ($this->db->query('SELECT * FROM vehicle_bank_accounts')->fetchAll(PDO::FETCH_ASSOC) as $row) {
             $accounts[(int) $row['vehicle_id']] = $row;
         }
+        $documentKinds = [];
+        $attachedAt = [];
+        foreach ($this->db->query('SELECT vehicle_id, id_card_file, id_card_uploaded_at, bank_book_file, bank_book_uploaded_at FROM payee_documents')->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $documentKinds[(int) $row['vehicle_id']] = array_keys(array_filter(['id_card' => $row['id_card_file'], 'bank_book' => $row['bank_book_file']]));
+            $attachedAt[(int) $row['vehicle_id']] = max((string) $row['id_card_uploaded_at'], (string) $row['bank_book_uploaded_at']);
+        }
         $customers = array_column($this->customers->uniqueCustomers(), null, 'CODE');
         // shortcut: no paging, the page filters in the browser; add paging if vehicles reach several thousands.
         $vehicles = $this->vehicleDb->query(
             'SELECT ID, VH_CODE, VH_TYPE, VH_REGIS_PLATE, VH_REGIS_PROVINCE, VH_GPS, M_CUSTOMER, OWNER_NAME FROM ' . self::VEHICLE_TABLE . ' ORDER BY VH_CODE, VH_REGIS_PLATE, ID'
         )->fetchAll(PDO::FETCH_ASSOC);
-        return array_map(static function (array $vehicle) use ($accounts, $customers): array {
+        return array_map(static function (array $vehicle) use ($accounts, $customers, $documentKinds, $attachedAt): array {
             $account = $accounts[(int) $vehicle['ID']] ?? null;
             $owner = self::blankToNull($vehicle['OWNER_NAME']);
             $customerCode = self::blankToNull($vehicle['M_CUSTOMER']);
@@ -62,6 +68,9 @@ final class VehicleBankAccountStore
                 'customerFullName' => self::blankToNull($customer['FULL_NAME'] ?? null),
                 'ownerName' => $owner,
                 'companyOwned' => in_array($owner, self::COMPANY_OWNERS, true),
+                'documentKinds' => $documentKinds[(int) $vehicle['ID']] ?? [],
+                // the account or a document, whichever changed last
+                'updatedAt' => max((string) ($account['updated_at'] ?? ''), $attachedAt[(int) $vehicle['ID']] ?? '') ?: null,
                 'account' => $account === null ? null : [
                     'bankName' => $account['bank_name'],
                     'accountName' => $account['account_name'],

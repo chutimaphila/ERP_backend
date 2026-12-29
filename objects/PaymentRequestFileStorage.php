@@ -6,14 +6,14 @@ require_once __DIR__ . '/../config/signature_storage.php';
 
 /**
  * Attachments (PDF, JPEG, PNG) outside the web root (PAYMENT_REQUEST_FILE_PATH).
- * Named like the driver documents (LegacyDocumentStorage): <unix time of upload>_payment.<ext> on disk, and the
+ * Named like the driver documents (LegacyDocumentStorage): <unix time of upload>_<suffix>.<ext> on disk, and the
  * database keeps that name in Base64. The type comes from the bytes, never from the name or the browser; no ext-fileinfo needed.
  */
 final class PaymentRequestFileStorage
 {
     public const MAX_BYTES = 10485760;
     private const EXTENSIONS = ['application/pdf' => 'pdf', 'image/jpeg' => 'jpg', 'image/png' => 'png'];
-    private const NAME_PATTERN = '/\A[0-9]{10}_payment\.(?:pdf|jpg|png)\z/';
+    private const NAME_PATTERN = '/\A[0-9]{10}_(?:payment|idcard|bankbook)\.(?:pdf|jpg|png)\z/';
     /** @var string */
     private $root;
 
@@ -49,12 +49,12 @@ final class PaymentRequestFileStorage
     }
 
     /** @return array{name:string, mime:string, size:int} name = the Base64 reference for pr_files.stored_name */
-    public function write(string $bytes): array
+    public function write(string $bytes, string $suffix = 'payment'): array
     {
         $mime = self::detect($bytes);
         $stamp = time();
         for ($attempt = 0; $attempt < 120; $attempt++) {
-            $name = base64_encode(($stamp + $attempt) . '_payment.' . self::EXTENSIONS[$mime]);
+            $name = base64_encode(($stamp + $attempt) . '_' . $suffix . '.' . self::EXTENSIONS[$mime]);
             $path = $this->path($name);
             $handle = @fopen($path, 'xb'); // x: never overwrites; a second file in the same second takes the next one
             if ($handle === false) {

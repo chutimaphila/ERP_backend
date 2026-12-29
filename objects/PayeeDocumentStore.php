@@ -6,12 +6,13 @@ require_once __DIR__ . '/PaymentRequestInput.php';
 require_once __DIR__ . '/PaymentRequestStore.php';
 
 /**
- * ID card copies and bank book pages of payees, per vehicle (docs/vehicle-bank-account-api.md).
- * Nothing is changed or deleted: the newest of a kind counts, the older ones stay as evidence.
+ * The ID card copy and the bank book page of a vehicle's payee (docs/vehicle-bank-account-api.md):
+ * one row per vehicle, one set of columns per kind. A new file replaces the old one, as with driver documents.
  */
 final class PayeeDocumentStore
 {
-    public const KINDS = ['id_card', 'bank_book'];
+    /** kind (also the column prefix) => the suffix of the file name on disk */
+    public const KINDS = ['id_card' => 'idcard', 'bank_book' => 'bankbook'];
 
     private PDO $db;
     private PDO $vehicleDb;
@@ -22,17 +23,20 @@ final class PayeeDocumentStore
         $this->vehicleDb = $vehicleDb;
     }
 
-    /** @return list<array<string,mixed>> newest first */
+    /** @return list<array<string,mixed>> the stored kinds only */
     public function documents(int $vehicleId): array
     {
-        $statement = $this->db->prepare('SELECT * FROM payee_documents WHERE vehicle_id = ? ORDER BY id DESC');
-        $statement->execute([$vehicleId]);
-        return array_map(static function (array $row): array {
-            return [
-                'id' => (int) $row['id'], 'kind' => $row['kind'], 'name' => $row['original_name'], 'mimeType' => $row['mime_type'],
-                'size' => (int) $row['size'], 'ownerName' => $row['owner_name'], 'uploadedByName' => $row['uploaded_by_name'], 'createdAt' => $row['created_at'],
-            ];
-        }, $statement->fetchAll(PDO::FETCH_ASSOC));
+        $row = $this->row($vehicleId) ?? [];
+        $documents = [];
+        foreach (array_keys(self::KINDS) as $kind) {
+            if (isset($row["{$kind}_file"])) {
+                $documents[] = [
+                    'kind' => $kind, 'mimeType' => $row["{$kind}_mime_type"], 'ownerName' => $row["{$kind}_owner_name"],
+                    'uploadedAt' => $row["{$kind}_uploaded_at"],
+                ];
+            }
+        }
+        return $documents;
     }
 
     /** The vehicle's owner now; throws for an unknown vehicle, so nothing is written to disk for it. */
@@ -51,33 +55,58 @@ final class PayeeDocumentStore
     /** @param mixed $kind */
     public static function kind($kind): string
     {
-        if (!in_array($kind, self::KINDS, true)) {
+        if (!is_string($kind) || !isset(self::KINDS[$kind])) {
             throw new InvalidArgumentException('kind must be id_card or bank_book.');
         }
         return $kind;
     }
 
-    /** @param array{name:string, mime:string, size:int} $stored */
-    public function add(int $vehicleId, string $kind, ?string $owner, string $originalName, array $stored, array $actor): void
+    /**
+     * @param string $kind one of KINDS, never raw input: it names the columns
+     * @param array{name:string, mime:string, size:int} $stored
+     * @return ?string the reference of the replaced file, for the caller to delete from disk
+     */
+    public function put(int $vehicleId, string $kind, ?string $owner, array $stored): ?string
     {
-        $this->db->prepare(
-            'INSERT INTO payee_documents (vehicle_id, kind, owner_name, original_name, stored_name, mime_type, size, uploaded_by_user_id, uploaded_by_name, created_at) ' .
-            'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-        )->execute([
-            $vehicleId, $kind, $owner, $originalName, $stored['name'], $stored['mime'], $stored['size'], $actor['id'], $actor['name'],
-            (new DateTimeImmutable('now', new DateTimeZone('Asia/Bangkok')))->format('Y-m-d H:i:s'),
-        ]);
+        $prefix = self::kind($kind);
+        $this->db->beginTransaction();
+        try {
+            $row = $this->row($vehicleId, true);
+            if ($row === null) {
+                $this->db->prepare('INSERT INTO payee_documents (vehicle_id) VALUES (?)')->execute([$vehicleId]);
+            }
+            $this->db->prepare(
+                "UPDATE payee_documents SET {$prefix}_file = ?, {$prefix}_mime_type = ?, {$prefix}_owner_name = ?, {$prefix}_uploaded_at = ? WHERE vehicle_id = ?"
+            )->execute([
+                $stored['name'], $stored['mime'], $owner,
+                (new DateTimeImmutable('now', new DateTimeZone('Asia/Bangkok')))->format('Y-m-d H:i:s'), $vehicleId,
+            ]);
+            $this->db->commit();
+        } catch (Throwable $exception) {
+            $this->db->rollBack();
+            throw $exception;
+        }
+        return $row["{$prefix}_file"] ?? null;
     }
 
-    /** @return array{stored_name:string, original_name:string, mime_type:string} */
-    public function file(int $id): array
+    /** @return array{stored_name:string, original_name:string, mime_type:string} original_name = the name on disk, for downloads */
+    public function file(int $vehicleId, string $kind): array
     {
-        $statement = $this->db->prepare('SELECT * FROM payee_documents WHERE id = ?');
-        $statement->execute([$id]);
-        $row = $statement->fetch(PDO::FETCH_ASSOC);
-        if ($row === false) {
+        $prefix = self::kind($kind);
+        $row = $this->row($vehicleId);
+        if (!isset($row["{$prefix}_file"])) {
             throw new PaymentRequestNotFound('Document not found.');
         }
-        return $row;
+        return ['stored_name' => $row["{$prefix}_file"], 'original_name' => (string) base64_decode($row["{$prefix}_file"], true), 'mime_type' => $row["{$prefix}_mime_type"]];
+    }
+
+    /** @return ?array<string,mixed> */
+    private function row(int $vehicleId, bool $lock = false): ?array
+    {
+        $lock = $lock && $this->db->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql';
+        $statement = $this->db->prepare('SELECT * FROM payee_documents WHERE vehicle_id = ?' . ($lock ? ' FOR UPDATE' : ''));
+        $statement->execute([$vehicleId]);
+        $row = $statement->fetch(PDO::FETCH_ASSOC);
+        return $row === false ? null : $row;
     }
 }

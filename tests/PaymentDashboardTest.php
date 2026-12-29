@@ -114,7 +114,7 @@ foreach ([[null, false], ['production', false], ['', false], ['LOCAL', false], [
     $policy = require __DIR__ . '/../config/authorization.php';
     foreach ([
         Permission::PAYMENT_DASHBOARD_USE => ['Managing Director'], Permission::PAYMENT_BUDGET_WRITE => ['Managing Director'],
-        Permission::PAYEE_READ => ['Account', 'Managing Director', 'AdminIT'], Permission::PAYEE_WRITE => ['Account'], Permission::PAYEE_DOCUMENT_READ => ['Account', 'AdminIT'],
+        Permission::PAYEE_READ => ['Account', 'Managing Director', 'AdminIT'], Permission::PAYEE_WRITE => ['Account'], Permission::PAYEE_DOCUMENT_READ => ['Account', 'AdminIT'], Permission::PAYEE_DOCUMENT_WRITE => ['Account', 'AdminIT'],
     ] as $permission => $expected) {
         $holders = array_keys(array_filter($policy, static function (array $permissions) use ($permission): bool {
             return in_array($permission, $permissions, true);

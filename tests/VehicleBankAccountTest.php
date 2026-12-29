@@ -39,14 +39,17 @@ $store = new VehicleBankAccountStore($db, $db, $db);
 $actor = ['id' => 30, 'name' => 'Synthetic Accountant'];
 $body = ['vehicleId' => 1, 'bankName' => ' Synthetic Bank ', 'accountName' => 'Owner A', 'accountNumber' => '012-3-45678-9'];
 
+$db->exec('CREATE TABLE payee_documents (vehicle_id INTEGER PRIMARY KEY, id_card_file TEXT, id_card_mime_type TEXT, id_card_owner_name TEXT, id_card_uploaded_at TEXT, bank_book_file TEXT, bank_book_mime_type TEXT, bank_book_owner_name TEXT, bank_book_uploaded_at TEXT)');
 vbAssert(array_column($store->vehicles(), 'account') === [null, null], 'Every vehicle is listed before it has an account.');
 vbAssert($store->vehicles()[1]['ownerName'] === null && $store->vehicles()[0]['ownerName'] === 'Owner A', 'Owner names are not cleaned.');
+vbAssert(array_column($store->vehicles(), 'updatedAt') === [null, null], 'Nothing entered means no update time.');
 [$known, $unknown] = $store->vehicles();
 vbAssert([$known['gps'], $known['customerCode'], $known['customerShortName'], $known['customerFullName']] === ['GPS A', 'C1', 'SYN', 'Synthetic Customer'], 'GPS or customer is missing.');
 vbAssert([$unknown['gps'], $unknown['customerCode'], $unknown['customerShortName']] === [null, 'C9', null], 'An unknown customer must keep its code only.');
 
 $store->save($body, $actor);
 $account = $store->vehicles()[0]['account'];
+vbAssert($store->vehicles()[0]['updatedAt'] === $account['updatedAt'], 'The account dates the row.');
 vbAssert($account['accountNumber'] === '0123456789' && $account['bankName'] === 'Synthetic Bank' && $account['ownerChanged'] === false, 'Not stored.');
 $store->save($body, $actor);
 vbAssert(count($store->history(1)) === 1, 'Saving without a change must not log.');
@@ -87,18 +90,22 @@ foreach ([['bankName' => ' '], ['accountName' => null], ['accountNumber' => ''],
 }
 vbAssert($db->query('SELECT OWNER_NAME FROM kpattgroup_admin.vehicles_data WHERE ID = 1')->fetchColumn() === 'Owner B', 'The vehicle itself must never change.');
 
-// documents: per vehicle, newest first, with the owner of that moment; nothing is replaced
-$db->exec('CREATE TABLE payee_documents (id INTEGER PRIMARY KEY, vehicle_id INTEGER, kind TEXT, owner_name TEXT, original_name TEXT, stored_name TEXT, mime_type TEXT, size INTEGER, ' .
-    'uploaded_by_user_id INTEGER, uploaded_by_name TEXT, created_at TEXT)');
+// documents: one row per vehicle; a new file replaces that kind only and hands back the old reference
 $documents = new PayeeDocumentStore($db, $db);
-foreach (['old.pdf', 'new.pdf'] as $name) {
-    $documents->add(1, 'id_card', $documents->ownerOf(1), $name, ['name' => "stored-{$name}", 'mime' => 'application/pdf', 'size' => 9], $actor);
-}
+$put = static function (string $kind, string $name) use ($documents): ?string {
+    return $documents->put(1, $kind, $documents->ownerOf(1), ['name' => base64_encode($name), 'mime' => 'application/pdf', 'size' => 9]);
+};
+vbAssert($put('id_card', 'old.pdf') === null && array_column($documents->documents(1), 'kind') === ['id_card'], 'The first document replaces nothing.');
+vbAssert(array_filter(array_column($store->vehicles(), 'documentKinds', 'vehicleId')) === [1 => ['id_card']], 'The list must tell which documents exist.');
+vbAssert($put('bank_book', 'book.pdf') === null && $put('id_card', 'new.pdf') === base64_encode('old.pdf'), 'Only the same kind is replaced.');
+vbAssert((int) $db->query('SELECT COUNT(*) FROM payee_documents')->fetchColumn() === 1, 'A vehicle must keep one row.');
+$db->exec("UPDATE payee_documents SET id_card_uploaded_at = '2026-01-02 00:00:00', bank_book_uploaded_at = '2026-01-03 00:00:00'");
+vbAssert(array_filter(array_column($store->vehicles(), 'updatedAt', 'vehicleId')) === [1 => '2026-01-03 00:00:00'], 'Without an account the newest document dates the row.');
 $listed = $documents->documents(1);
-vbAssert(array_column($listed, 'name') === ['new.pdf', 'old.pdf'] && $listed[0]['ownerName'] === 'Owner B' && $listed[0]['uploadedByName'] === 'Synthetic Accountant' && !isset($listed[0]['stored_name']), 'Wrong documents.');
-vbAssert($documents->documents(3) === [] && $documents->file($listed[1]['id'])['stored_name'] === 'stored-old.pdf', 'An older document must still open.');
+vbAssert(array_column($listed, 'kind') === ['id_card', 'bank_book'] && $listed[0]['ownerName'] === 'Owner B' && array_keys($listed[0]) === ['kind', 'mimeType', 'ownerName', 'uploadedAt'], 'Wrong documents.');
+vbAssert($documents->documents(3) === [] && $documents->file(1, 'id_card') === ['stored_name' => base64_encode('new.pdf'), 'original_name' => 'new.pdf', 'mime_type' => 'application/pdf'] && $documents->file(1, 'bank_book')['stored_name'] === base64_encode('book.pdf'), 'Wrong file.');
 vbThrows(PaymentRequestNotFound::class, static function () use ($documents): void { $documents->ownerOf(99); }, 'A document for an unknown vehicle.');
-vbThrows(PaymentRequestNotFound::class, static function () use ($documents): void { $documents->file(99); }, 'Opened a missing document.');
+vbThrows(PaymentRequestNotFound::class, static function () use ($documents): void { $documents->file(99, 'id_card'); }, 'Opened a missing document.');
 foreach ([null, 'passport', ['id_card']] as $bad) {
     vbThrows(InvalidArgumentException::class, static function () use ($bad): void { PayeeDocumentStore::kind($bad); }, 'Accepted the kind ' . json_encode($bad));
 }
