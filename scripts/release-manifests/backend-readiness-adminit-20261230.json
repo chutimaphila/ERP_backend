@@ -1,0 +1,51 @@
+{
+  "application": "NEWERP Backend",
+  "release": "newerp-readiness-adminit-20261230",
+  "version": "newerp-readiness-adminit-20261230",
+  "target": {
+    "host": "kpattgroup.com",
+    "protocol": "ExplicitTls",
+    "port": 21,
+    "username": "dev-kpatt-backend@kpattgroup.com",
+    "remoteRoot": "/",
+    "physicalRoot": "/home/kpattgroup/domains/kpattgroup.com/newerp_backend/"
+  },
+  "files": [
+    {
+      "path": "objects/Permission.php",
+      "destination": "/objects/Permission.php",
+      "size": 6285,
+      "sha256": "b2d899c3e0869f9b7cf1e9cdde0e8d6084375bfc6178e58b65554a65627d51b6",
+      "classification": "runtime",
+      "uploadOrder": 1,
+      "rollbackOrder": 4
+    },
+    {
+      "path": "objects/DriverReadinessPass.php",
+      "destination": "/objects/DriverReadinessPass.php",
+      "size": 3129,
+      "sha256": "e6e0fb39a19c892bbd1d806474de0de9c4e436d5716db65912979f84b2a613cb",
+      "classification": "runtime",
+      "uploadOrder": 2,
+      "rollbackOrder": 3
+    },
+    {
+      "path": "trip/driver_readiness_pass.php",
+      "destination": "/trip/driver_readiness_pass.php",
+      "size": 2752,
+      "sha256": "ee6747a0cbad978de34ee87d5f4512f927064fb47ac35f090aa6ee70838608e2",
+      "classification": "runtime",
+      "uploadOrder": 3,
+      "rollbackOrder": 2
+    },
+    {
+      "path": "config/authorization.php",
+      "destination": "/config/authorization.php",
+      "size": 5412,
+      "sha256": "bcaccc8f2b5e5f5467c8de816b2eef9abc4ea8ae7491164491e747070c0fdf80",
+      "classification": "runtime",
+      "uploadOrder": 4,
+      "rollbackOrder": 1
+    }
+  ]
+}
