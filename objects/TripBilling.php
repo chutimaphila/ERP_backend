@@ -15,8 +15,8 @@ final class TripBilling
     /** KPN DRIVER takes at most 100 rounds per call. */
     public const MAX_ROUNDS = 100;
 
-    /** Body of POST /api/trip/confirm-many: 100 rounds + a 255-character reason fit well within this. */
-    public const MAX_BODY_BYTES = 32768;
+    /** Body of POST /api/trip/confirm-many: 100 rounds + a 255-character reason + OP's saved signature (2026-12-30). */
+    public const MAX_BODY_BYTES = 32768 + UserSignatureRequest::MAX_BODY_BYTES;
 
     private const CYCLE_STATES = ['running', 'open', 'closed'];
     private const PERSON_STATES = ['confirmed', 'changed', 'running', 'waiting', 'missed', 'other_factory', 'not_in_app', 'no_driver', 'none'];
@@ -157,7 +157,11 @@ final class TripBilling
             'counted' => self::number($row, 'counted'),
             'unconfirmed' => self::number($row, 'unconfirmed'),
             'state' => $row['state'],
-            'confirmed' => $confirmed === null ? null : ['count' => self::number($confirmed, 'count'), 'at' => self::text($confirmed, 'at')],
+            'confirmed' => $confirmed === null ? null : [
+                'count' => self::number($confirmed, 'count'), 'at' => self::text($confirmed, 'at'),
+                // the driver's finger signature on the cycle (2026-12-30) · null = confirmed before signing was asked
+                'signature' => TripSignatures::shown($confirmed['signature'] ?? null),
+            ],
             // the driver's number covers every factory they drove for
             'appCount' => is_int($row['appCount'] ?? null) ? $row['appCount'] : null,
             'confirmsAt' => self::text($row, 'confirmsAt'),

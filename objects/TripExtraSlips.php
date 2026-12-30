@@ -116,6 +116,8 @@ final class TripExtraSlips
                 'phone' => self::text($slip, 'phone'),
                 'branchCode' => self::text($slip, 'branchCode'),
                 'files' => TripExtraDrivers::files($slip['files'] ?? null),
+                // the outside driver's end-of-day signature (2026-12-30) · null = not signed yet
+                'signature' => TripSignatures::shown($slip['signature'] ?? null),
             ] + $mark, TripExtraDrivers::driver($answer['data']['driver'] ?? null)];
         }
         $message = $answer['data']['message'] ?? null;

@@ -213,7 +213,7 @@ foreach ([$noReason, ['reason' => '   '] + $ok, ['reason' => null] + $ok, ['reas
 // rows: opConfirm / cut + canConfirm / canCut (2026-12-14)
 $by = ['at' => '2026-12-09T03:00:00Z', 'by' => 'OP', 'reason' => 'มือถือพัง', 'extra' => 'x'];
 $opRow = TripManagement::rows([['status' => 'confirmed', 'opConfirm' => $by] + $base], '2026-12-11')[0];
-tripAssert($opRow['opConfirm'] === ['at' => '2026-12-09T03:00:00Z', 'by' => 'OP', 'reason' => 'มือถือพัง'] && $opRow['cut'] === null, 'opConfirm row is wrong.');
+tripAssert($opRow['opConfirm'] === ['at' => '2026-12-09T03:00:00Z', 'by' => 'OP', 'reason' => 'มือถือพัง', 'signature' => null] && $opRow['cut'] === null, 'opConfirm row is wrong.');
 tripAssert($opRow['canConfirm'] === false && $opRow['canCut'] === true && $opRow['canUnlock'] === false, 'A confirmed round can be cut, not confirmed again.');
 $cutRow = TripManagement::rows([['status' => 'cut', 'cut' => $by] + $base], '2026-12-11')[0];
 tripAssert($cutRow['cut']['reason'] === 'มือถือพัง' && $cutRow['canConfirm'] === false && $cutRow['canCut'] === false && $cutRow['canUnlock'] === false, 'A cut round allows nothing.');
@@ -231,7 +231,7 @@ foreach (['removed' => ['removedFromPlan' => true], 'future' => ['date' => '2026
 
 // confirm / cut answers
 [$s, $code, $data] = TripManagement::confirmResult(['status' => 201, 'data' => ['opConfirm' => $by, 'driver' => ['name' => 'Driver A', 'employeeCode' => 'SUB001', 'phone' => '080']]]);
-tripAssert($s === 200 && $code === 'TRIP_CONFIRMED' && $data === ['opConfirm' => ['at' => '2026-12-09T03:00:00Z', 'by' => 'OP', 'reason' => 'มือถือพัง'], 'driver' => ['name' => 'Driver A', 'employeeCode' => 'SUB001']], 'Confirm success is wrong.');
+tripAssert($s === 200 && $code === 'TRIP_CONFIRMED' && $data === ['opConfirm' => ['at' => '2026-12-09T03:00:00Z', 'by' => 'OP', 'reason' => 'มือถือพัง', 'signature' => null], 'driver' => ['name' => 'Driver A', 'employeeCode' => 'SUB001'], 'signature' => null], 'Confirm success is wrong.');
 tripAssert(TripManagement::confirmResult(['status' => 201, 'data' => ['opConfirm' => $by, 'driver' => null]])[2]['driver'] === null, 'Confirm with no driver is wrong.');
 [$s, $code, $data] = TripManagement::cutResult(['status' => 201, 'data' => ['cut' => $by]]);
 tripAssert($s === 200 && $code === 'TRIP_CUT_DONE' && $data === ['cut' => ['at' => '2026-12-09T03:00:00Z', 'by' => 'OP', 'reason' => 'มือถือพัง']], 'Cut success is wrong.');

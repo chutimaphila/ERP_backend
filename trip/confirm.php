@@ -2,7 +2,8 @@
 
 declare(strict_types=1);
 
-// POST /api/trip/confirm { company, date, busNo, roundTime, direction, reason }: OP confirms a round for the driver
+// POST /api/trip/confirm { company, date, busNo, roundTime, direction, reason, signature, signatureName }: OP confirms a round for the driver
+// with their own saved signature (2026-12-30; none = 422 SIGNATURE_REQUIRED)
 // (e.g. the driver's phone broke). KPN DRIVER counts it for whoever held the vehicle at the round's time; only a day
 // in the factory's current billing cycle (docs/trip-management-api.md).
 require_once __DIR__ . '/../config/core.php';
@@ -26,12 +27,17 @@ if (!AuthSession::verifyCsrfToken(AuthRequestSecurity::submittedCsrfToken())) {
     sendResponse(403, 'error', 'Invalid request security token.');
 }
 
-$raw = file_get_contents('php://input', false, null, 0, 4097);
+$limit = 4096 + UserSignatureRequest::MAX_BODY_BYTES;
+$raw = file_get_contents('php://input', false, null, 0, $limit + 1);
 try {
-    if (!is_string($raw) || strlen($raw) > 4096) {
+    if (!is_string($raw) || strlen($raw) > $limit) {
         throw new InvalidArgumentException('Invalid request body.');
     }
-    $request = TripManagement::actionRequest(json_decode($raw, true));
+    $body = json_decode($raw, true);
+    $request = TripManagement::actionRequest(TripSignatures::without($body));
+    $signature = TripSignatures::request(is_array($body) ? $body : []);
+} catch (TripSignatureMissing $exception) {
+    sendResponse(422, 'error', $exception->getMessage(), ['code' => 'SIGNATURE_REQUIRED']);
 } catch (InvalidArgumentException $exception) {
     sendResponse(400, 'error', $exception->getMessage(), ['code' => 'INVALID_REQUEST']);
 }
@@ -58,6 +64,7 @@ try {
         'direction' => $request['direction'],
         'by' => TripManagement::unlockedBy($user),
         'reason' => $request['reason'],
+        'signature' => $signature,
     ]);
 } catch (Throwable $exception) {
     error_log('[Trip Management] Confirm is unavailable.');

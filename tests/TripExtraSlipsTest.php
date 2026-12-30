@@ -48,7 +48,7 @@ $refused(InvalidArgumentException::class, static function () use ($body): void {
 // answers
 $slip = $day + ['tripCount' => 2, 'bank' => 'กสิกรไทย', 'accountNumber' => '1234567890', 'accountName' => 'อำนาจ ตัวอย่าง', 'phone' => null, 'by' => 'OP A', 'at' => '2026-12-28T11:30:00Z'];
 [$status, , $data, $driver] = TripExtraSlips::result(['status' => 200, 'data' => ['slip' => $slip + ['id' => 5]]]);
-$check($status === 200 && $data == $slip + ['branchCode' => null, 'files' => []] && !array_key_exists('id', $data) && $driver === null, 'A slip is passed on wrong.');
+$check($status === 200 && $data == $slip + ['branchCode' => null, 'files' => [], 'signature' => null] && !array_key_exists('id', $data) && $driver === null, 'A slip is passed on wrong.');
 $file = ['id' => 3, 'name' => 'สมุด.jpg', 'mime' => 'image/jpeg', 'size' => 100, 'by' => 'OP A', 'at' => '2026-12-30T01:00:00Z'];
 $saved = ['id' => 9, 'name' => 'สมชาย', 'plate' => '70-1234', 'phone' => null, 'bank' => 'กสิกรไทย', 'branchCode' => '0123', 'accountName' => 'สมชาย',
     'accountLast4' => '7890', 'hasBankBook' => true, 'lastCompany' => 'AFT', 'lastDate' => '2026-12-28', 'accountNumber' => '1234567890'];

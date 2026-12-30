@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+require_once __DIR__ . '/TripSignatures.php';
+
 /**
  * "จัดการเที่ยววิ่ง" (OPERATION CONTROL): the rounds of a factory's day with the drivers' scan confirmation, and
  * OP unlocking a round the driver forgot to scan. KPN DRIVER keeps the data; this Backend only checks the request,
@@ -37,6 +39,8 @@ final class TripManagement
         'cut' => [409, 'TRIP_CUT'],
         'removed_from_plan' => [409, 'TRIP_REMOVED_FROM_PLAN'],
         'outside_billing_cycle' => [409, 'TRIP_OUTSIDE_BILLING_CYCLE'],
+        // KPN DRIVER couldn't read OP's signature picture (2026-12-30)
+        'bad_signature' => [422, 'SIGNATURE_INVALID'],
     ];
 
     /** statuses OP may confirm for the driver (KPN DRIVER answers not_yet when the scan window hasn't opened) */
@@ -243,7 +247,7 @@ final class TripManagement
                     'active' => ($unlock['active'] ?? false) === true,
                 ],
                 // OP confirmed it for the driver / OP cut it (2026-12-14)
-                'opConfirm' => self::opAction($trip['opConfirm'] ?? null),
+                'opConfirm' => self::opConfirm($trip['opConfirm'] ?? null),
                 'cut' => self::opAction($trip['cut'] ?? null),
                 // an extra vehicle (รถเสริม, 2026-12-22): the bus column reads "รถเสริม 2"; its link's driver name / plate
                 'extraVehicle' => ($trip['extraVehicle'] ?? false) === true,
@@ -295,8 +299,9 @@ final class TripManagement
     {
         if ($answer['status'] === 200 || $answer['status'] === 201) {
             return [200, 'TRIP_CONFIRMED', [
-                'opConfirm' => self::opAction($answer['data']['opConfirm'] ?? null),
+                'opConfirm' => self::opConfirm($answer['data']['opConfirm'] ?? null),
                 'driver' => self::person($answer['data']['driver'] ?? null),
+                'signature' => TripSignatures::shown($answer['data']['signature'] ?? null),
             ]];
         }
 
@@ -355,6 +360,19 @@ final class TripManagement
         }
 
         return ['at' => self::nullableText($value, 'at'), 'by' => self::nullableText($value, 'by'), 'reason' => self::nullableText($value, 'reason')];
+    }
+
+    /**
+     * OP's confirm for the driver + OP's own signature kept with the round (2026-12-30) · signature null = confirmed
+     * before signing was asked.
+     *
+     * @param mixed $value
+     */
+    private static function opConfirm($value): ?array
+    {
+        $action = self::opAction($value);
+
+        return $action === null ? null : $action + ['signature' => TripSignatures::shown($value['signature'] ?? null)];
     }
 
     /**

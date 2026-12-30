@@ -2,7 +2,8 @@
 
 declare(strict_types=1);
 
-// POST /api/trip/confirm-many { company, reason, rounds: [{ date, busNo, roundTime, direction }] } (2026-12-24): OP
+// POST /api/trip/confirm-many { company, reason, signature, signatureName, rounds: [{ date, busNo, roundTime, direction }] } (2026-12-24;
+// OP's own saved signature since 2026-12-30, one copy for every round): OP
 // confirms up to 100 rounds for their drivers with one reason ("ยืนยันรอบบิล" on "สรุปเที่ยววิ่ง"). Each round on its own:
 // the answer says how many were confirmed and why the others were not (docs/trip-management-api.md).
 require_once __DIR__ . '/../config/core.php';
@@ -31,7 +32,11 @@ try {
     if (!is_string($raw) || strlen($raw) > TripBilling::MAX_BODY_BYTES) {
         throw new InvalidArgumentException('Invalid request body.');
     }
-    $request = TripBilling::confirmRequest(json_decode($raw, true));
+    $body = json_decode($raw, true);
+    $request = TripBilling::confirmRequest(TripSignatures::without($body));
+    $signature = TripSignatures::request(is_array($body) ? $body : []);
+} catch (TripSignatureMissing $exception) {
+    sendResponse(422, 'error', $exception->getMessage(), ['code' => 'SIGNATURE_REQUIRED']);
 } catch (InvalidArgumentException $exception) {
     sendResponse(400, 'error', $exception->getMessage(), ['code' => 'INVALID_REQUEST']);
 }
@@ -55,6 +60,7 @@ try {
         'by' => TripManagement::unlockedBy($user),
         'reason' => $request['reason'],
         'rounds' => $request['rounds'],
+        'signature' => $signature,
     ]);
     $data = $answer['status'] === 200 ? TripBilling::confirmResult($answer['data']) : null;
 } catch (Throwable $exception) {
@@ -62,6 +68,8 @@ try {
     sendResponse(503, 'error', 'Trip management is unavailable.', ['code' => 'TRIP_SERVICE_UNAVAILABLE']);
 }
 if ($data === null) {
-    sendResponse(422, 'error', 'Trips cannot be confirmed.', ['code' => 'INVALID_REQUEST']);
+    // KPN DRIVER couldn't read OP's signature picture (2026-12-30)
+    $badSignature = ($answer['data']['message'] ?? null) === 'bad_signature';
+    sendResponse(422, 'error', 'Trips cannot be confirmed.', ['code' => $badSignature ? 'SIGNATURE_INVALID' : 'INVALID_REQUEST']);
 }
 sendResponse(200, 'success', 'Trips confirmed.', $data);

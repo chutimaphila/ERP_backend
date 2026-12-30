@@ -142,6 +142,8 @@ final class TripExtraLinks
             'lastLoginAt' => self::text($value, 'lastLoginAt'),
             'createdBy' => self::text($value, 'createdBy'),
             'createdAt' => self::text($value, 'createdAt'),
+            // the driver signed the end of the day through this link (2026-12-30)
+            'signed' => ($value['signed'] ?? null) === true,
         ];
     }
 

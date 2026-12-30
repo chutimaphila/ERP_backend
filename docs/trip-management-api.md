@@ -364,6 +364,15 @@ From the last day of a billing cycle to 3 days after it, each driver confirms th
 
 Files: new `objects/TripBilling.php`, `trip/billing.php`, `trip/confirm_many.php`, `tests/TripBillingTest.php`; changed `config/api_routes.php` (2 routes), `objects/TripManagement.php` (`actionErrorCode`), `tests/TripAuthorizationContractTest.php`, `tests/OpAccessContractTest.php`. The deploy file list and a new release manifest must add the new files. KPN DRIVER side (`docs/partner-api.md` 3.13): `GET /billing?company=&start=`, `POST /trips/op-confirm-many`.
 
+## Signatures (2026-12-30, DRV-01/02/03)
+
+- **OP confirming for the driver signs.** `POST /api/trip/confirm` and `POST /api/trip/confirm-many` now require `signature` (the OP person's own saved signature, the `data:image/png|jpeg;base64,…` from `GET /api/user/signature`) and `signatureName`, checked by `UserSignatureRequest::parse` (same limits as a saved signature). None = 422 `SIGNATURE_REQUIRED` (the page asks them to save one on their profile first); not a valid saved signature = 400 `INVALID_REQUEST`; KPN DRIVER can't read it = 422 `SIGNATURE_INVALID`. confirm-many sends one copy for every round. The body limits grow by `UserSignatureRequest::MAX_BODY_BYTES`. KPN DRIVER keeps a copy with the round, so a later profile change doesn't touch old rounds.
+- **Signatures passed to the page** as `{ name, at, url }` or `null`; `url` is a 5-minute link to KPN DRIVER itself (any other origin is dropped, `TripSignatures::shown`), opened by the browser, never through this Backend:
+  - `trip/read` rows and the confirm answer: `opConfirm.signature` (shown as "เซ็นแทน"); the confirm answer also has `signature`.
+  - `trip/billing`: `drivers[].confirmed.signature` (the driver's finger signature on the cycle).
+  - Extra-vehicle slip (show / save): `signature` (the outside driver's end-of-day signature, printed over "คนขับ"); links carry `signed: true` once the driver signed.
+- Files: new `objects/TripSignatures.php`, `tests/TripSignaturesTest.php`; changed `objects/TripManagement.php`, `objects/TripBilling.php`, `objects/TripExtraSlips.php`, `objects/TripExtraLinks.php`, `trip/confirm.php`, `trip/confirm_many.php` and their tests. KPN DRIVER side: `docs/partner-api.md` v0.23.
+
 ## Files
 
 New: `config/kpn_driver.php`, `objects/KpnDriverClient.php`, `objects/TripManagement.php`, `middleware/require_trip_permission.php`, `trip/companies.php`, `trip/read.php`, `trip/unlock.php`, `docs/trip-management-api.md`, `tests/KpnDriverClientTest.php`, `tests/TripManagementTest.php`, `tests/TripAuthorizationContractTest.php`.

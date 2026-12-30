@@ -83,7 +83,7 @@ $page = TripBilling::page([
     'drivers' => [$driver, ['state' => 'strange'] + $driver, 'x'], 'extra' => ['received' => 4, 'counted' => 3],
 ]);
 billingAssert($page['cycles'] === [$cycle] && $page['cycle'] === $cycle && $page['available'] === true && $page['source'] === 'factory', 'The cycles are wrong.');
-billingAssert(count($page['drivers']) === 1 && !isset($page['drivers'][0]['phone']) && $page['drivers'][0]['confirmed'] === ['count' => 3, 'at' => '2026-12-26T02:00:00Z'], 'The drivers are wrong.');
+billingAssert(count($page['drivers']) === 1 && !isset($page['drivers'][0]['phone']) && $page['drivers'][0]['confirmed'] === ['count' => 3, 'at' => '2026-12-26T02:00:00Z', 'signature' => null], 'The drivers are wrong.');
 billingAssert(count($page['drivers'][0]['trips']) === 2 && $page['drivers'][0]['trips'][0]['by'] === 'op' && $page['drivers'][0]['trips'][1]['route'] === null, 'The trips are wrong.');
 billingAssert($page['extra'] === ['received' => 4, 'counted' => 3], 'The extra vehicles are wrong.');
 $assertions += 4;
