@@ -4,26 +4,39 @@ declare(strict_types=1);
 
 /**
  * The menu "เช็คความพร้อมคนขับ" (2026-12-30): KPN DRIVER's OP readiness board (/kpndriver/opcheck) shown inside the
- * ERP. This Backend asks KPN DRIVER for a 12-hour pass for the Operation user who clicked, carrying only the factories
- * assigned to them (OpAccessScope), so the board needs no second login and offers no other factory.
+ * ERP. This Backend asks KPN DRIVER for a 12-hour pass for the user who clicked, so the board needs no second login.
+ * An Operation user's pass carries only the factories assigned to them (OpAccessScope); AdminIT's carries all of them.
  */
 final class DriverReadinessPass
 {
     /**
-     * @param list<string>|null $allowed OpAccessScope::allowedCompanies() · null = no restriction (not an Operation user)
+     * @param list<string> $allowed OpAccessScope::allowedCompanies() of an Operation user
      * @return list<string> the factories to put in the pass
      */
-    public static function factories(?array $allowed): array
+    public static function factories(array $allowed): array
     {
-        if ($allowed === null) {
-            throw new DomainException('Only Operation users get a readiness pass.');
-        }
         $names = [];
         foreach ($allowed as $name) {
             $name = strtoupper(trim((string) $name));
             if ($name !== '' && $name !== '*' && !in_array($name, $names, true)) {
                 $names[] = $name;
             }
+        }
+
+        return $names;
+    }
+
+    /**
+     * KPN DRIVER's answer to GET /companies → every factory, spelled as KPN DRIVER knows it.
+     *
+     * @param array{status: int, data: array} $answer
+     * @return list<string>
+     */
+    public static function allFactories(array $answer): array
+    {
+        $names = self::names($answer['data']['companies'] ?? null);
+        if ($answer['status'] !== 200 || $names === []) {
+            throw new UnexpectedValueException('Invalid factory list.');
         }
 
         return $names;

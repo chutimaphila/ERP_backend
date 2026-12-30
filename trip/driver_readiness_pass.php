@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 // POST /api/trip/driver-readiness-pass {} (2026-12-30): the menu "เช็คความพร้อมคนขับ" asks for the address of KPN DRIVER's
-// OP readiness board with a 12-hour pass for the user who clicked, limited to the factories assigned to them.
-// Operation only (driver_readiness.read). POST (Origin + CSRF): the answer is a key to that board.
+// OP readiness board with a 12-hour pass for the user who clicked: Operation gets the factories assigned to them,
+// AdminIT every factory (driver_readiness.read). POST (Origin + CSRF): the answer is a key to that board.
 require_once __DIR__ . '/../config/core.php';
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Allow: POST');
@@ -24,11 +24,9 @@ if (!AuthSession::verifyCsrfToken(AuthRequestSecurity::submittedCsrfToken())) {
 try {
     require_once __DIR__ . '/../config/erp_database.php';
     require_once __DIR__ . '/../objects/OpAccessScope.php';
-    $factories = DriverReadinessPass::factories(
-        OpAccessScope::allowedCompanies(Database::connect('kpattgroup_user'), Database::connect('kpattgroup_mk'), $user)
-    );
-} catch (DomainException $exception) {
-    sendResponse(403, 'error', 'Permission denied.', ['code' => 'PERMISSION_DENIED']);
+    // null = no restriction (not an Operation user)
+    $allowed = OpAccessScope::allowedCompanies(Database::connect('kpattgroup_user'), Database::connect('kpattgroup_mk'), $user);
+    $factories = $allowed === null ? null : DriverReadinessPass::factories($allowed);
 } catch (Throwable $exception) {
     error_log('[Driver Readiness] Factory scope is unavailable.');
     sendResponse(503, 'error', 'Driver readiness is unavailable.', ['code' => 'TRIP_SERVICE_UNAVAILABLE']);
@@ -38,6 +36,9 @@ if ($factories === []) {
 }
 $client = requireKpnDriverService();
 try {
+    if ($factories === null) {
+        $factories = DriverReadinessPass::allFactories($client->request('GET', '/companies'));
+    }
     $pass = DriverReadinessPass::result(
         $client->request('POST', '/op-pass', [], ['name' => TripManagement::unlockedBy($user), 'factories' => $factories]),
         KpnDriverConfig::getBaseUrl()

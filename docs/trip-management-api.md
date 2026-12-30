@@ -322,10 +322,10 @@ PHP's `upload_max_filesize` / `post_max_size` must allow 5 MB here, and KPN DRIV
 
 ## Driver readiness: "เช็คความพร้อมคนขับ" (2026-12-30)
 
-KPN DRIVER's OP readiness board (`/kpndriver/opcheck`: who pressed "พร้อมขับ", breath tests, inspections) shown inside the ERP, for Operation only, and only the factories assigned to the user (user decision 2026-12-30).
+KPN DRIVER's OP readiness board (`/kpndriver/opcheck`: who pressed "พร้อมขับ", breath tests, inspections) shown inside the ERP. Operation sees only the factories assigned to the user; AdminIT sees every factory (user decisions 2026-12-30).
 
-- `POST /api/trip/driver-readiness-pass` `{}` (Origin + CSRF; permission `driver_readiness.read` = Operation) → `{ url, expiresAt, factories, unknown }`. The page puts `url` in an iframe. The pass inside it lasts 12 hours, needs no second login and offers only those factories.
-- The factories are `OpAccessScope::allowedCompanies()` sent by name; KPN DRIVER drops names Bus Master doesn't know and lists them in `unknown` (the known SHORT_NAME vs Bus Master name difference).
+- `POST /api/trip/driver-readiness-pass` `{}` (Origin + CSRF; permission `driver_readiness.read` = Operation, AdminIT) → `{ url, expiresAt, factories, unknown }`. The page puts `url` in an iframe. The pass inside it lasts 12 hours, needs no second login and offers only those factories.
+- The factories are `OpAccessScope::allowedCompanies()` sent by name (AdminIT: the names of KPN DRIVER's `GET /companies`); KPN DRIVER drops names Bus Master doesn't know and lists them in `unknown` (the known SHORT_NAME vs Bus Master name difference).
 - 403 `NO_FACTORY_ASSIGNED` (no factory assigned) · 404 `NO_FACTORY_ON_BOARD` (none of them is on the board) · 503 `TRIP_SERVICE_UNAVAILABLE`.
 
 New files: `objects/TripExtraDrivers.php`, `objects/DriverReadinessPass.php`, `trip/extra_slip_file_upload.php`, `trip/extra_slip_file_show.php`, `trip/extra_slip_file_delete.php`, `trip/extra_drivers.php`, `trip/extra_driver_show.php`, `trip/extra_driver_match.php`, `trip/extra_driver_bank_book.php`, `trip/extra_driver_delete.php`, `trip/driver_readiness_pass.php`, `tests/TripExtraDriversTest.php`; changed `config/api_routes.php` (10 routes), `config/authorization.php`, `objects/Permission.php`, `objects/TripExtraSlips.php`, `trip/extra_slip_common.php`, the role and trip authorization tests. KPN DRIVER side: partner API 3.12 and 3.15.

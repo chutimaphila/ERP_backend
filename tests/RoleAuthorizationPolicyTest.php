@@ -426,8 +426,8 @@ foreach ($vehicleRoles as $role) {
     if (in_array($role, ['Account', 'Operation', 'Managing Director', 'AdminIT'], true)) {
         $expectedProductionPolicy[$role][] = Permission::TRIP_COMPARE_READ;
     }
-    // Driver readiness (เช็คความพร้อมคนขับ): Operation only (user decision 2026-12-30)
-    if ($role === 'Operation') {
+    // Driver readiness (เช็คความพร้อมคนขับ): Operation and AdminIT (user decision 2026-12-30)
+    if (in_array($role, ['Operation', 'AdminIT'], true)) {
         $expectedProductionPolicy[$role][] = Permission::DRIVER_READINESS_READ;
     }
 }

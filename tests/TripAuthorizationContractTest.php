@@ -109,7 +109,7 @@ foreach (['AuthRequestSecurity::hasTrustedOrigin()', 'AuthSession::verifyCsrfTok
 }
 $pass = (string) file_get_contents(__DIR__ . '/../trip/driver_readiness_pass.php');
 $steps = array_map(static function (string $step) use ($pass) { return strpos($pass, $step); },
-    ['requireTripPermission(Permission::DRIVER_READINESS_READ)', 'AuthRequestSecurity::hasTrustedOrigin()', 'AuthSession::verifyCsrfToken(', 'OpAccessScope::allowedCompanies(', 'requireKpnDriverService()', "'/op-pass'"]);
+    ['requireTripPermission(Permission::DRIVER_READINESS_READ)', 'AuthRequestSecurity::hasTrustedOrigin()', 'AuthSession::verifyCsrfToken(', 'OpAccessScope::allowedCompanies(', 'requireKpnDriverService()', "'/companies'", "'/op-pass'"]);
 $sorted = $steps;
 sort($sorted);
 tripContractAssert(!in_array(false, $steps, true) && $steps === $sorted, 'driver_readiness_pass.php runs its checks in the wrong order.');

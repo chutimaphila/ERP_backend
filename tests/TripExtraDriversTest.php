@@ -72,12 +72,15 @@ $check(TripExtraDrivers::error(['status' => 409, 'data' => ['message' => 'too_ma
 $check(TripExtraDrivers::error(['status' => 422, 'data' => ['message' => 'too_big']]) === [422, 'EXTRA_FILE_TOO_BIG'], 'too_big is mapped wrong.');
 $check(TripExtraDrivers::error(['status' => 422, 'data' => ['message' => 'other']]) === [422, 'INVALID_REQUEST'], 'Other errors are mapped wrong.');
 
-// the readiness board pass: Operation users, their own factories only
+// the readiness board pass: Operation users their own factories, AdminIT all of KPN DRIVER's
 $check(DriverReadinessPass::factories([' aft', 'SOLSTICE', 'AFT', '*', '']) === ['AFT', 'SOLSTICE'], 'The factories of a pass are read wrong.');
 $check(DriverReadinessPass::factories([]) === [], 'No factory gives an empty list.');
-$refused(DomainException::class, static function (): void {
-    DriverReadinessPass::factories(null);
-});
+$check(DriverReadinessPass::allFactories(['status' => 200, 'data' => ['companies' => ['AFT', 'Solstice', 5]]]) === ['AFT', 'Solstice'], 'All factories are read wrong.');
+foreach ([['status' => 503, 'data' => ['companies' => ['AFT']]], ['status' => 200, 'data' => []], ['status' => 200, 'data' => ['companies' => []]]] as $broken) {
+    $refused(UnexpectedValueException::class, static function () use ($broken): void {
+        DriverReadinessPass::allFactories($broken);
+    });
+}
 $good = ['url' => 'https://kpn.test/kpndriver/opcheck#pass=abc', 'expiresAt' => '2026-12-30T12:00:00+00:00', 'factories' => ['AFT'], 'unknown' => ['X'], 'token' => 'abc'];
 $check(DriverReadinessPass::result(['status' => 200, 'data' => $good], $base) === ['url' => $good['url'], 'expiresAt' => $good['expiresAt'], 'factories' => ['AFT'], 'unknown' => ['X']], 'A pass is passed on wrong (never the bare token).');
 $check(DriverReadinessPass::result(['status' => 422, 'data' => ['message' => 'no_factories']], $base) === null, 'No known factory must read as null.');
