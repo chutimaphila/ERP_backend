@@ -141,6 +141,14 @@ function Assert-BackendManifest {
         $script:Allowed = @($candidate.files.path)
         $script:Release = $candidate.release
     }
+    if ($Manifest.release -ceq 'newerp-signatures-20261230') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-signatures-20261230.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '4D069F6CFC04499F7E755A258C3FA79A21A850FD97D9B8E29AD4CCCC345C4969') { throw 'Pinned signatures manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Signatures manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-payee-one-row-20261229') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-payee-one-row-20261229.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine 'F4BF2F4ADAE28EDC8DECDB5A8EF7A0D4E3B7B2F14006719D20E527B5E9FAC888') { throw 'Pinned payee one row manifest rejected.' }
