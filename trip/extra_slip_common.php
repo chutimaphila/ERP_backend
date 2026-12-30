@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-// Shared by trip/extra_slip_save.php and trip/extra_slip_show.php (docs/trip-management-api.md, 2026-12-28).
+// Shared by the trip/extra_slip_*.php and trip/extra_driver_*.php pages (docs/trip-management-api.md, 2026-12-28 · 2026-12-30).
 require_once __DIR__ . '/../middleware/require_trip_permission.php';
 require_once __DIR__ . '/../objects/TripExtraSlips.php';
 
@@ -71,12 +71,63 @@ function extraSlipRequireFactory(array $user, string $company): void
 function extraSlipAnswer(KpnDriverClient $client, string $method, array $query, ?array $payload): void
 {
     try {
-        [$status, $code, $slip] = TripExtraSlips::result($client->request($method, '/extra-vehicles/slip', $query, $payload));
+        [$status, $code, $slip, $driver] = TripExtraSlips::result($client->request($method, '/extra-vehicles/slip', $query, $payload));
     } catch (Throwable $exception) {
         extraSlipUnavailable();
     }
     if ($slip !== null) {
-        sendResponse(200, 'success', 'Extra payment slip.', ['slip' => $slip]);
+        sendResponse(200, 'success', 'Extra payment slip.', ['slip' => $slip, 'driver' => $driver]);
     }
     sendResponse($status, 'error', 'Extra payment slip is not available.', ['code' => $code]);
+}
+
+/**
+ * The cookie-session checks for a multipart upload (no JSON body): trusted Origin + CSRF token.
+ */
+function extraSlipRequireBrowser(): void
+{
+    require_once __DIR__ . '/../objects/AuthRequestSecurity.php';
+    if (!AuthRequestSecurity::hasTrustedOrigin()) {
+        sendResponse(403, 'error', 'Origin not allowed.');
+    }
+    if (!AuthSession::verifyCsrfToken(AuthRequestSecurity::submittedCsrfToken())) {
+        sendResponse(403, 'error', 'Invalid request security token.');
+    }
+}
+
+/**
+ * Forwards one call about attachments or saved drivers; answers the page with $build(KPN DRIVER's data), or the error.
+ *
+ * @param array<string, mixed> $query
+ * @param array<string, mixed>|null $payload
+ * @param callable(array): (array<string, mixed>|null) $build
+ */
+function extraDriverForward(KpnDriverClient $client, string $method, string $path, array $query, ?array $payload, string $message, callable $build): void
+{
+    try {
+        $answer = $client->request($method, $path, $query, $payload);
+        $ok = $answer['status'] >= 200 && $answer['status'] < 300;
+        $data = $ok ? $build($answer['data']) : null;
+    } catch (Throwable $exception) {
+        extraSlipUnavailable();
+    }
+    if ($ok && $data === null) { // an answer this page can't read: an older or broken KPN DRIVER
+        extraSlipUnavailable();
+    }
+    if ($data !== null) {
+        sendResponse($answer['status'] === 201 ? 201 : 200, 'success', $message, $data);
+    }
+    [$status, $code] = TripExtraDrivers::error($answer);
+    sendResponse($status, 'error', 'Extra vehicle request failed.', ['code' => $code]);
+}
+
+/** The JSON body of a small request, or a 400 answer. @return array<string, mixed> */
+function extraDriverJsonBody(): array
+{
+    $body = extraSlipBody();
+    if (!is_array($body)) {
+        sendResponse(400, 'error', 'Invalid request body.', ['code' => 'INVALID_REQUEST']);
+    }
+
+    return $body;
 }

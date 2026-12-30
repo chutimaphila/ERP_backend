@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/TripManagement.php';
+require_once __DIR__ . '/TripExtraDrivers.php';
 
 /**
  * "ใบส่งบัญชี" on the page ลิงก์รถเสริม (2026-12-28): OP types where to pay the outside driver of an extra vehicle and
@@ -15,6 +16,8 @@ final class TripExtraSlips
 
     private const DAY = ['company', 'date', 'busNo'];
     private const ACCOUNT = ['bank', 'accountNumber', 'accountName', 'phone'];
+    /** 2026-12-30: the bank's branch code, the saved driver OP picked, and "attach that driver's bank book page" */
+    private const EXTRA = ['branchCode', 'driverId', 'useBankBook'];
 
     /** KPN DRIVER message → [HTTP status, error code] for the page */
     private const ERRORS = [
@@ -41,21 +44,34 @@ final class TripExtraSlips
 
     /**
      * @param mixed $body decoded JSON
-     * @return array{company: string, date: string, busNo: string, bank: string, accountNumber: string, accountName: string, phone: string|null}
+     * @return array{company: string, date: string, busNo: string, bank: string, accountNumber: string, accountName: string, phone: string|null,
+     *     branchCode: string|null, driverId: int|null, useBankBook: bool}
      */
     public static function saveRequest($body): array
     {
-        if (!is_array($body) || array_diff(array_keys($body), array_merge(self::DAY, self::ACCOUNT))) {
+        if (!is_array($body) || array_diff(array_keys($body), array_merge(self::DAY, self::ACCOUNT, self::EXTRA))) {
             throw new InvalidArgumentException('Invalid request body.');
         }
         $day = self::showRequest(array_intersect_key($body, array_flip(self::DAY)));
         $phone = $body['phone'] ?? null;
+        $branch = $body['branchCode'] ?? null;
+        $driverId = $body['driverId'] ?? null;
+        $useBankBook = $body['useBankBook'] ?? false;
+        if ($driverId !== null && (!is_int($driverId) || $driverId < 1)) {
+            throw new InvalidArgumentException('Invalid driver.');
+        }
+        if (!is_bool($useBankBook)) {
+            throw new InvalidArgumentException('Invalid bank book choice.');
+        }
 
         return $day + [
             'bank' => self::requiredText($body['bank'] ?? null, 50, 'bank'), // KPN DRIVER checks it against its list
             'accountNumber' => self::digits($body['accountNumber'] ?? null, '/\A\d{10,15}\z/', 'account number'),
             'accountName' => self::requiredText($body['accountName'] ?? null, 200, 'account name'),
             'phone' => $phone === null || $phone === '' ? null : self::digits($phone, '/\A0\d{8,9}\z/', 'phone number'),
+            'branchCode' => $branch === null || $branch === '' ? null : self::digits($branch, '/\A\d{1,10}\z/', 'branch code'),
+            'driverId' => $driverId,
+            'useBankBook' => $useBankBook,
         ];
     }
 
@@ -75,10 +91,10 @@ final class TripExtraSlips
     }
 
     /**
-     * KPN DRIVER's answer → [HTTP status, error code, slip].
+     * KPN DRIVER's answer → [HTTP status, error code, slip, saved driver (only after a save, 2026-12-30)].
      *
      * @param array{status: int, data: array} $answer
-     * @return array{0: int, 1: string, 2: array<string, mixed>|null}
+     * @return array{0: int, 1: string, 2: array<string, mixed>|null, 3: array<string, mixed>|null}
      */
     public static function result(array $answer): array
     {
@@ -98,12 +114,14 @@ final class TripExtraSlips
                 'accountNumber' => $account,
                 'accountName' => self::text($slip, 'accountName'),
                 'phone' => self::text($slip, 'phone'),
-            ] + $mark];
+                'branchCode' => self::text($slip, 'branchCode'),
+                'files' => TripExtraDrivers::files($slip['files'] ?? null),
+            ] + $mark, TripExtraDrivers::driver($answer['data']['driver'] ?? null)];
         }
         $message = $answer['data']['message'] ?? null;
         $error = is_string($message) ? (self::ERRORS[$message] ?? null) : null;
 
-        return $error === null ? [422, 'INVALID_REQUEST', null] : [$error[0], $error[1], null];
+        return $error === null ? [422, 'INVALID_REQUEST', null, null] : [$error[0], $error[1], null, null];
     }
 
     /** @param mixed $value */

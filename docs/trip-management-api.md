@@ -19,6 +19,10 @@ The data lives in KPN DRIVER. This Backend only checks the ERP session and permi
 | POST | `/api/trip/confirm-many` | `trip.confirm` | OP confirms up to 100 rounds for their drivers with one reason (2026-12-24) |
 | POST | `/api/trip/extra-link`, `/extra-link/show`, `/extra-link/revoke` | `trip.confirm` | Make / show again / cancel an extra vehicle's link + code (2026-12-22) |
 | POST | `/api/trip/extra-slip`, `/extra-slip/show` | `trip.confirm` | Make or change / open the payment slip of an extra vehicle's day (2026-12-28) |
+| POST | `/api/trip/extra-slip/file`, `/file/show`, `/file/delete` | `trip.confirm` | Attach (multipart) / open / remove a picture or PDF of the slip (2026-12-30) |
+| GET | `/api/trip/extra-drivers?q=` | `trip.confirm` | The outside drivers remembered from the slips (2026-12-30) |
+| POST | `/api/trip/extra-drivers/show`, `/match`, `/bank-book`, `/delete` | `trip.confirm` | One saved driver / the one of a vehicle's link / their bank book page / remove one (2026-12-30) |
+| POST | `/api/trip/driver-readiness-pass` | `driver_readiness.read` | The address of KPN DRIVER's readiness board with a 12-hour pass, for "เช็คความพร้อมคนขับ" (2026-12-30) |
 
 Authorization follows Vehicle Information exactly (`middleware/require_trip_permission.php`): Production standalone ERP session only, the role is read from the refreshed server-side principal (`StandalonePrincipalResolver`), never from the client. Outside Production the routes answer 503 `TRIP_ACCESS_UNAVAILABLE` (fail closed).
 
@@ -295,6 +299,36 @@ Both answer 200 `{ slip: { company, date, busNo, bank, accountNumber, accountNam
 | 409 | `EXTRA_SLIP_NO_TRIPS` | Save: no confirmed round |
 
 New files: `objects/TripExtraSlips.php`, `trip/extra_slip_common.php`, `trip/extra_slip_save.php`, `trip/extra_slip_show.php`, `tests/TripExtraSlipsTest.php`; changed `config/api_routes.php` (2 routes), `objects/TripExtraLinks.php`, `tests/TripAuthorizationContractTest.php`. The deploy file list and a new release manifest must add the new files. No new `.env` value or table in the ERP. KPN DRIVER side: `GET` / `POST /extra-vehicles/slip`.
+
+## Payment slip: branch code, attachments, saved drivers (2026-12-30)
+
+The user, 2026-12-30: the slip gets the bank's branch code and attachments (both optional), and the outside drivers are remembered so OP doesn't type them again. KPN DRIVER keeps everything (account numbers encrypted, files on its own disk); no table or `.env` value here.
+
+- `POST /api/trip/extra-slip` also takes `branchCode` (digits, optional), `driverId` (the saved driver OP picked) and `useBankBook` (attach that driver's bank book page). It answers `{ slip, driver }`: the slip now carries `branchCode` and `files: [{ id, name, mime, size, by, at }]`; `driver` is the saved driver the slip updated or made. There is no separate edit page: a changed account is corrected on the slip, and making the slip updates the driver. Slips made before keep their account.
+- `POST /api/trip/extra-slip/file` multipart `company, date, busNo, bankBookFor?, file`: a picture (jpeg · png · webp) or PDF, at most 5 MB, at most 5 per slip; the type is read from the bytes. The slip must be made first. `bankBookFor` = a saved driver's id: the file also becomes that driver's bank book page. Origin + CSRF (no JSON body) and the factory scope.
+- `POST /api/trip/extra-slip/file/show` `{ company, date, busNo, id }` → `{ file: { name, mime, url } }`: a link valid 5 minutes that the browser opens straight from KPN DRIVER (the KPN DRIVER client here takes answers of at most 2 MB). Only links to KPN DRIVER's own address are passed on.
+- `POST /api/trip/extra-slip/file/delete` `{ company, date, busNo, id }`
+- `GET /api/trip/extra-drivers?q=` → `{ drivers: [{ id, name, plate, phone, bank, branchCode, accountName, accountLast4, hasBankBook, lastCompany, lastDate }] }`: newest slip first, at most 50, `q` matches the name, plate or phone. Every factory sees the list. Never the whole account number.
+- `POST /api/trip/extra-drivers/show` `{ id }` → `{ driver }` with `accountNumber` (to fill the slip) · `/match` `{ company, date, busNo }` → the saved driver whose name or plate is on that vehicle's link, or `null` · `/bank-book` `{ id }` → `{ file: { name, mime, url } }` · `/delete` `{ id }` → `{ deleted: true }` (the slips stay).
+
+| HTTP | Code | When |
+| --- | --- | --- |
+| 404 | `EXTRA_FILE_NOT_FOUND` | No slip yet, no such file / driver |
+| 409 | `EXTRA_FILE_TOO_MANY` | The slip has 5 files |
+| 422 | `EXTRA_FILE_INVALID` | Not a picture or PDF |
+| 422 | `EXTRA_FILE_TOO_BIG` | Over 5 MB (or over the server's upload limit) |
+
+PHP's `upload_max_filesize` / `post_max_size` must allow 5 MB here, and KPN DRIVER receives the file as base64 (about 7 MB).
+
+## Driver readiness: "เช็คความพร้อมคนขับ" (2026-12-30)
+
+KPN DRIVER's OP readiness board (`/kpndriver/opcheck`: who pressed "พร้อมขับ", breath tests, inspections) shown inside the ERP, for Operation only, and only the factories assigned to the user (user decision 2026-12-30).
+
+- `POST /api/trip/driver-readiness-pass` `{}` (Origin + CSRF; permission `driver_readiness.read` = Operation) → `{ url, expiresAt, factories, unknown }`. The page puts `url` in an iframe. The pass inside it lasts 12 hours, needs no second login and offers only those factories.
+- The factories are `OpAccessScope::allowedCompanies()` sent by name; KPN DRIVER drops names Bus Master doesn't know and lists them in `unknown` (the known SHORT_NAME vs Bus Master name difference).
+- 403 `NO_FACTORY_ASSIGNED` (no factory assigned) · 404 `NO_FACTORY_ON_BOARD` (none of them is on the board) · 503 `TRIP_SERVICE_UNAVAILABLE`.
+
+New files: `objects/TripExtraDrivers.php`, `objects/DriverReadinessPass.php`, `trip/extra_slip_file_upload.php`, `trip/extra_slip_file_show.php`, `trip/extra_slip_file_delete.php`, `trip/extra_drivers.php`, `trip/extra_driver_show.php`, `trip/extra_driver_match.php`, `trip/extra_driver_bank_book.php`, `trip/extra_driver_delete.php`, `trip/driver_readiness_pass.php`, `tests/TripExtraDriversTest.php`; changed `config/api_routes.php` (10 routes), `config/authorization.php`, `objects/Permission.php`, `objects/TripExtraSlips.php`, `trip/extra_slip_common.php`, the role and trip authorization tests. KPN DRIVER side: partner API 3.12 and 3.15.
 
 ## Billing cycle confirmation (2026-12-24)
 

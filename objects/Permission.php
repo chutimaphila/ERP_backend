@@ -13,6 +13,8 @@ final class Permission
     public const TRIP_CUT = 'trip.cut';
     public const CONDUCT_READ = 'conduct.read';
     public const CONDUCT_WRITE = 'conduct.write';
+    // "เช็คความพร้อมคนขับ" (KPN DRIVER's readiness board): Operation only (user decision 2026-12-30)
+    public const DRIVER_READINESS_READ = 'driver_readiness.read';
     // "สถานะจัดรถ": AdminIT and Managing Director by role, the head of Operation by position (ArrangeStatus)
     public const ARRANGE_STATUS_READ = 'arrange_status.read';
     // "ตารางเทียบจำนวนเที่ยว": Operation only its own factories, except its head (trip/compare_common.php)
@@ -73,6 +75,7 @@ final class Permission
             self::TRIP_CUT,
             self::CONDUCT_READ,
             self::CONDUCT_WRITE,
+            self::DRIVER_READINESS_READ,
             self::ARRANGE_STATUS_READ,
             self::TRIP_COMPARE_READ,
             self::FUEL_READ,

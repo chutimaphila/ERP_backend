@@ -26,6 +26,15 @@ $expected = [
     '/api/trip/extra-link/revoke' => ['POST', 'extra_link_revoke.php', 'Permission::TRIP_CONFIRM'],
     '/api/trip/extra-slip' => ['POST', 'extra_slip_save.php', 'Permission::TRIP_CONFIRM'],
     '/api/trip/extra-slip/show' => ['POST', 'extra_slip_show.php', 'Permission::TRIP_CONFIRM'],
+    '/api/trip/extra-slip/file' => ['POST', 'extra_slip_file_upload.php', 'Permission::TRIP_CONFIRM'],
+    '/api/trip/extra-slip/file/show' => ['POST', 'extra_slip_file_show.php', 'Permission::TRIP_CONFIRM'],
+    '/api/trip/extra-slip/file/delete' => ['POST', 'extra_slip_file_delete.php', 'Permission::TRIP_CONFIRM'],
+    '/api/trip/extra-drivers' => ['GET', 'extra_drivers.php', 'Permission::TRIP_CONFIRM'],
+    '/api/trip/extra-drivers/show' => ['POST', 'extra_driver_show.php', 'Permission::TRIP_CONFIRM'],
+    '/api/trip/extra-drivers/match' => ['POST', 'extra_driver_match.php', 'Permission::TRIP_CONFIRM'],
+    '/api/trip/extra-drivers/bank-book' => ['POST', 'extra_driver_bank_book.php', 'Permission::TRIP_CONFIRM'],
+    '/api/trip/extra-drivers/delete' => ['POST', 'extra_driver_delete.php', 'Permission::TRIP_CONFIRM'],
+    '/api/trip/driver-readiness-pass' => ['POST', 'driver_readiness_pass.php', 'Permission::DRIVER_READINESS_READ'],
 ];
 $assertions = 0;
 foreach ($expected as $path => [$method, $file, $permission]) {
@@ -72,6 +81,38 @@ foreach (['extra_slip_save.php', 'extra_slip_show.php'] as $file) {
     $assertions++;
 }
 tripContractAssert(strpos((string) file_get_contents(__DIR__ . '/../trip/extra_slip_save.php'), "'by' => TripManagement::unlockedBy(\$user)") !== false, 'extra_slip_save.php must take "by" from the server session.');
+$assertions++;
+
+// attachments and saved drivers (2026-12-30): permission → body → factory scope (when the request names a day) → KPN DRIVER
+foreach (['extra_slip_file_show.php' => true, 'extra_slip_file_delete.php' => true, 'extra_driver_match.php' => true, 'extra_driver_show.php' => false,
+    'extra_driver_bank_book.php' => false, 'extra_driver_delete.php' => false] as $file => $scoped) {
+    $source = (string) file_get_contents(__DIR__ . '/../trip/' . $file);
+    $steps = array_map(static function (string $step) use ($source) { return strpos($source, $step); },
+        $scoped ? ['requireTripPermission(', 'extraDriverJsonBody()', 'extraSlipRequireFactory(', 'requireKpnDriverService()', 'extraDriverForward(']
+            : ['requireTripPermission(', 'extraDriverJsonBody()', 'requireKpnDriverService()', 'extraDriverForward(']);
+    $sorted = $steps;
+    sort($sorted);
+    tripContractAssert(!in_array(false, $steps, true) && $steps === $sorted, "{$file} runs its checks in the wrong order.");
+    $assertions++;
+}
+$upload = (string) file_get_contents(__DIR__ . '/../trip/extra_slip_file_upload.php');
+$steps = array_map(static function (string $step) use ($upload) { return strpos($upload, $step); },
+    ['requireTripPermission(', 'extraSlipRequireBrowser()', 'TripExtraDrivers::upload(', 'extraSlipRequireFactory(', 'requireKpnDriverService()', "'by' => TripManagement::unlockedBy(\$user)"]);
+$sorted = $steps;
+sort($sorted);
+tripContractAssert(!in_array(false, $steps, true) && $steps === $sorted, 'extra_slip_file_upload.php runs its checks in the wrong order.');
+$assertions++;
+$browser = substr($common, (int) strpos($common, 'function extraSlipRequireBrowser'));
+foreach (['AuthRequestSecurity::hasTrustedOrigin()', 'AuthSession::verifyCsrfToken('] as $check) {
+    tripContractAssert(strpos($browser, $check) !== false, "extraSlipRequireBrowser is missing {$check}.");
+    $assertions++;
+}
+$pass = (string) file_get_contents(__DIR__ . '/../trip/driver_readiness_pass.php');
+$steps = array_map(static function (string $step) use ($pass) { return strpos($pass, $step); },
+    ['requireTripPermission(Permission::DRIVER_READINESS_READ)', 'AuthRequestSecurity::hasTrustedOrigin()', 'AuthSession::verifyCsrfToken(', 'OpAccessScope::allowedCompanies(', 'requireKpnDriverService()', "'/op-pass'"]);
+$sorted = $steps;
+sort($sorted);
+tripContractAssert(!in_array(false, $steps, true) && $steps === $sorted, 'driver_readiness_pass.php runs its checks in the wrong order.');
 $assertions++;
 
 $policy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/authorization.php');

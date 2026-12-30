@@ -426,6 +426,10 @@ foreach ($vehicleRoles as $role) {
     if (in_array($role, ['Account', 'Operation', 'Managing Director', 'AdminIT'], true)) {
         $expectedProductionPolicy[$role][] = Permission::TRIP_COMPARE_READ;
     }
+    // Driver readiness (เช็คความพร้อมคนขับ): Operation only (user decision 2026-12-30)
+    if ($role === 'Operation') {
+        $expectedProductionPolicy[$role][] = Permission::DRIVER_READINESS_READ;
+    }
 }
 rolePolicyAssert($productionPolicy === $expectedProductionPolicy, 'Production role policy does not match the approved Driver privacy permissions.');
 $productionPolicyObject = RoleAuthorizationPolicy::fromArray($productionPolicy);
