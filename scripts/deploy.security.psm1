@@ -141,6 +141,14 @@ function Assert-BackendManifest {
         $script:Allowed = @($candidate.files.path)
         $script:Release = $candidate.release
     }
+    if ($Manifest.release -ceq 'newerp-trip-compare-vehicles-20270101') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-trip-compare-vehicles-20270101.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '3567D03094B69A518F1A60FDB68C47F82EEAAE5B88663B6DECA390F48218A87D') { throw 'Pinned trip compare vehicles manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Trip compare vehicles manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-readiness-adminit-20261230') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-readiness-adminit-20261230.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine '06C73F42C1E8F7DC0563018BC294F082B370E66C2C881C09E5578A33E0B2FC04') { throw 'Pinned readiness adminit manifest rejected.' }
