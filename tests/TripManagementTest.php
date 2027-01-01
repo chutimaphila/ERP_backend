@@ -24,7 +24,7 @@ function tripExpectInvalid(callable $call): void
 $assertions = 0;
 
 // factory + date
-tripAssert(TripManagement::company('SOLSTICE') === 'SOLSTICE' && TripManagement::company('Daikin (Rayong)') === 'Daikin (Rayong)', 'Valid factory rejected.');
+tripAssert(TripManagement::company('SOLSTICE') === 'SOLSTICE' && TripManagement::company('LCB,LCMT') === 'LCB,LCMT' && TripManagement::company('Daikin (Rayong)') === 'Daikin (Rayong)', 'Valid factory rejected.');
 foreach ([null, '', ' SOLSTICE', 'A;DROP', str_repeat('A', 101), ['SOLSTICE'], 5] as $bad) {
     tripExpectInvalid(static function () use ($bad): void {
         TripManagement::company($bad);

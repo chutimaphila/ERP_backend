@@ -50,7 +50,7 @@ final class TripManagement
     /** @param mixed $value */
     public static function company($value): string
     {
-        if (!is_string($value) || preg_match('/\A[A-Za-z0-9][A-Za-z0-9 ._&()-]{0,99}\z/', $value) !== 1) {
+        if (!is_string($value) || preg_match('/\A[A-Za-z0-9][A-Za-z0-9 .,_&()-]{0,99}\z/', $value) !== 1) {
             throw new InvalidArgumentException('Invalid factory.');
         }
 
