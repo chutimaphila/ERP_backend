@@ -206,6 +206,9 @@ prAssert($signed['approver']['name'] === 'Synthetic Approver' && $signed['approv
 prThrows(PaymentRequestConflict::class, static function () use ($act, $id, $director): void { $act($id, 'return', $director, ['note' => 'x']); }, 'Returned after approval.');
 prThrows(PaymentRequestConflict::class, static function () use ($store, $form, $id, $owner): void { $store->save($form(['id' => $id]), $owner); }, 'The owner edited after approval.');
 
+$approvedBy = static function (array $actor) use ($store, $id): bool { return array_column($store->listRequests($actor), 'approvedByMe', 'id')[$id]; };
+prAssert($approvedBy($director) && !$approvedBy($reviewer) && !$approvedBy($owner), 'Only the approver has it under approved.');
+
 // Account department: only the chosen user (and the reviewer) sees it
 prAssert($store->request($id, $accountant)['can'] === ['edit' => false, 'submit' => false, 'headApprove' => false, 'review' => false, 'return' => true, 'approve' => false, 'assign' => false, 'complete' => true], 'Wrong accountant rights.');
 prAssert($store->request($id, $accountant)['accountNumber'] === '0001234567', 'The accountant pays, so sees the number.');
@@ -242,6 +245,7 @@ prThrows(PaymentRequestForbidden::class, static function () use ($store, $change
 prThrows(PaymentRequestConflict::class, static function () use ($act, $id, $reviewer): void { $act($id, 'return', $reviewer, ['note' => 'x']); }, 'The reviewer returned after approval.');
 prThrows(PaymentRequestIncomplete::class, static function () use ($act, $id, $accountant): void { $act($id, 'return', $accountant); }, 'The accountant returned without a reason.');
 $act($id, 'return', $accountant, ['note' => 'wrong account number']);
+prAssert(!$approvedBy($director), 'An approval that was sent back still counts.');
 prAssert($store->request($id, $owner)['status'] === 'returned' && $store->request($id, $owner)['can']['edit'] === true, 'The owner must be able to correct it.');
 prThrows(PaymentRequestConflict::class, static function () use ($act, $id, $accountant): void { $act($id, 'complete', $accountant, ['paidAmount' => '40000', 'pvNo' => 'PV-1']); }, 'Paid while returned.');
 

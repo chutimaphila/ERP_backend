@@ -55,7 +55,7 @@ Otherwise `note` is optional, except on `return`. A stale action returns 409.
 
 | Route | Method | Input |
 |---|---|---|
-| `/api/payment-requests` | GET | none; returns `viewer` (with its `duties`; `approves` = a Managing Director, whose approvals have their own page อนุมัติรายการเบิก) and `requests` (`todo` = waits for this user, `submittedAt` = first submission, `completedAt` = when the accountant completed it) |
+| `/api/payment-requests` | GET | none; returns `viewer` (with its `duties`; `approves` = a Managing Director, whose approvals have their own page อนุมัติรายการเบิก) and `requests` (`todo` = waits for this user, `approvedByMe` = this user approved the current round, `submittedAt` = first submission, `completedAt` = when the accountant completed it) |
 | `/api/payment-request/report` | GET | `period` (YYYY-MM-DD or YYYY-MM); what was completed in that day or month (`rows` with `withheld` and `amount` = paid, `total`, `totalWithheld`) and `signers`: one box per `part` (accountant, approver), the caller's own if they took part, otherwise whoever handled most of the rows (`requests` = how many). `isSelf` marks the caller's own box: the only one with the stored `signature` (null = none stored) and the only one the page shows and lets them sign; that signature stays in the exported file. Only Managing Directors and Account users with the `pay` duty (`viewer.canReport`); others 403 (user decision 2026-12-29) |
 | `/api/payment-request` | GET | `id`; returns fields, `items`, `files`, log and `can` |
 | `/api/payment-request/accountants` | GET | none; choices for `approve` and `assign` |

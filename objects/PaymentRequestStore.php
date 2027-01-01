@@ -775,7 +775,17 @@ final class PaymentRequestStore
             'submittedAt' => $row['submitted_at'],
             'pvNo' => $row['pv_no'],
             'todo' => $this->isTodo($row, $actor),
+            'approvedByMe' => self::isApprovedBy($row, $actor),
         ];
+    }
+
+    /** An approval of this round, as General Manager or as head; one that was sent back no longer counts. */
+    private static function isApprovedBy(array $row, array $actor): bool
+    {
+        $paying = ['approved', 'processing', 'done'];
+        return ((int) $row['approver_user_id'] === $actor['id'] && in_array($row['status'], $paying, true))
+            || ($row['head_name'] !== null && (int) $row['head_user_id'] === $actor['id']
+                && in_array($row['status'], array_merge(['submitted', 'reviewed'], $paying), true));
     }
 
     /** Whether the request waits for this user: the tab and the menu badge. */
