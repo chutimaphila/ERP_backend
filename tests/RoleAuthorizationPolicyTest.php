@@ -425,6 +425,9 @@ foreach ($vehicleRoles as $role) {
     // Trip comparison (ตารางเทียบจำนวนเที่ยว)
     if (in_array($role, ['Account', 'Operation', 'Managing Director', 'AdminIT'], true)) {
         $expectedProductionPolicy[$role][] = Permission::TRIP_COMPARE_READ;
+        if (in_array($role, ['Operation', 'AdminIT'], true)) {
+            $expectedProductionPolicy[$role][] = Permission::TRIP_COMPARE_SUBMIT;
+        }
     }
     // Driver readiness (เช็คความพร้อมคนขับ): Operation and AdminIT (user decision 2026-12-30)
     if (in_array($role, ['Operation', 'AdminIT'], true)) {

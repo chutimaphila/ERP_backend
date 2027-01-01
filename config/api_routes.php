@@ -34,6 +34,7 @@ return [
     '/api/trip/driver-readiness-pass' => ['file' => __DIR__ . '/../trip/driver_readiness_pass.php', 'method' => 'POST'],
     '/api/trip/arrange-status' => ['file' => __DIR__ . '/../trip/arrange_status.php', 'method' => 'GET'],
     '/api/trip/compare/companies' => ['file' => __DIR__ . '/../trip/compare_companies.php', 'method' => 'GET'],
+    '/api/trip/compare/submit' => ['file' => __DIR__ . '/../trip/compare_submit.php', 'method' => 'POST'],
     '/api/trip/compare' => ['file' => __DIR__ . '/../trip/compare.php', 'method' => 'GET'],
     '/api/conduct/factories' => ['file' => __DIR__ . '/../trip/conduct_factories.php', 'method' => 'GET'],
     '/api/conduct/drivers' => ['file' => __DIR__ . '/../trip/conduct_drivers.php', 'method' => 'GET'],

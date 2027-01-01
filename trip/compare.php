@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 // GET /api/trip/compare?company=&from=Y-m-d&to=Y-m-d&by=shift|date: planned and driven rounds per route and day, at most 31 days.
+// Days sent to Account show what was sent. sent=1 (always for Account): only those days.
 require_once __DIR__ . '/compare_common.php';
-$allowed = tripCompareScope();
+['actor' => $actor, 'allowed' => $allowed] = tripCompareScope();
+$sentOnly = tripCompareSentOnly($actor);
 
 try {
     $company = TripManagement::company($_GET['company'] ?? null);
@@ -16,26 +18,35 @@ try {
 if (!OpAccessScope::companyAllowed($allowed, $company)) {
     sendResponse(403, 'error', 'Permission denied.', ['code' => 'PERMISSION_DENIED']);
 }
-$client = requireKpnDriverService();
 
+// null = can't be read: the live numbers still show, but the page must say so and not offer to send
+$sent = null;
+$fixedBy = null;
 try {
-    $answer = $client->request('GET', '/trips', ['company' => $company, 'from' => $period['from'], 'to' => $period['to'], 'by' => $by]);
-    if ($answer['status'] !== 200) {
-        throw new UnexpectedValueException('KPN DRIVER refused the request.');
-    }
-    $table = TripCompare::table($answer['data']['trips'] ?? null, $by, $period['from'], $period['to']);
+    $store = new TripSubmissionStore(Database::connectAccount());
+    $sent = $store->between($company, $period['from'], $period['to']);
+    $fixedBy = $store->countMode($company, $period['to']);
 } catch (Throwable $exception) {
-    tripCompareUnavailable($exception);
+    if ($sentOnly) {
+        tripCompareUnavailable($exception);
+    }
+    $sent = null;
+    error_log('[Trip Compare] Submissions are unavailable: ' . get_class($exception));
 }
 
-// Only the plates of the vehicles: when the list can't be read, the numbers still show.
+$table = ['rounds' => [], 'waitingDays' => []];
 $vehicles = [];
-try {
-    $answer = $client->request('GET', '/drivers', ['company' => $company]);
-    if ($answer['status'] === 200) {
-        $vehicles = TripSummary::vehicles($answer['data']['drivers'] ?? null);
+if ($sentOnly) {
+    $by = $fixedBy ?? (array_values($sent)[0]['by'] ?? $by);
+} else {
+    $client = requireKpnDriverService();
+    try {
+        $table = tripCompareTable($client, $company, $by, $period['from'], $period['to']);
+    } catch (Throwable $exception) {
+        tripCompareUnavailable($exception);
     }
-} catch (Throwable $exception) {
-    error_log('[Trip Compare] Vehicle list is unavailable.');
+    $vehicles = tripCompareVehicles($client, $company, $table['rounds']);
 }
-sendResponse(200, 'success', 'Trip comparison retrieved successfully.', ['company' => $company, 'from' => $period['from'], 'to' => $period['to'], 'by' => $by, 'vehicles' => $vehicles] + $table);
+sendResponse(200, 'success', 'Trip comparison retrieved successfully.', [
+    'company' => $company, 'from' => $period['from'], 'to' => $period['to'], 'by' => $by, 'fixedBy' => $fixedBy, 'submissionsAvailable' => $sent !== null,
+] + TripCompare::withSubmissions($table, $vehicles, $sent ?? []));

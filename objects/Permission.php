@@ -19,6 +19,8 @@ final class Permission
     public const ARRANGE_STATUS_READ = 'arrange_status.read';
     // "ตารางเทียบจำนวนเที่ยว": Operation only its own factories, except its head (trip/compare_common.php)
     public const TRIP_COMPARE_READ = 'trip_compare.read';
+    // sends the totals of a day to Account, which locks them
+    public const TRIP_COMPARE_SUBMIT = 'trip_compare.submit';
     // "จัดการน้ำมัน"
     public const FUEL_READ = 'fuel.read';
     public const FUEL_WRITE = 'fuel.write';
@@ -78,6 +80,7 @@ final class Permission
             self::DRIVER_READINESS_READ,
             self::ARRANGE_STATUS_READ,
             self::TRIP_COMPARE_READ,
+            self::TRIP_COMPARE_SUBMIT,
             self::FUEL_READ,
             self::FUEL_WRITE,
             self::SAFEOP_LOGIN,

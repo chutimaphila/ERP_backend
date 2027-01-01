@@ -14,19 +14,59 @@ require_once __DIR__ . '/../objects/TripSummary.php';
 
 /**
  * Operation sees its own factories, its head and every other permitted role all of them.
- * @return list<string>|null null = every factory
+ * @return array{actor: array{id:int, role:string, name:string, posit:?string}, allowed: list<string>|null} allowed null = every factory
  */
-function tripCompareScope(): ?array
+function tripCompareScope(string $method = 'GET', string $permission = Permission::TRIP_COMPARE_READ): array
 {
-    if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
-        header('Allow: GET');
+    if ($_SERVER['REQUEST_METHOD'] !== $method) {
+        header('Allow: ' . $method);
         sendResponse(405, 'error', 'Method not allowed.');
     }
-    $actor = requireVehicleInspectionPermission(Permission::TRIP_COMPARE_READ);
+    $actor = requireVehicleInspectionPermission($permission);
     try {
-        return OpAccessScope::companiesWithHead(Database::connect('kpattgroup_user'), Database::connect('kpattgroup_mk'), $actor);
+        return ['actor' => $actor, 'allowed' => OpAccessScope::companiesWithHead(Database::connect('kpattgroup_user'), Database::connect('kpattgroup_mk'), $actor)];
     } catch (Throwable $exception) {
         tripCompareUnavailable($exception);
+    }
+}
+
+/** Account sees only what Operation sent (user decision 2027-01-01); ?sent=1 asks for the same view. @param array<string, mixed> $actor */
+function tripCompareSentOnly(array $actor): bool
+{
+    return $actor['role'] === 'Account' || ($_GET['sent'] ?? null) === '1';
+}
+
+/** @return array<string, mixed> TripCompare::table() read from KPN DRIVER now */
+function tripCompareTable(KpnDriverClient $client, string $company, string $by, string $from, string $to): array
+{
+    $answer = $client->request('GET', '/trips', ['company' => $company, 'from' => $from, 'to' => $to, 'by' => $by]);
+    if ($answer['status'] !== 200) {
+        throw new UnexpectedValueException('KPN DRIVER refused the request.');
+    }
+    return TripCompare::table($answer['data']['trips'] ?? null, $by, $from, $to);
+}
+
+/**
+ * Only names for the vehicles: when a list can't be read, the numbers still show.
+ * @param list<array<string, mixed>> $rounds
+ * @return list<array<string, mixed>>
+ */
+function tripCompareVehicles(KpnDriverClient $client, string $company, array $rounds): array
+{
+    $vehicles = [];
+    try {
+        $answer = $client->request('GET', '/drivers', ['company' => $company]);
+        if ($answer['status'] === 200) {
+            $vehicles = TripSummary::vehicles($answer['data']['drivers'] ?? null);
+        }
+    } catch (Throwable $exception) {
+        error_log('[Trip Compare] Vehicle list is unavailable.');
+    }
+    try {
+        return TripCompare::withBorrowedVehicles($rounds, $vehicles, Database::connect('kpattgroup_admin'));
+    } catch (Throwable $exception) {
+        error_log('[Trip Compare] ERP vehicles are unavailable.');
+        return $vehicles;
     }
 }
 
