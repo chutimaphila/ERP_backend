@@ -9,6 +9,7 @@ require_once __DIR__ . '/../config/core.php';
 require_once __DIR__ . '/../middleware/require_vehicle_inspection_permission.php';
 require_once __DIR__ . '/../middleware/require_trip_permission.php'; // requireKpnDriverService()
 require_once __DIR__ . '/../objects/OpAccessScope.php';
+require_once __DIR__ . '/../objects/TripBilling.php';
 require_once __DIR__ . '/../objects/TripCompare.php';
 require_once __DIR__ . '/../objects/TripSummary.php';
 
@@ -44,6 +45,13 @@ function tripCompareTable(KpnDriverClient $client, string $company, string $by, 
         throw new UnexpectedValueException('KPN DRIVER refused the request.');
     }
     return TripCompare::table($answer['data']['trips'] ?? null, $by, $from, $to);
+}
+
+/** @return array<string, mixed>|null TripBilling::page(), its cycle = the one "ตารางเที่ยววิ่ง" opens with; null = KPN DRIVER refused */
+function tripCompareBilling(KpnDriverClient $client, string $company): ?array
+{
+    $answer = $client->request('GET', '/billing', ['company' => $company]);
+    return $answer['status'] === 200 ? TripBilling::page($answer['data']) : null;
 }
 
 /**

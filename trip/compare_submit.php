@@ -6,7 +6,6 @@ declare(strict_types=1);
 // sends the totals of these days to Account. A day can be sent once and never changes after that (user decision 2026-12-31).
 // The totals are the system's own: a wrong one is corrected at its source, not here (user decision 2027-01-01).
 require_once __DIR__ . '/compare_common.php';
-require_once __DIR__ . '/../objects/TripBilling.php';
 ['actor' => $actor, 'allowed' => $allowed] = tripCompareScope('POST', Permission::TRIP_COMPARE_SUBMIT);
 
 try {
@@ -26,8 +25,7 @@ $client = requireKpnDriverService();
 
 try {
     $days = array_keys($request['versions']);
-    $answer = $client->request('GET', '/billing', ['company' => $company]);
-    $billing = $answer['status'] === 200 ? TripBilling::page($answer['data']) : null;
+    $billing = tripCompareBilling($client, $company);
     // the cut-off days can't be read now: the cycles shown may be wrong, and the way of counting is fixed per cycle
     if ($billing === null || !$billing['available']) {
         throw new TripSubmissionConflict('TRIP_BILLING_CYCLE_UNKNOWN');

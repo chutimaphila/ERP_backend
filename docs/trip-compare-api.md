@@ -15,6 +15,7 @@ Permission `trip_compare.read`: Account, Operation, Managing Director, AdminIT. 
 | Method | Route | |
 | --- | --- | --- |
 | GET | `/api/trip/compare/companies` | `companies[]` the user may compare |
+| GET | `/api/trip/compare/cycles?company=` | `cycles[]`, `cycle` (the one to open with) and `available`, as `/api/trip/billing` but without the drivers; the tab uses the same billing cycle as ตารางเที่ยววิ่ง (2027-01-01) |
 | GET | `/api/trip/compare?company=&from=&to=&by=` | At most 31 days. `by` = `shift` (an out round before 12:00 counts on the day before) or `date`, as `/api/trip/summary` |
 
 `data`: `company`, `from`, `to`, `by`, `routes[]` (`route` or null, `days` = `{ "2026-12-28": { "planned": 6, "ran": 3 } }`; a day without rounds is left out) and `waiting` (planned rounds the driver may still scan, so the difference can still shrink).

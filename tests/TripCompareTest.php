@@ -76,7 +76,7 @@ compareAssert(OpAccessScope::allowedCompanies($db, $db, ['id' => 9, 'role' => 'A
 $routes = require __DIR__ . '/../config/api_routes.php';
 $common = (string) file_get_contents(__DIR__ . '/../trip/compare_common.php');
 compareAssert(strpos($common, 'requireVehicleInspectionPermission(Permission::TRIP_COMPARE_READ)') < strpos($common, 'OpAccessScope::companiesWithHead('), 'The permission must come first.');
-foreach (['/api/trip/compare' => 'sendResponse(403', '/api/trip/compare/companies' => null, '/api/trip/compare/submit' => 'sendResponse(403'] as $path => $refusal) {
+foreach (['/api/trip/compare' => 'sendResponse(403', '/api/trip/compare/companies' => null, '/api/trip/compare/cycles' => 'sendResponse(403', '/api/trip/compare/submit' => 'sendResponse(403'] as $path => $refusal) {
     $source = (string) file_get_contents($routes[$path]['file']);
     $steps = array_values(array_filter(['= tripCompareScope(', $refusal, '= requireKpnDriverService()']));
     $found = array_map(static function (string $step) use ($source) { return strpos($source, $step); }, $steps);
