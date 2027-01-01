@@ -55,6 +55,13 @@ foreach (['read', 'unlock', 'companies', 'confirm', 'cut', 'summary', 'billing',
 opAccessAssert(OpAccessScope::companyAllowed(null, 'ANY'), 'No restriction must allow every factory.');
 opAccessAssert(OpAccessScope::companyAllowed(['KMCT'], ' kmct '), 'Company match must ignore case and spaces.');
 opAccessAssert(!OpAccessScope::companyAllowed([], 'KMCT') && !OpAccessScope::companyAllowed(['KMCT'], 'DAIKIN'), 'Other factories must be refused.');
+// Bus Master and ERP spell some factories differently; Bus Master's EXEDY is ERP's EFM
+foreach (['Dauch' => 'AAM', 'EXEDY' => 'EFM', 'EXEDYTHAI' => 'EXEDY', 'TK' => 'THAI TOHKEN', 'MICHELIN' => 'MICHELIN-RY', 'ESSILOR' => 'EOLT', 'LCMT' => 'LCB,LCMT', 'MOLY' => 'MOLNLYCKE', 'POSCO Rayong' => 'POSCO', 'Well Grow' => 'POSCO', 'Vittoria' => 'VITTORIA', 'BSNCR' => 'BSNCR'] as $busMaster => $erp) {
+    opAccessAssert(OpAccessScope::companyAllowed([$erp], $busMaster), "{$busMaster} must belong to {$erp}.");
+}
+opAccessAssert(!OpAccessScope::companyAllowed(['EXEDY'], 'EXEDY') && !OpAccessScope::companyAllowed(['MICHELIN-LA'], 'MICHELIN'), 'Another factory with a similar name must be refused.');
+opAccessAssert(OpAccessScope::erpCompanyAllowed(['EXEDY'], 'exedy') && !OpAccessScope::erpCompanyAllowed(['EFM'], 'EXEDY'), 'ERP names must be compared as they are.');
+opAccessAssert(OpAccessScope::busMasterNames(['EXEDY', 'EFM', 'POSCO', 'GKN']) === ['EXEDYTHAI', 'EXEDY', 'POSCO RAYONG', 'WELL GROW', 'GKN'], 'Wrong Bus Master names.');
 foreach (['requireVehicleReadPermission(true)', 'OpAccessScope::allowedCustomerIds', 'uniqueCustomers($allowed)'] as $needle) {
     opAccessAssert(strpos($bookingSource, $needle) !== false, "booking/customers.php is missing $needle.");
 }

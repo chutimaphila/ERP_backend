@@ -26,7 +26,7 @@ try {
     require_once __DIR__ . '/../objects/OpAccessScope.php';
     // null = no restriction (not an Operation user)
     $allowed = OpAccessScope::allowedCompanies(Database::connect('kpattgroup_user'), Database::connect('kpattgroup_mk'), $user);
-    $factories = $allowed === null ? null : DriverReadinessPass::factories($allowed);
+    $factories = $allowed === null ? null : DriverReadinessPass::factories(OpAccessScope::busMasterNames($allowed));
 } catch (Throwable $exception) {
     error_log('[Driver Readiness] Factory scope is unavailable.');
     sendResponse(503, 'error', 'Driver readiness is unavailable.', ['code' => 'TRIP_SERVICE_UNAVAILABLE']);

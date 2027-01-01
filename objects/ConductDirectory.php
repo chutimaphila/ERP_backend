@@ -87,7 +87,7 @@ final class ConductDirectory
     {
         $counts = [];
         foreach ($this->drivers as $driver) {
-            if ($driver['company'] !== null && OpAccessScope::companyAllowed($allowed, $driver['company'])) {
+            if ($driver['company'] !== null && OpAccessScope::erpCompanyAllowed($allowed, $driver['company'])) {
                 $counts[$driver['company']] = ($counts[$driver['company']] ?? 0) + 1;
             }
         }
@@ -135,6 +135,6 @@ final class ConductDirectory
      */
     public static function driverAllowed(array $driver, ?array $allowed): bool
     {
-        return $driver['company'] === null ? $allowed === null : OpAccessScope::companyAllowed($allowed, $driver['company']);
+        return $driver['company'] === null ? $allowed === null : OpAccessScope::erpCompanyAllowed($allowed, $driver['company']);
     }
 }

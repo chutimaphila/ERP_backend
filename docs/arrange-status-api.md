@@ -1,6 +1,6 @@
 # Arrange status API (สถานะจัดรถ)
 
-ERP page **OPERATION CONTROL → สถานะจัดรถ** (`/app/operation-control/arrange-status`) and the card "สถานะจัดรถวันนี้" on แดชบอร์ดผู้บริหาร and การแจ้งเตือนของฉัน. The booking system computes everything; the Backend forwards one read-only call with its own token. Nothing is stored in ERP.
+ERP page **OPERATION CONTROL → สถานะจัดรถ** (`/app/operation-control/arrange-status`) and the card "สถานะจัดรถวันนี้" on การแจ้งเตือนของฉัน. Managing Director has the menu in MANAGING DIRECTOR, AdminIT in both sections. The booking system computes everything; the Backend forwards one read-only call with its own token. Nothing is stored in ERP.
 
 ## GET /api/trip/arrange-status
 
@@ -8,9 +8,9 @@ ERP page **OPERATION CONTROL → สถานะจัดรถ** (`/app/operati
 | --- | --- |
 | `date` | `Y-m-d`; left out = today |
 
-Permission `arrange_status.read`: AdminIT and Managing Director by role; in Operation only people with the highest position held there now (`ArrangeStatus::withHeadPermission`, the order is `PaymentApprovers::SENIOR_POSITIONS`, accounts without a name do not count). When a Manager joins Operation, the Assist Manager loses the page. Everyone else gets 403. The page shows every factory: the per-user factory scope of Operation (`OpAccessScope`) is not applied. Works on the local site too.
+Permission `arrange_status.read`: Operation, Managing Director and AdminIT; everyone else gets 403. Operation sees only the factories assigned to it in `user_customer_access`, its head (`ArrangeStatus::isOperationHead`) and the other two roles see every factory (`OpAccessScope::companiesWithHead`, user decision 2027-01-01). For a limited user the nine counts are worked out again from the factories left (`ArrangeStatus::onlyFactories`). Factories are paired with ERP by the booking system's `factory` code; codes that differ from the ERP short name are in `ArrangeStatus::ERP_NAMES` (confirmed by the user 2027-01-01; the site `archem` is named ACT but ERP's ACT is `arakawa`). A factory that pairs with nothing is hidden from Operation staff: now `archem`, `prospira`, `hopintech`, `krc`, `phyathai`, `ppi`. Works on the local site too.
 
-200 `data` = the booking system's answer: `date`, `asOf`, `summary` (all nine counts), `factories[]` with `rounds[]`. An answer with a missing count, a malformed factory or another date is an error, never "0 factories".
+200 `data` = the booking system's answer, narrowed as above: `date`, `asOf`, `summary` (all nine counts), `factories[]` with `rounds[]`. An answer with a missing count, a malformed factory or another date is an error, never "0 factories".
 
 | HTTP | Code | When |
 | --- | --- | --- |

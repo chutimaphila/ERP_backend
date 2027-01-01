@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-require_once __DIR__ . '/ArrangeStatus.php';
 require_once __DIR__ . '/PaymentApprovers.php';
 require_once __DIR__ . '/PaymentRequestInput.php';
 require_once __DIR__ . '/PaymentRequestStore.php'; // PaymentRequestConflict
@@ -80,9 +79,7 @@ final class UserAccountStore
             // a department without people yet is shown as Staff
             $positions = array_column(array_filter($held, static function (array $row) use ($role): bool { return $row['role'] === $role; }), 'posit') ?: ['Staff'];
             foreach ($positions as $position) {
-                $previews[] = ['role' => $role, 'position' => $position, 'permissions' => ArrangeStatus::withHeadPermission(
-                    $policy->permissionsFor($role, $position), $role, $position, function (): PDO { return $this->db; }
-                )];
+                $previews[] = ['role' => $role, 'position' => $position, 'permissions' => $policy->permissionsFor($role, $position)];
             }
         }
         return $previews;

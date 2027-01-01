@@ -15,7 +15,7 @@ final class Permission
     public const CONDUCT_WRITE = 'conduct.write';
     // "เช็คความพร้อมคนขับ" (KPN DRIVER's readiness board): Operation its own factories, AdminIT all of them (user decision 2026-12-30)
     public const DRIVER_READINESS_READ = 'driver_readiness.read';
-    // "สถานะจัดรถ": AdminIT and Managing Director by role, the head of Operation by position (ArrangeStatus)
+    // "สถานะจัดรถ": Operation only its own factories, except its head (trip/arrange_status.php)
     public const ARRANGE_STATUS_READ = 'arrange_status.read';
     // "ตารางเทียบจำนวนเที่ยว": Operation only its own factories, except its head (trip/compare_common.php)
     public const TRIP_COMPARE_READ = 'trip_compare.read';

@@ -41,7 +41,7 @@ foreach (['conduct_history.php', 'conduct_record.php', 'conduct_cancel.php'] as 
     $assertions += 2;
 }
 $drivers = (string) file_get_contents(__DIR__ . '/../trip/conduct_drivers.php');
-conductContractAssert(strpos($drivers, 'OpAccessScope::companyAllowed($allowed, $company)') !== false, 'conduct_drivers.php skips the factory scope check.');
+conductContractAssert(strpos($drivers, 'OpAccessScope::erpCompanyAllowed($allowed, $company)') !== false, 'conduct_drivers.php skips the factory scope check.');
 $assertions++;
 
 foreach (['conduct_record.php', 'conduct_cancel.php'] as $file) {

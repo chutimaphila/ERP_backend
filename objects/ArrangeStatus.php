@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/KpnDriverClient.php';
 require_once __DIR__ . '/PaymentApprovers.php';
-require_once __DIR__ . '/Permission.php';
 
 /** The booking system could not answer; the message is the error code the page shows a text for. */
 final class ArrangeStatusUnavailable extends RuntimeException
@@ -15,6 +14,17 @@ final class ArrangeStatusUnavailable extends RuntimeException
 final class ArrangeStatus
 {
     private const COUNTS = ['factories', 'mustArrange', 'arranged', 'partial', 'waitingConfirm', 'notArranged', 'noWork', 'notStarted', 'unknown'];
+    private const COUNT_OF_STATUS = [
+        'arranged' => 'arranged', 'partial' => 'partial', 'waiting_confirm' => 'waitingConfirm', 'not_arranged' => 'notArranged',
+        'no_work' => 'noWork', 'not_started' => 'notStarted',
+    ];
+    // booking system factory code => ERP short name, where they differ (confirmed by the user 2027-01-01). By code, not name:
+    // the site "archem" is named ACT there, but ERP's ACT is the site "arakawa".
+    private const ERP_NAMES = [
+        'arakawa' => 'ACT', 'bipt' => 'BSNCR', 'essilor' => 'EOLT', 'exedy-thai' => 'EXEDY', 'gkn-ra' => 'GKN', 'gkn-rt' => 'GKN',
+        'lcmt' => 'LCB,LCMT', 'micheline' => 'MICHELIN-RY', 'micheline-laemchabang' => 'MICHELIN-LA', 'moly' => 'MOLNLYCKE',
+        'posco-rayong' => 'POSCO', 'posco-wellgrow' => 'POSCO', 'srk-er' => 'SRK-RCT', 'thaitoken' => 'THAI TOHKEN', 'vitorial' => 'VITTORIA',
+    ];
 
     /**
      * The highest position anyone holds in Operation now (user decision 2026-12-29), so it moves on when somebody higher
@@ -33,26 +43,6 @@ final class ArrangeStatus
         )->fetchAll(PDO::FETCH_COLUMN);
         $held = array_values(array_intersect(PaymentApprovers::SENIOR_POSITIONS, $positions));
         return ($held[0] ?? null) === trim((string) $posit);
-    }
-
-    /**
-     * Adds arrange_status.read for the head of Operation. A failure only leaves it out: signing in must not depend on this query.
-     * @param list<string> $permissions
-     * @param mixed $role
-     * @param mixed $posit
-     * @param callable():PDO $userDb
-     * @return list<string>
-     */
-    public static function withHeadPermission(array $permissions, $role, $posit, callable $userDb): array
-    {
-        try {
-            if (self::isOperationHead($role, $posit, $userDb)) {
-                $permissions[] = Permission::ARRANGE_STATUS_READ;
-            }
-        } catch (Throwable $exception) {
-            error_log('[Arrange Status] Head lookup failed: ' . get_class($exception));
-        }
-        return $permissions;
     }
 
     /**
@@ -90,5 +80,29 @@ final class ArrangeStatus
             'summary' => $data['summary'],
             'factories' => array_values($data['factories']),
         ];
+    }
+
+    /**
+     * Only the given factories, with the counts of those.
+     * @param array{date:string, asOf:?string, summary:array<string,int>, factories:list<array>} $status
+     * @param list<string>|null $allowed OpAccessScope::companiesWithHead(); null = every factory
+     */
+    public static function onlyFactories(array $status, ?array $allowed): array
+    {
+        if ($allowed === null) {
+            return $status;
+        }
+        $status['factories'] = array_values(array_filter($status['factories'], static function (array $row) use ($allowed): bool {
+            $code = strtolower(trim($row['factory']));
+            return in_array(self::ERP_NAMES[$code] ?? strtoupper($code), $allowed, true);
+        }));
+        $summary = array_fill_keys(self::COUNTS, 0);
+        $summary['factories'] = count($status['factories']);
+        foreach ($status['factories'] as $row) {
+            $summary[self::COUNT_OF_STATUS[$row['status']] ?? 'unknown']++;
+        }
+        $summary['mustArrange'] = $summary['arranged'] + $summary['partial'] + $summary['waitingConfirm'] + $summary['notArranged'];
+        $status['summary'] = $summary;
+        return $status;
     }
 }

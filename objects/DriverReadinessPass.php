@@ -10,7 +10,7 @@ declare(strict_types=1);
 final class DriverReadinessPass
 {
     /**
-     * @param list<string> $allowed OpAccessScope::allowedCompanies() of an Operation user
+     * @param list<string> $allowed OpAccessScope::busMasterNames() of an Operation user
      * @return list<string> the factories to put in the pass
      */
     public static function factories(array $allowed): array

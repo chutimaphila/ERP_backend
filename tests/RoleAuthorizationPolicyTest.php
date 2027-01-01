@@ -418,7 +418,7 @@ foreach ($vehicleRoles as $role) {
     if ($role === 'AdminIT') {
         array_push($expectedProductionPolicy[$role], Permission::PAYEE_READ, Permission::PAYEE_DOCUMENT_READ, Permission::PAYEE_DOCUMENT_WRITE);
     }
-    // Arrange status (สถานะจัดรถ): the head of Operation gets it by position (ArrangeStatusTest)
+    // Arrange status (สถานะจัดรถ)
     if (in_array($role, ['AdminIT', 'Managing Director'], true)) {
         $expectedProductionPolicy[$role][] = Permission::ARRANGE_STATUS_READ;
     }
@@ -432,6 +432,9 @@ foreach ($vehicleRoles as $role) {
     // Driver readiness (เช็คความพร้อมคนขับ): Operation and AdminIT (user decision 2026-12-30)
     if (in_array($role, ['Operation', 'AdminIT'], true)) {
         $expectedProductionPolicy[$role][] = Permission::DRIVER_READINESS_READ;
+    }
+    if ($role === 'Operation') {
+        $expectedProductionPolicy[$role][] = Permission::ARRANGE_STATUS_READ;
     }
 }
 rolePolicyAssert($productionPolicy === $expectedProductionPolicy, 'Production role policy does not match the approved Driver privacy permissions.');

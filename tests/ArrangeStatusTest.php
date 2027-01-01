@@ -12,25 +12,24 @@ function arrangeAssert(bool $ok, string $message): void
     if (!$ok) { throw new RuntimeException($message); }
 }
 
-// who may read: AdminIT and Managing Director by role, in Operation only the highest position held now
+// who may read, and who is the head of Operation (sees every factory): the highest position held now
+$policy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/authorization.php');
+foreach (['Operation', 'Managing Director', 'AdminIT', 'Marketing', 'Admin', 'AdminHR', 'Account', 'Maintenance', 'Safety'] as $index => $role) {
+    arrangeAssert(in_array(Permission::ARRANGE_STATUS_READ, $policy->permissionsForRole($role), true) === ($index < 3), "{$role}: wrong right.");
+}
 $db = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $db->exec('CREATE TABLE users (ID INTEGER PRIMARY KEY, fullname TEXT, role TEXT, posit TEXT)');
 $db->exec("INSERT INTO users VALUES (1, 'Head', 'Operation', 'Assist Manager'), (2, 'Lead', 'Operation', 'Supervisor'), (3, 'Staff', 'Operation', 'Staff'), "
     . "(4, '', 'Operation', 'Manager'), (5, 'Other', 'Marketing', 'Manager')");
-$policy = RoleAuthorizationPolicy::fromArray(require __DIR__ . '/../config/authorization.php');
-$may = static function (string $role, ?string $posit) use ($policy, $db): bool {
-    $permissions = ArrangeStatus::withHeadPermission($policy->permissionsForRole($role), $role, $posit, static function () use ($db): PDO { return $db; });
-    return in_array(Permission::ARRANGE_STATUS_READ, $permissions, true);
+$isHead = static function (string $role, ?string $posit) use ($db): bool {
+    return ArrangeStatus::isOperationHead($role, $posit, static function () use ($db): PDO { return $db; });
 };
-arrangeAssert($may('AdminIT', 'Staff') && $may('Managing Director', null), 'AdminIT and Managing Director must read.');
-arrangeAssert($may('Operation', 'Assist Manager') && $may('Operation', ' Assist Manager '), 'The head of Operation must read; an unnamed account is nobody\'s head.');
-foreach ([['Operation', 'Supervisor'], ['Operation', 'Staff'], ['Operation', null], ['Marketing', 'Manager'], ['Admin', 'Manager'], ['AdminHR', 'Manager'], ['Account', 'Manager'], ['Maintenance', 'Manager'], ['Safety', 'Manager'], ['', null]] as [$role, $posit]) {
-    arrangeAssert(!$may($role, $posit), "{$role} / {$posit} must not read.");
+arrangeAssert($isHead('Operation', ' Assist Manager '), 'The head of Operation is not found; an unnamed account is nobody\'s head.');
+foreach ([['Operation', 'Supervisor'], ['Operation', 'Staff'], ['Operation', null], ['Marketing', 'Manager'], ['', null]] as [$role, $posit]) {
+    arrangeAssert(!$isHead($role, $posit), "{$role} / {$posit} is not the head.");
 }
 $db->exec("UPDATE users SET fullname = 'New Manager' WHERE ID = 4");
-arrangeAssert($may('Operation', 'Manager') && !$may('Operation', 'Assist Manager'), 'The right must move to the new highest position.');
-$broken = ArrangeStatus::withHeadPermission(['x'], 'Operation', 'Manager', static function (): PDO { throw new RuntimeException('down'); });
-arrangeAssert($broken === ['x'], 'A failed lookup must not grant the permission or stop the sign-in.');
+arrangeAssert($isHead('Operation', 'Manager') && !$isHead('Operation', 'Assist Manager'), 'The head must move to the new highest position.');
 
 // the booking system's answer
 $answer = [
@@ -71,6 +70,20 @@ foreach ([
     throw new RuntimeException("Case {$case}: a failure passed as an answer.");
 }
 
+// Operation: only its own factories, counted again; names as the booking system spells them
+$rows = [];
+foreach (['bph' => ['BPH', 'arranged'], 'gkn-ra' => ['GKN-RMF-2', 'partial'], 'gkn-rt' => ['GKN-RMF-3', 'waiting_confirm'], 'vitorial' => ['VITORIAL', 'not_arranged'], 'essilor' => ['ESSILOR', 'no_work'], 'arakawa' => ['ARAKAWA', 'not_started'], 'archem' => ['ACT', 'arranged'], 'bipt' => ['BIPT', 'new_status']] as $code => [$name, $state]) {
+    $rows[] = ['factory' => $code, 'name' => $name, 'status' => $state, 'rounds' => []];
+}
+$every = ['factories' => $rows] + $answer;
+$names = static function (?array $allowed) use ($every): array { return array_column(ArrangeStatus::onlyFactories($every, $allowed)['factories'], 'name'); };
+arrangeAssert(ArrangeStatus::onlyFactories($every, null) === $every, 'Without a limit the answer must pass unchanged.');
+arrangeAssert($names(['BPH']) === ['BPH'] && $names(['GKN']) === ['GKN-RMF-2', 'GKN-RMF-3'] && $names(['VITTORIA', 'EOLT']) === ['VITORIAL', 'ESSILOR'] && $names(['ACT']) === ['ARAKAWA'] && $names(['BSNCR']) === ['BIPT'], 'Wrong factories.');
+$none = ArrangeStatus::onlyFactories($every, []);
+arrangeAssert($none['factories'] === [] && array_sum($none['summary']) === 0, 'Somebody without factories must see none.');
+arrangeAssert(ArrangeStatus::onlyFactories($every, ['BPH', 'GKN', 'VITTORIA', 'EOLT', 'ACT', 'BSNCR'])['summary']
+    === ['factories' => 7, 'mustArrange' => 4, 'arranged' => 1, 'partial' => 1, 'waitingConfirm' => 1, 'notArranged' => 1, 'noWork' => 1, 'notStarted' => 1, 'unknown' => 1], 'Wrong counts.');
+
 // configuration
 $saved = $_ENV;
 $_ENV['BOOKING_STATUS_API_BASE_URL'] = 'https://booking.invalid/api/erp';
@@ -90,7 +103,7 @@ $_ENV = $saved;
 // the endpoint checks the permission before it reaches the booking system
 $route = (require __DIR__ . '/../config/api_routes.php')['/api/trip/arrange-status'];
 $source = (string) file_get_contents($route['file']);
-$steps = array_map(static function (string $step) use ($source) { return strpos($source, $step); }, ['requireVehicleInspectionPermission(', 'ArrangeStatus::withHeadPermission(', "sendResponse(403", 'BookingStatusConfig::getToken()', 'ArrangeStatus::fetch(']);
+$steps = array_map(static function (string $step) use ($source) { return strpos($source, $step); }, ['requireVehicleInspectionPermission(Permission::ARRANGE_STATUS_READ)', 'OpAccessScope::companiesWithHead(', 'BookingStatusConfig::getToken()', 'ArrangeStatus::fetch(', 'ArrangeStatus::onlyFactories($status, $allowed)']);
 $sorted = $steps;
 sort($sorted);
 arrangeAssert($route['method'] === 'GET' && !in_array(false, $steps, true) && $steps === $sorted, 'The endpoint runs its checks in the wrong order.');

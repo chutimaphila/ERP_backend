@@ -18,7 +18,7 @@ try {
     sendResponse(400, 'error', $exception->getMessage(), ['code' => 'INVALID_REQUEST']);
 }
 list($directory, $allowed) = conductDirectoryAndScope($user);
-if (!OpAccessScope::companyAllowed($allowed, $company)) {
+if (!OpAccessScope::erpCompanyAllowed($allowed, $company)) {
     sendResponse(403, 'error', 'Permission denied.', ['code' => 'PERMISSION_DENIED']);
 }
 $drivers = $directory->driversOf($company);

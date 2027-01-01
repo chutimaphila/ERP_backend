@@ -65,10 +65,6 @@ uaAssert($previews === [
     ['role' => 'Safety', 'position' => 'Staff', 'permissions' => []],
     ['role' => 'AdminIT', 'position' => 'Staff', 'permissions' => []],
 ], 'Wrong previews: ' . json_encode($previews));
-$db->beginTransaction();
-$db->exec("UPDATE users SET posit = 'Supervisor' WHERE ID = 4");
-uaAssert($store->previews(RoleAuthorizationPolicy::fromArray(['Operation' => []]))[1]['permissions'] === ['arrange_status.read'], 'The head of Operation misses the arrange status.');
-$db->rollBack();
 
 // refused: nothing changes, nothing is logged
 $update = static function (int $id, $role, $position): array {

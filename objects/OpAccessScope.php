@@ -5,6 +5,13 @@ declare(strict_types=1);
 /** Which factories (customer_data.ID) the current user may see in the booking page. */
 final class OpAccessScope
 {
+    // Bus Master (KPN DRIVER) name => ERP short name, where they differ (confirmed by the user 2027-01-01).
+    // Bus Master's EXEDY is ERP's EFM, not ERP's EXEDY: never compare the two lists by spelling alone.
+    private const BUS_MASTER_NAMES = [
+        'DAUCH' => 'AAM', 'ESSILOR' => 'EOLT', 'EXEDY' => 'EFM', 'EXEDYTHAI' => 'EXEDY', 'LCMT' => 'LCB,LCMT', 'MICHELIN' => 'MICHELIN-RY',
+        'MOLY' => 'MOLNLYCKE', 'POSCO RAYONG' => 'POSCO', 'TK' => 'THAI TOHKEN', 'WELL GROW' => 'POSCO',
+    ];
+
     /**
      * @param array|null $sessionUser    verified session user (id, role) or null
      * @param string|null $localEmail    verified email of a local Microsoft profile session, or null
@@ -73,9 +80,33 @@ final class OpAccessScope
         return $head ? null : self::allowedCompanies($userDb, $customerDb, $user);
     }
 
-    /** @param list<string>|null $allowed result of allowedCompanies() or companiesWithHead() */
+    /**
+     * @param list<string>|null $allowed result of allowedCompanies() or companiesWithHead()
+     * @param string $company the factory as Bus Master (KPN DRIVER) names it
+     */
     public static function companyAllowed(?array $allowed, string $company): bool
     {
-        return $allowed === null || in_array(strtoupper(trim($company)), $allowed, true);
+        $name = strtoupper(trim($company));
+        return self::erpCompanyAllowed($allowed, self::BUS_MASTER_NAMES[$name] ?? $name);
+    }
+
+    /** As companyAllowed(), for a factory named by its ERP short name (conduct score). */
+    public static function erpCompanyAllowed(?array $allowed, string $shortName): bool
+    {
+        return $allowed === null || in_array(strtoupper(trim($shortName)), $allowed, true);
+    }
+
+    /**
+     * ERP short names as Bus Master names them; one without a known pair stays as it is.
+     * @param list<string> $allowed result of allowedCompanies()
+     * @return list<string>
+     */
+    public static function busMasterNames(array $allowed): array
+    {
+        $names = [];
+        foreach ($allowed as $shortName) {
+            array_push($names, ...(array_map('strval', array_keys(self::BUS_MASTER_NAMES, $shortName, true)) ?: [$shortName]));
+        }
+        return $names;
     }
 }
