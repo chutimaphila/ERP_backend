@@ -52,6 +52,20 @@ try {
 if (!OpAccessScope::companyAllowed($allowed, $request['company'])) {
     sendResponse(403, 'error', 'Permission denied.', ['code' => 'PERMISSION_DENIED']);
 }
+// rounds of a day already sent to Account are refused one by one, like the ones KPN DRIVER refuses
+require_once __DIR__ . '/sent_day_lock.php';
+$open = [];
+$refused = [];
+foreach (tripSentRounds($request['company'], $request['rounds']) as $index => $isSent) {
+    if ($isSent) {
+        $refused[] = $request['rounds'][$index] + ['code' => 'TRIP_DAY_ALREADY_SENT'];
+    } else {
+        $open[] = $request['rounds'][$index];
+    }
+}
+if ($open === []) {
+    sendResponse(200, 'success', 'No trip confirmed.', ['confirmed' => 0, 'failed' => $refused]);
+}
 $client = requireKpnDriverService();
 
 try {
@@ -59,7 +73,7 @@ try {
         'company' => $request['company'],
         'by' => TripManagement::unlockedBy($user),
         'reason' => $request['reason'],
-        'rounds' => $request['rounds'],
+        'rounds' => $open,
         'signature' => $signature,
     ]);
     $data = $answer['status'] === 200 ? TripBilling::confirmResult($answer['data']) : null;
@@ -72,4 +86,5 @@ if ($data === null) {
     $badSignature = ($answer['data']['message'] ?? null) === 'bad_signature';
     sendResponse(422, 'error', 'Trips cannot be confirmed.', ['code' => $badSignature ? 'SIGNATURE_INVALID' : 'INVALID_REQUEST']);
 }
+$data['failed'] = array_merge($refused, $data['failed']);
 sendResponse(200, 'success', 'Trips confirmed.', $data);

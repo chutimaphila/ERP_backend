@@ -45,6 +45,9 @@ try {
 if (!OpAccessScope::companyAllowed($allowed, $request['company'])) {
     sendResponse(403, 'error', 'Permission denied.', ['code' => 'PERMISSION_DENIED']);
 }
+// the link lets its holder confirm the day's rounds
+require_once __DIR__ . '/sent_day_lock.php';
+tripRefuseSentRound(['roundTime' => '12:00', 'direction' => 'in'] + $request);
 $client = requireKpnDriverService();
 
 try {

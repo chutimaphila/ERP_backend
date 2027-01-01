@@ -48,6 +48,29 @@ final class TripSubmissionStore
         return $days;
     }
 
+    /** @return array<string, string> day sent => how it was counted */
+    public function sentDays(string $company, string $from, string $to): array
+    {
+        $statement = $this->db->prepare('SELECT day, count_by FROM trip_submissions WHERE company = ? AND day BETWEEN ? AND ?');
+        $statement->execute([self::company($company), $from, $to]);
+        return $statement->fetchAll(PDO::FETCH_KEY_PAIR);
+    }
+
+    /**
+     * Whether the round counts on a day already sent. By shift, a round out before 12:00 belongs to the day before (KPN DRIVER's rule).
+     * @param array<string, string> $sentDays sentDays()
+     */
+    public static function isSent(array $sentDays, string $date, string $roundTime, string $direction): bool
+    {
+        $shiftDay = $direction === 'out' && (int) $roundTime < 12 ? self::dayBefore($date) : $date;
+        return ($sentDays[$date] ?? null) === 'date' || ($sentDays[$shiftDay] ?? null) === 'shift';
+    }
+
+    public static function dayBefore(string $date): string
+    {
+        return (new DateTimeImmutable($date))->modify('-1 day')->format('Y-m-d');
+    }
+
     /** How the billing cycle of $day is counted since its first submission; null = nothing sent yet. */
     public function countMode(string $company, string $day): ?string
     {

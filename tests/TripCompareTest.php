@@ -142,6 +142,18 @@ try {
 $actor = ['id' => 2, 'name' => 'OP A'];
 $store->submit('demo', 'shift', $ready, $actor);
 compareAssert($store->companies() === ['DEMO'] && $store->countMode('DEMO', '2027-01-25') === 'shift' && $store->countMode('DEMO', '2027-01-26') === null, 'The way of counting must be fixed for the cycle only.');
+
+// a round that counts on a sent day can't change any more
+$shiftDays = $store->sentDays('demo', '2026-12-25', '2026-12-28');
+compareAssert($shiftDays === ['2026-12-26' => 'shift'] && $store->sentDays('OTHER', '2026-12-25', '2026-12-28') === [], 'Wrong sent days.');
+compareAssert(TripSubmissionStore::isSent($shiftDays, '2026-12-26', '08:00', 'in') && TripSubmissionStore::isSent($shiftDays, '2026-12-27', '8:00', 'out'), 'A round of the sent shift day must be locked.');
+compareAssert(!TripSubmissionStore::isSent($shiftDays, '2026-12-26', '08:00', 'out') && !TripSubmissionStore::isSent($shiftDays, '2026-12-27', '12:00', 'out') && !TripSubmissionStore::isSent($shiftDays, '2026-12-27', '08:00', 'in'), 'A round of another shift day must stay open.');
+compareAssert(TripSubmissionStore::isSent(['2026-12-26' => 'date'], '2026-12-26', '08:00', 'out') && !TripSubmissionStore::isSent(['2026-12-26' => 'date'], '2026-12-27', '08:00', 'out'), 'By date the calendar day counts.');
+foreach (['confirm' => 'tripRefuseSentRound($request)', 'cut' => 'tripRefuseSentRound($request)', 'unlock' => 'tripRefuseSentRound($request)', 'confirm_many' => 'tripSentRounds(', 'extra_link_create' => 'tripRefuseSentRound('] as $file => $check) {
+    $source = (string) file_get_contents(__DIR__ . "/../trip/{$file}.php");
+    compareAssert(strpos($source, $check) !== false && strpos($source, $check) > strpos($source, 'OpAccessScope::companyAllowed(') && strpos($source, $check) < strpos($source, '->request('), "trip/{$file}.php must refuse a sent day first.");
+}
+
 $refused('TRIP_DAY_ALREADY_SENT', static function () use ($store, $ready, $actor): void { $store->submit('DEMO', 'shift', $ready, $actor); });
 $other = TripCompare::submission($ask([['day' => '2026-12-28', 'version' => $versions['2026-12-28']]], 'date'), $live, $own, $cycles, $today);
 $refused('TRIP_COUNT_MODE_FIXED', static function () use ($store, $other, $actor): void { $store->submit('DEMO', 'date', $other, $actor); });

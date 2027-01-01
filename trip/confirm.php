@@ -53,6 +53,8 @@ try {
 if (!OpAccessScope::companyAllowed($allowed, $request['company'])) {
     sendResponse(403, 'error', 'Permission denied.', ['code' => 'PERMISSION_DENIED']);
 }
+require_once __DIR__ . '/sent_day_lock.php';
+tripRefuseSentRound($request);
 $client = requireKpnDriverService();
 
 try {

@@ -38,12 +38,21 @@ try {
         sendResponse(400, 'error', 'Invalid request.', ['code' => 'INVALID_REQUEST']);
     }
     $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Bangkok')))->format('Y-m-d');
+    $trips = TripManagement::rows($answer['data']['trips'] ?? null, $today);
+    if ($trips !== []) {
+        require_once __DIR__ . '/sent_day_lock.php';
+        foreach (tripSentRounds($company, $trips) as $index => $isSent) {
+            if ($isSent) {
+                $trips[$index] = ['canUnlock' => false, 'canConfirm' => false, 'canCut' => false] + $trips[$index];
+            }
+        }
+    }
     sendResponse(200, 'success', 'Trips retrieved successfully.', [
         'company' => $company,
         'date' => $date,
         'by' => $by,
         'today' => $today,
-        'trips' => TripManagement::rows($answer['data']['trips'] ?? null, $today),
+        'trips' => $trips,
     ]);
 } catch (Throwable $exception) {
     error_log('[Trip Management] Trips are unavailable.');
