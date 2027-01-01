@@ -8,7 +8,6 @@ require_once __DIR__ . '/../config/core.php';
 // Resolves the signed-in ERP user, on the local site too; not specific to vehicles.
 require_once __DIR__ . '/../middleware/require_vehicle_inspection_permission.php';
 require_once __DIR__ . '/../middleware/require_trip_permission.php'; // requireKpnDriverService()
-require_once __DIR__ . '/../objects/ArrangeStatus.php';
 require_once __DIR__ . '/../objects/OpAccessScope.php';
 require_once __DIR__ . '/../objects/TripCompare.php';
 require_once __DIR__ . '/../objects/TripSummary.php';
@@ -25,10 +24,7 @@ function tripCompareScope(): ?array
     }
     $actor = requireVehicleInspectionPermission(Permission::TRIP_COMPARE_READ);
     try {
-        $userDb = static function (): PDO { return Database::connect('kpattgroup_user'); };
-        return ArrangeStatus::isOperationHead($actor['role'], $actor['posit'], $userDb)
-            ? null
-            : OpAccessScope::allowedCompanies($userDb(), Database::connect('kpattgroup_mk'), $actor);
+        return OpAccessScope::companiesWithHead(Database::connect('kpattgroup_user'), Database::connect('kpattgroup_mk'), $actor);
     } catch (Throwable $exception) {
         tripCompareUnavailable($exception);
     }

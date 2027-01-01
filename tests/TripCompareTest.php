@@ -28,10 +28,18 @@ compareAssert($shift['routes'] === [
     ['route' => null, 'days' => ['2026-12-28' => ['planned' => 1, 'ran' => 1]]],
 ], 'Wrong counts by shift day.');
 compareAssert($shift['waiting'] === 2, 'Rounds that may still be scanned are not counted.');
+compareAssert(count($shift['rounds']) === 9, 'Every counted round must be listed, and no other.');
+foreach ($shift['routes'] as $row) {
+    $mine = array_filter($shift['rounds'], static function (array $round) use ($row): bool { return $round['route'] === $row['route']; });
+    compareAssert($row['days']['2026-12-28'] === ['planned' => count(array_filter(array_column($mine, 'planned'))), 'ran' => count(array_filter(array_column($mine, 'ran')))], 'The rounds do not add up to the route.');
+}
+$full = TripCompare::table([$trip('missed', ['busNo' => 'D01', 'roundTime' => '08:00', 'direction' => 'out', 'driver' => ['name' => 'Driver A', 'employeeCode' => 'X1', 'phone' => '0000000000']])], 'shift', '2026-12-28', '2026-12-28')['rounds'][0];
+compareAssert($full['busNo'] === 'D01' && $full['day'] === '2026-12-28' && $full['planned'] && !$full['ran'], 'The round lost its vehicle or its counting.');
+compareAssert($full['driver'] === ['name' => 'Driver A', 'employeeCode' => 'X1'], 'Only the name and code of a driver may leave the server.');
 $date = TripCompare::table($trips, 'date', '2026-12-28', '2026-12-29');
 compareAssert($date['routes'][1]['days'] === ['2026-12-29' => ['planned' => 1, 'ran' => 1]], 'By date, the round must count on its calendar day.');
 compareAssert(count(TripCompare::table($trips, 'date', '2026-12-28', '2026-12-28')['routes']) === 2, 'A round outside the period was counted.');
-compareAssert(TripCompare::table([], 'shift', '2026-12-28', '2026-12-28') === ['routes' => [], 'waiting' => 0], 'An empty plan must be an empty table.');
+compareAssert(TripCompare::table([], 'shift', '2026-12-28', '2026-12-28') === ['routes' => [], 'waiting' => 0, 'rounds' => []], 'An empty plan must be an empty table.');
 foreach ([null, ['x'], [['date' => '2026-12-28']], [['status' => 'confirmed']]] as $bad) {
     try {
         TripCompare::table($bad, 'shift', '2026-12-28', '2026-12-28');
@@ -55,12 +63,19 @@ $db->exec('CREATE TABLE customer_data (ID INTEGER, SHORT_NAME TEXT)');
 $db->exec("INSERT INTO customer_data VALUES (7, 'demo'), (8, 'OTHER')");
 $db->exec('INSERT INTO user_customer_access VALUES (2, 7, 1), (2, 8, 0)');
 compareAssert(OpAccessScope::allowedCompanies($db, $db, ['id' => 2, 'role' => 'Operation']) === ['DEMO'], 'Operation must see only its active factories.');
+compareAssert(OpAccessScope::companiesWithHead($db, $db, ['id' => 2, 'role' => 'Operation', 'posit' => 'Supervisor']) === ['DEMO'], 'Operation must read only its active factories.');
+compareAssert(OpAccessScope::companiesWithHead($db, $db, ['id' => 2, 'role' => 'Operation']) === ['DEMO'], 'Without a position nobody is the head.');
+compareAssert(OpAccessScope::companiesWithHead($db, $db, ['id' => 1, 'role' => 'Operation', 'posit' => 'Assist Manager']) === null, 'The head of Operation must read every factory.');
+compareAssert(OpAccessScope::allowedCompanies($db, $db, ['id' => 1, 'role' => 'Operation', 'posit' => 'Assist Manager']) === [], 'The head of Operation keeps the assigned factories on the other trip pages.');
+foreach (['summary' => 'companiesWithHead', 'billing' => 'companiesWithHead', 'confirm' => 'companiesWithHead', 'confirm_many' => 'companiesWithHead', 'cut' => 'companiesWithHead', 'unlock' => 'allowedCompanies', 'read' => 'allowedCompanies'] as $file => $scope) {
+    compareAssert(strpos((string) file_get_contents(__DIR__ . "/../trip/{$file}.php"), "OpAccessScope::{$scope}(") !== false, "trip/{$file}.php uses the wrong factory scope.");
+}
 compareAssert(OpAccessScope::allowedCompanies($db, $db, ['id' => 9, 'role' => 'Account']) === null, 'Account must see every factory.');
 
 // permission, then factory scope, then KPN DRIVER
 $routes = require __DIR__ . '/../config/api_routes.php';
 $common = (string) file_get_contents(__DIR__ . '/../trip/compare_common.php');
-compareAssert(strpos($common, 'requireVehicleInspectionPermission(Permission::TRIP_COMPARE_READ)') < strpos($common, 'OpAccessScope::allowedCompanies('), 'The permission must come first.');
+compareAssert(strpos($common, 'requireVehicleInspectionPermission(Permission::TRIP_COMPARE_READ)') < strpos($common, 'OpAccessScope::companiesWithHead('), 'The permission must come first.');
 foreach (['/api/trip/compare' => 'sendResponse(403', '/api/trip/compare/companies' => null] as $path => $refusal) {
     $source = (string) file_get_contents($routes[$path]['file']);
     $steps = array_values(array_filter(['= tripCompareScope()', $refusal, '= requireKpnDriverService()']));

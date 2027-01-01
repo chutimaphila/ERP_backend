@@ -19,11 +19,11 @@ try {
 } catch (InvalidArgumentException $exception) {
     sendResponse(400, 'error', $exception->getMessage(), ['code' => 'INVALID_REQUEST']);
 }
-// Operation users may act only on the factories assigned to them (same check as read / unlock).
+// Operation users see only the factories assigned to them, the head of Operation every factory.
 try {
     require_once __DIR__ . '/../config/erp_database.php';
     require_once __DIR__ . '/../objects/OpAccessScope.php';
-    $allowed = OpAccessScope::allowedCompanies(Database::connect('kpattgroup_user'), Database::connect('kpattgroup_mk'), $user);
+    $allowed = OpAccessScope::companiesWithHead(Database::connect('kpattgroup_user'), Database::connect('kpattgroup_mk'), $user);
 } catch (Throwable $exception) {
     error_log('[Trip Management] Factory scope is unavailable.');
     sendResponse(503, 'error', 'Trip management is unavailable.', ['code' => 'TRIP_SERVICE_UNAVAILABLE']);

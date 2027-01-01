@@ -60,7 +60,20 @@ final class OpAccessScope
         }, $statement->fetchAll(PDO::FETCH_COLUMN))));
     }
 
-    /** @param list<string>|null $allowed result of allowedCompanies() */
+    /**
+     * For "สรุปเที่ยววิ่ง" and its comparison, confirm and cut included: as allowedCompanies(), but the head of Operation
+     * has every factory (user decision 2027-01-01). The other trip pages keep allowedCompanies().
+     * @param array<string, mixed> $user id, role and posit from the server-side session
+     * @return list<string>|null null = no restriction
+     */
+    public static function companiesWithHead(PDO $userDb, PDO $customerDb, array $user): ?array
+    {
+        require_once __DIR__ . '/ArrangeStatus.php';
+        $head = ArrangeStatus::isOperationHead($user['role'] ?? null, $user['posit'] ?? null, static function () use ($userDb): PDO { return $userDb; });
+        return $head ? null : self::allowedCompanies($userDb, $customerDb, $user);
+    }
+
+    /** @param list<string>|null $allowed result of allowedCompanies() or companiesWithHead() */
     public static function companyAllowed(?array $allowed, string $company): bool
     {
         return $allowed === null || in_array(strtoupper(trim($company)), $allowed, true);

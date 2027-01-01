@@ -27,4 +27,15 @@ try {
 } catch (Throwable $exception) {
     tripCompareUnavailable($exception);
 }
-sendResponse(200, 'success', 'Trip comparison retrieved successfully.', ['company' => $company, 'from' => $period['from'], 'to' => $period['to'], 'by' => $by] + $table);
+
+// Only the plates of the vehicles: when the list can't be read, the numbers still show.
+$vehicles = [];
+try {
+    $answer = $client->request('GET', '/drivers', ['company' => $company]);
+    if ($answer['status'] === 200) {
+        $vehicles = TripSummary::vehicles($answer['data']['drivers'] ?? null);
+    }
+} catch (Throwable $exception) {
+    error_log('[Trip Compare] Vehicle list is unavailable.');
+}
+sendResponse(200, 'success', 'Trip comparison retrieved successfully.', ['company' => $company, 'from' => $period['from'], 'to' => $period['to'], 'by' => $by, 'vehicles' => $vehicles] + $table);
