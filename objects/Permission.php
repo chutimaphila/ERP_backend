@@ -21,6 +21,9 @@ final class Permission
     public const TRIP_COMPARE_READ = 'trip_compare.read';
     // sends the totals of a day to Account, which locks them
     public const TRIP_COMPARE_SUBMIT = 'trip_compare.submit';
+    // corrects sent totals with the director's 3-digit code; makes that code (user decision 2027-01-02)
+    public const TRIP_COMPARE_EDIT = 'trip_compare.edit';
+    public const TRIP_EDIT_CODE = 'trip_compare.edit_code';
     // "จัดการน้ำมัน"
     public const FUEL_READ = 'fuel.read';
     public const FUEL_WRITE = 'fuel.write';
@@ -81,6 +84,8 @@ final class Permission
             self::ARRANGE_STATUS_READ,
             self::TRIP_COMPARE_READ,
             self::TRIP_COMPARE_SUBMIT,
+            self::TRIP_COMPARE_EDIT,
+            self::TRIP_EDIT_CODE,
             self::FUEL_READ,
             self::FUEL_WRITE,
             self::SAFEOP_LOGIN,

@@ -9,7 +9,7 @@ final class TripSubmissionConflict extends RuntimeException
 
 /**
  * Trip totals Operation sent to Account, one row per factory and day (kpattgroup_account.trip_submissions).
- * A row is written once: nothing here changes or deletes one.
+ * A row is written once: nothing here changes or deletes one. Account's corrections are in TripEditStore.
  */
 final class TripSubmissionStore
 {

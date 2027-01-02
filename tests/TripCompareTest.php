@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../objects/TripCompare.php';
+require_once __DIR__ . '/../objects/TripEditStore.php';
 require_once __DIR__ . '/../objects/OpAccessScope.php';
 require_once __DIR__ . '/../objects/ArrangeStatus.php';
 
@@ -170,5 +171,45 @@ compareAssert($merged['vehicles'] === $own && !isset(((array) $merged['versions'
 compareAssert($merged['submissions'][0]['sent'] === 1 && $merged['submissions'][0]['submittedBy'] === 'OP A' && !isset($merged['submissions'][0]['detail']), 'Wrong submission summary.');
 $only = TripCompare::withSubmissions(['rounds' => [], 'waitingDays' => []], [], $sent);
 compareAssert(count($only['rounds']) === 2 && $only['waiting'] === 0, 'Account must get the sent day alone.');
+
+// Account corrects a sent total with the director's code
+$account->exec('CREATE TABLE trip_edit_codes (id INTEGER PRIMARY KEY, code TEXT, created_by_user_id INT, created_by_name TEXT, created_at TEXT)');
+$account->exec('CREATE TABLE trip_submission_edits (id INTEGER PRIMARY KEY, company TEXT, day TEXT, route TEXT, bus TEXT, planned_before INT, ran_before INT, planned INT, ran INT, reason TEXT, code_id INT, edited_by_user_id INT, edited_by_name TEXT, edited_at TEXT)');
+$editStore = new TripEditStore($account);
+$accountant = ['id' => 5, 'name' => 'ACC A'];
+$correct = static function (string $code, array $from, array $to, array $more = []): array {
+    return TripEditStore::request(['company' => 'demo', 'code' => $code, 'reason' => 'wrong plan', 'cells' => [$more + ['day' => '2026-12-26', 'route' => 'Route 1', 'bus' => 'D02', 'from' => $from, 'to' => $to]]]);
+};
+$counts = static function (int $planned, int $ran): array { return ['planned' => $planned, 'ran' => $ran]; };
+$refused('TRIP_EDIT_CODE_MISSING', static function () use ($editStore, $correct, $counts, $accountant): void { $editStore->save($correct('000', $counts(1, 0), $counts(1, 1)), $accountant); });
+$oldCode = $editStore->newCode(['id' => 1, 'name' => 'MD']);
+$code = $editStore->newCode(['id' => 1, 'name' => 'MD']);
+compareAssert(preg_match('/\A[0-9]{3}\z/', $code) === 1 && $code !== $oldCode && $editStore->currentCode()['code'] === $code, 'The code must be 3 new digits that can be looked up.');
+$refused('TRIP_EDIT_CODE_WRONG', static function () use ($editStore, $correct, $counts, $accountant, $oldCode): void { $editStore->save($correct($oldCode, $counts(1, 0), $counts(1, 1)), $accountant); });
+$editStore->save($correct($code, $counts(1, 0), $counts(0, 0)), $accountant);
+$refused('TRIP_NUMBERS_EDITED', static function () use ($editStore, $correct, $counts, $accountant, $code): void { $editStore->save($correct($code, $counts(1, 0), $counts(3, 1)), $accountant); });
+$editStore->save($correct($code, $counts(0, 0), $counts(3, 2)), $accountant);
+foreach ([['day' => '2026-12-28'], ['route' => 'Nowhere'], ['bus' => 'D09'], ['bus' => null]] as $more) {
+    $refused('TRIP_DAY_NOT_SENT', static function () use ($editStore, $correct, $counts, $accountant, $code, $more): void { $editStore->save($correct($code, $counts(0, 0), $counts(1, 1), $more), $accountant); });
+}
+$edited = TripCompare::withSubmissions($later, [], $store->between('demo', '2026-12-25', '2026-12-28'), $editStore->between('demo', '2026-12-25', '2026-12-28'));
+$cell = array_column($edited['routes'], 'days', 'route')['Route 1'];
+compareAssert([$cell['2026-12-26']['planned'], $cell['2026-12-26']['ran'], $cell['2026-12-26']['edit']['planned'], $cell['2026-12-26']['edit']['ran']] === [4, 3, 2, 1], 'The route must follow its corrected vehicle and keep what Operation sent.');
+compareAssert([$edited['edits'][0]['bus'], $edited['edits'][0]['planned'], $edited['edits'][0]['ran'], $edited['edits'][0]['sent'], $edited['edits'][0]['by']] === ['D02', 3, 2, $counts(1, 0), 'ACC A'], 'The correction must name its vehicle and what Operation sent.');
+compareAssert(array_column(TripCompare::withBus(['rounds' => [['busNo' => '1กก1234'], ['busNo' => '12'], []], 'vehicles' => [['busNo' => '1กก1234', 'code' => 'X05'], ['busNo' => '12']]]), 'bus') === ['X05', '12', null], 'A vehicle must be named as on the page.');
+compareAssert($cell['2026-12-28'] === ['planned' => 1, 'ran' => 1] && count($edited['rounds']) === 3, 'Other days and the rounds must stay.');
+compareAssert((int) $account->query('SELECT COUNT(*) FROM trip_submission_edits')->fetchColumn() === 2 && $store->between('demo', '2026-12-26', '2026-12-26')['2026-12-26']['planned'] === 2, 'The history and what was sent must be kept.');
+foreach ([['1234', $counts(1, 1), $counts(2, 1)], ['123', $counts(1, 1), $counts(1, 1)], ['123', $counts(1, 1), $counts(-1, 1)], ['123', $counts(1, 1), ['planned' => '2', 'ran' => 1]], ['123', $counts(1, 1), $counts(2, 1), ['route' => '']], ['123', $counts(1, 1), $counts(2, 1), ['bus' => 7]]] as $bad) {
+    try {
+        $correct(...$bad);
+    } catch (InvalidArgumentException $exception) {
+        continue;
+    }
+    throw new RuntimeException('An invalid correction was accepted.');
+}
+foreach (['/api/trip/compare/edit' => ['POST', 'TRIP_COMPARE_EDIT'], '/api/trip/edit-code' => ['GET', 'TRIP_EDIT_CODE'], '/api/trip/edit-code/new' => ['POST', 'TRIP_EDIT_CODE']] as $path => [$method, $permission]) {
+    $source = (string) file_get_contents($routes[$path]['file']);
+    compareAssert($routes[$path]['method'] === $method && strpos($source, "tripCompareScope('{$method}', Permission::{$permission})") !== false && strpos($source, "tripCompareScope(") < strpos($source, 'new TripEditStore('), "{$path} needs its own permission first.");
+}
 
 echo "TripCompare tests passed.\n";

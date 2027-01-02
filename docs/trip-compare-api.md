@@ -28,7 +28,7 @@ A vehicle of another factory is often in the plan as its plate (`1กก1234` fo
 
 `POST /api/trip/compare/submit` `{ company, by, days: [{ day, version }] }`, permission `trip_compare.submit` (Operation in its own factories, its head, AdminIT), Origin + CSRF. All days or none.
 
-- One row per factory and day in `kpattgroup_account.trip_submissions` (`database/migrations/20270101_trip_submissions.sql`), with the rounds and vehicles as they were. No route changes or deletes a row. Editing by Account is a later task.
+- One row per factory and day in `kpattgroup_account.trip_submissions` (`database/migrations/20270101_trip_submissions.sql`), with the rounds and vehicles as they were. No route changes or deletes a row. Account's corrections are stored apart (below).
 - `version` comes from `GET /api/trip/compare` (`versions`, '' for a day without rounds). The Backend reads KPN DRIVER again and refuses when any round of the day differs.
 - Operation can't change a total here (user decision 2027-01-01). A forgotten scan is confirmed in the tab คนขับยืนยันเที่ยว, a wrong plan is corrected in the booking system. `sent` equals `ran`.
 - The rounds of a sent day are locked (user decision 2027-01-01; `trip/sent_day_lock.php`): confirm, cut, unlock and a new extra-vehicle link answer 409 `TRIP_DAY_ALREADY_SENT`, `confirm-many` lists them under `failed`, and `/api/trip/read` returns `canConfirm`, `canCut`, `canUnlock` = false. When the submissions can't be read these routes answer 503.
@@ -45,6 +45,28 @@ Account gets only the sent days, whatever it asks for; `sent=1` gives the same v
 | `TRIP_NUMBERS_CHANGED` | The rounds are not the ones on screen |
 | `TRIP_COUNT_MODE_FIXED` | The cycle is counted the other way |
 | `TRIP_BILLING_CYCLE_UNKNOWN` | KPN DRIVER can't tell the factory's billing cycle of the day |
+
+## Corrections by Account (2027-01-02)
+
+Account corrects วางบิล and พขร. per vehicle of a route and day, only on sent days, with a 3-digit code from the Managing Director. The result and the route's numbers are always computed (user decisions 2027-01-02).
+
+| Method | Route | Permission | |
+| --- | --- | --- | --- |
+| POST | `/api/trip/compare/edit` | `trip_compare.edit` (Account) | `{ company, code, reason, cells: [{ day, route, bus, from: { planned, ran }, to: { planned, ran } }] }`; all cells or none |
+| GET | `/api/trip/edit-code` | `trip_compare.edit_code` (Managing Director) | `current` = `{ code, createdBy, createdAt }` or null; the code goes to no other route |
+| POST | `/api/trip/edit-code/new` | `trip_compare.edit_code` | makes a new code; the one before stops working |
+
+- AdminIT holds both permissions on the local site only.
+- The code has no expiry and wrong codes are not limited (user decision). It is stored readable, because the director can look it up any time.
+- `trip_submissions` keeps what Operation sent, so `submissions[]` (`planned`, `ran`, `sent`) are not corrected numbers. Each correction is a row of `trip_submission_edits` (`database/migrations/20270102_trip_edits.sql`, run before the code); the newest row of a vehicle, route and day counts.
+- `GET /api/trip/compare` returns the corrected counts in `routes[].days`, with `edit` = `{ planned, ran }` (the route as sent), and `edits[]` = `{ day, route, bus, planned, ran, sent: { planned, ran }, reason, by, at }`, the newest correction of each vehicle. `bus` = the bus number shown (`code`, else `busNo`; null = no readable vehicle), also on each round of a sent day. Operation sees them too. `rounds[]` stay as sent.
+- KPN DRIVER and the booking system are not changed.
+
+| 409 code | When |
+| --- | --- |
+| `TRIP_EDIT_CODE_MISSING` / `TRIP_EDIT_CODE_WRONG` | No code made yet / not the newest code |
+| `TRIP_NUMBERS_EDITED` | Someone changed the cell after `from` was read |
+| `TRIP_DAY_NOT_SENT` | The day is not sent, or the vehicle has no round of the route in the sent days around it |
 
 Errors: 400 `INVALID_REQUEST`, 403 `PERMISSION_DENIED`, 503 `TRIP_SERVICE_UNAVAILABLE` (also when one row is unreadable: a wrong total must not reach an invoice).
 

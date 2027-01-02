@@ -429,6 +429,13 @@ foreach ($vehicleRoles as $role) {
             $expectedProductionPolicy[$role][] = Permission::TRIP_COMPARE_SUBMIT;
         }
     }
+    // Correcting sent totals: Account, with the Managing Director's code (user decision 2027-01-02)
+    if ($role === 'Account') {
+        $expectedProductionPolicy[$role][] = Permission::TRIP_COMPARE_EDIT;
+    }
+    if ($role === 'Managing Director') {
+        $expectedProductionPolicy[$role][] = Permission::TRIP_EDIT_CODE;
+    }
     // Driver readiness (เช็คความพร้อมคนขับ): Operation and AdminIT (user decision 2026-12-30)
     if (in_array($role, ['Operation', 'AdminIT'], true)) {
         $expectedProductionPolicy[$role][] = Permission::DRIVER_READINESS_READ;

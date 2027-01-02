@@ -5,6 +5,7 @@ declare(strict_types=1);
 // GET /api/trip/compare?company=&from=Y-m-d&to=Y-m-d&by=shift|date: planned and driven rounds per route and day, at most 31 days.
 // Days sent to Account show what was sent. sent=1 (always for Account): only those days.
 require_once __DIR__ . '/compare_common.php';
+require_once __DIR__ . '/../objects/TripEditStore.php';
 ['actor' => $actor, 'allowed' => $allowed] = tripCompareScope();
 $sentOnly = tripCompareSentOnly($actor);
 
@@ -21,11 +22,13 @@ if (!OpAccessScope::companyAllowed($allowed, $company)) {
 
 // null = can't be read: the live numbers still show, but the page must say so and not offer to send
 $sent = null;
+$edits = [];
 $fixedBy = null;
 try {
     $store = new TripSubmissionStore(Database::connectAccount());
     $sent = $store->between($company, $period['from'], $period['to']);
     $fixedBy = $store->countMode($company, $period['to']);
+    $edits = (new TripEditStore(Database::connectAccount()))->between($company, $period['from'], $period['to']);
 } catch (Throwable $exception) {
     if ($sentOnly) {
         tripCompareUnavailable($exception);
@@ -49,4 +52,4 @@ if ($sentOnly) {
 }
 sendResponse(200, 'success', 'Trip comparison retrieved successfully.', [
     'company' => $company, 'from' => $period['from'], 'to' => $period['to'], 'by' => $by, 'fixedBy' => $fixedBy, 'submissionsAvailable' => $sent !== null,
-] + TripCompare::withSubmissions($table, $vehicles, $sent ?? []));
+] + TripCompare::withSubmissions($table, $vehicles, $sent ?? [], $edits));
