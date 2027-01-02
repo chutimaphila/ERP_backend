@@ -141,6 +141,14 @@ function Assert-BackendManifest {
         $script:Allowed = @($candidate.files.path)
         $script:Release = $candidate.release
     }
+    if ($Manifest.release -ceq 'newerp-trip-edit-code-20270102') {
+        $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-trip-edit-code-20270102.json'
+        if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine 'F38E2563FEDB9CF3B8A10DC4887656CFA37C0ABD394F3E66666BBA62426EF05C') { throw 'Pinned trip edit code manifest rejected.' }
+        $candidate = Get-Content -LiteralPath $candidatePath -Raw | ConvertFrom-Json
+        if (($Manifest | ConvertTo-Json -Depth 8 -Compress) -cne ($candidate | ConvertTo-Json -Depth 8 -Compress)) { throw 'Trip edit code manifest rejected.' }
+        $script:Allowed = @($candidate.files.path)
+        $script:Release = $candidate.release
+    }
     if ($Manifest.release -ceq 'newerp-trip-submit-20270101') {
         $candidatePath = Join-Path $PSScriptRoot 'release-manifests/backend-trip-submit-20270101.json'
         if ((Get-FileHash -LiteralPath $candidatePath -Algorithm SHA256).Hash -ine 'A655A2451DC953931EFD1A2DB6A7FC71A176F90F9BF542B46D676B56F0E2EF98') { throw 'Pinned trip submit manifest rejected.' }
